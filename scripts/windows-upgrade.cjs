@@ -34,7 +34,12 @@ async function waitForRelaunch(executable, previousPid, targetVersion) {
 }
 
 async function exerciseUpdateScreen(options, process, executable, targetVersion) {
-  await options.getByText(`Orbit ${targetVersion} is available.`, { exact: true }).waitFor();
+  try {
+    await options.getByText(`Orbit ${targetVersion} is available.`, { exact: true }).waitFor();
+  } catch (error) {
+    console.error('Update panel:', await options.getByRole('status').allTextContents().catch(() => ['unavailable']));
+    throw error;
+  }
   console.log(`Orbit found version ${targetVersion} in the update feed.`);
   await options.getByRole('button', { name: 'Download update' }).click();
   await options.getByText(`Orbit ${targetVersion} is ready.`, { exact: false }).waitFor({ timeout: 120000 });
@@ -57,6 +62,8 @@ async function exerciseUpgrade(installDir, firstInstaller, targetVersion, viewer
   const executable = install(installDir, firstInstaller);
   const app = await electron.launch({ executablePath: executable, timeout: 60000 });
   try {
+    app.process().stdout?.on('data', data => process.stdout.write(data));
+    app.process().stderr?.on('data', data => process.stderr.write(data));
     const viewer = await app.firstWindow();
     await viewer.waitForURL('**/renderer/index.html');
     assert((await viewer.title()).includes(viewerTitle));
@@ -188,6 +195,7 @@ async function runCandidateUpgrade(root) {
       await viewer.getByRole('button', { name: 'Restore window' }).click();
       await viewer.locator('#settings9').click();
       await viewer.getByRole('button', { name: 'Check for updates' }).waitFor();
+      await viewer.locator('header small').filter({ hasText: targetVersion }).waitFor();
       await viewer.getByRole('combobox', { name: /Theme/ }).selectOption('midnight');
       assert.equal(await viewer.locator('html').getAttribute('data-orbit-theme'), 'midnight');
       console.log('Verified integrated window controls and theme and update settings.');

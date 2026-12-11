@@ -2,12 +2,10 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, screen } = require('electron'
 const { autoUpdater } = require('electron-updater');
 const { existsSync } = require('node:fs');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
 const { createUpdates } = require('./updates.cjs');
 
 const launcherPath = path.join(__dirname, 'launcher.html');
 const rendererPath = path.join(__dirname, 'renderer', 'index.html');
-const rendererURL = pathToFileURL(rendererPath).href;
 const appIcon = path.join(__dirname, 'renderer', 'orbit.ico');
 let launcherWindow;
 let desktopWindow;
@@ -108,10 +106,10 @@ ipcMain.handle('choose-orbit', async () => {
 });
 
 function fromOrbit(event) {
+  // These windows load only the bundled pages and reject page-initiated navigation.
   const frame = event.senderFrame;
-  if (!frame || frame !== event.sender.mainFrame) return false;
-  return (event.sender === desktopWindow?.webContents && frame.url === rendererURL)
-    || (event.sender === launcherWindow?.webContents && frame.url === pathToFileURL(launcherPath).href);
+  return frame?.parent === null
+    && [desktopWindow, launcherWindow].some(window => window?.webContents === event.sender);
 }
 
 function handleOrbit(channel, handler) {
