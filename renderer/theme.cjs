@@ -115,20 +115,25 @@ function setupDesktop(closeForm) {
   const input = document.querySelector('input#input[type="file"]');
   if (input) {
     let opening = false;
+    let requested = false;
     async function openPendingModels() {
+      requested = true;
       if (opening) return;
       opening = true;
       try {
-        let model;
-        while ((model = await ipcRenderer.invoke('orbit-next-model'))) {
-          if (model.error) {
-            window.alert(model.error);
-            continue;
+        while (requested) {
+          requested = false;
+          let model;
+          while ((model = await ipcRenderer.invoke('orbit-next-model'))) {
+            if (model.error) {
+              window.alert(model.error);
+              continue;
+            }
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([model.data], model.name));
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
           }
-          const transfer = new DataTransfer();
-          transfer.items.add(new File([model.data], model.name));
-          input.files = transfer.files;
-          input.dispatchEvent(new Event('change', { bubbles: true }));
         }
       } catch (error) {
         window.alert(error.message);

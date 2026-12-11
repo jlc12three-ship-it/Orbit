@@ -69,6 +69,7 @@ function openLauncher() {
     height: 430,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs') },
   });
+  launcherWindow.once('closed', () => { launcherWindow = undefined; });
   launcherWindow.loadFile(launcherPath).catch(console.error);
   return launcherWindow;
 }
@@ -85,6 +86,7 @@ async function openViewer(file) {
   } : undefined);
   if (bundled) {
     desktopWindow = viewer;
+    viewer.once('closed', () => { desktopWindow = undefined; });
     for (const event of ['maximize', 'unmaximize']) {
       viewer.on(event, () => viewer.webContents.send('orbit-window-maximized', viewer.isMaximized()));
     }
@@ -146,14 +148,16 @@ app.on('second-instance', (_event, args, workingDirectory) => {
 });
 
 ipcMain.on('orbit-embedded-asset', (event, id) => {
-  event.returnValue = '';
-  if (fromOrbit(event) && typeof id === 'string' && /^[\w-]+$/.test(id)) {
+  let contents = '';
+  if (fromOrbit(event) && event.sender === desktopWindow?.webContents && typeof id === 'string' && /^[\w-]+$/.test(id)) {
     try {
-      event.returnValue = readFileSync(path.join(rendererDir, 'assets', id + '.txt'), 'utf8');
+      contents = readFileSync(path.join(rendererDir, 'assets', id + '.txt'), 'utf8');
     } catch (error) {
       console.error('Could not read packaged Orbit asset', id, error.message);
     }
   }
+  // Assigning returnValue sends the synchronous IPC reply immediately.
+  event.returnValue = contents;
 });
 handleOrbit('orbit-next-model', async () => {
   const file = models.shift();

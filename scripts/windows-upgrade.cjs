@@ -181,7 +181,7 @@ async function runPublishedUpgrade(root) {
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
   const dist = path.resolve('dist');
-  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.3.exe');
+  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.4.exe');
   const installDir = path.join(root, 'installed');
   const server = http.createServer(async (request, response) => {
     const filename = path.basename(new URL(request.url, 'http://localhost').pathname);
@@ -218,6 +218,29 @@ async function runCandidateUpgrade(root) {
       await viewer.getByText('Orbit second.obj', { exact: true }).waitFor();
       assert.equal((await exited)[0], 0);
       console.log('Verified the Windows open command and file activation on cold and warm launches.');
+      const assetSizes = await viewer.evaluate(async () => {
+        const forest = JSON.parse(document.getElementById('envAsset-Forest').textContent);
+        const wood = JSON.parse(document.getElementById('wood13').textContent);
+        const caustic = document.getElementById('asset24-caustic').textContent;
+        const photo = document.querySelector('script[data-orbit-asset][id^="ph-"]').textContent;
+        const texture = new Image();
+        texture.src = forest.diff;
+        await texture.decode();
+        const photoTexture = new Image();
+        photoTexture.src = 'data:image/webp;base64,' + photo;
+        await photoTexture.decode();
+        return {
+          forest: texture.naturalWidth, wood: Object.keys(wood).length,
+          caustic: caustic.length, photo: photo.length,
+        };
+      });
+      assert(assetSizes.forest > 0 && assetSizes.wood > 0 && assetSizes.caustic > 128 * 1024 && assetSizes.photo > 128 * 1024);
+      await viewer.locator('#env122').evaluate(select => {
+        select.value = 'Forest';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await viewer.waitForFunction(() => document.getElementById('envStatus122').textContent === 'Forest · Ready');
+      console.log('Verified lazy asset delivery, decoded scene textures and loaded the Forest environment.');
       await viewer.getByRole('button', { name: 'Close Orbit', exact: true }).waitFor();
       assert.equal(await viewer.getByRole('button', { name: 'Exit', exact: true }).count(), 0);
       await viewer.getByRole('button', { name: 'Maximise window' }).click();
