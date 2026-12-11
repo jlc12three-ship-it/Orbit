@@ -1,6 +1,6 @@
 {
   "name": "orbit-desktop",
-  "version": "0.36.1",
+  "version": "0.36.2",
   "description": "Orbit 3D Viewer and Rigging Studio",
   "main": "main.cjs",
   "scripts": {
@@ -24,7 +24,9 @@
       "launcher.html",
       "renderer/index.html",
       "package.json",
-      "updates.cjs"
+      "updates.cjs",
+      "renderer/theme.cjs",
+      "renderer/theme.css"
     ],
     "win": {
       "target": "nsis",

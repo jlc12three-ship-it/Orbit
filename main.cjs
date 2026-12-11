@@ -54,7 +54,9 @@ function openLauncher() {
 }
 
 async function openViewer(file) {
-  const viewer = createWindow();
+  const viewer = createWindow(file === rendererPath ? {
+    webPreferences: { preload: path.join(__dirname, 'renderer', 'theme.cjs') },
+  } : undefined);
   try {
     await viewer.loadFile(file);
     return viewer;

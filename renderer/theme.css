@@ -1,0 +1,89 @@
+.orbit-theme-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 0;
+}
+
+.orbit-theme-setting select {
+  min-width: 140px;
+}
+
+:root[data-orbit-theme="midnight"] {
+  --orbit-shell: #101119;
+  --orbit-nav: #0c0d15;
+  --orbit-panel: #191a26;
+  --orbit-control: #282a3b;
+  --orbit-selected: #383656;
+  --orbit-text: #f0effa;
+  --orbit-muted: #b7b5cc;
+  --orbit-line: #8884ac52;
+  --orbit-accent: #b9aaff;
+}
+
+:root[data-orbit-theme="light"] {
+  color-scheme: light;
+  --orbit-shell: #edf1f6;
+  --orbit-nav: #e1e8f0;
+  --orbit-panel: #f8fafc;
+  --orbit-control: #e6edf5;
+  --orbit-selected: #cbdcf2;
+  --orbit-text: #172739;
+  --orbit-muted: #465c73;
+  --orbit-line: #657c9859;
+  --orbit-accent: #215987;
+}
+
+:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"]) {
+  --panel-bg: var(--orbit-panel);
+  --control: var(--orbit-control);
+  --line: var(--orbit-line);
+  --muted: var(--orbit-muted);
+  --accent: var(--orbit-accent);
+}
+
+:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+  :is(body, header, footer, #collectionView) {
+  background: var(--orbit-shell);
+  color: var(--orbit-text);
+  border-color: var(--orbit-line);
+}
+
+:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"]) #workspaces {
+  background: var(--orbit-nav);
+  border-color: var(--orbit-line);
+}
+:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+  :is(#workspaces button, header small, #fileName, #panel label, #animationBox label, #paintDock94 label, footer span) {
+  color: var(--orbit-muted);
+}
+:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+  #workspaces button:is(:hover, [aria-selected="true"]) {
+  background: var(--orbit-selected);
+  color: var(--orbit-text);
+  border-color: var(--orbit-line);
+}
+
+:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+  :is(#controlRail > aside, main > nav, dialog.dialog194, #info) {
+  background: var(--orbit-panel);
+  color: var(--orbit-text);
+  border-color: var(--orbit-line);
+}
+:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+  #panel summary,
+:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"]) #panel summary::after {
+  color: var(--orbit-text);
+}
+:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+  :is(#controlRail, #collectionView, header, main > nav, dialog.dialog194) :is(button, select, option, optgroup) {
+  background-color: var(--orbit-control);
+  color: var(--orbit-text);
+  border-color: var(--orbit-line);
+}
+:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+  :is(#controlRail, #collectionView, header, main > nav, dialog.dialog194) :is(button:hover, button[aria-pressed="true"]) {
+  background-color: var(--orbit-selected);
+  color: var(--orbit-text);
+}
