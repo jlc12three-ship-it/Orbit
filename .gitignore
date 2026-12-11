@@ -1,3 +1,5 @@
 /dist/
 /node_modules/
 /renderer/index.html
+/renderer/desktop.html
+/renderer/assets/

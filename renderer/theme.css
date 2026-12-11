@@ -35,7 +35,7 @@
   --orbit-accent: #215987;
 }
 
-:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"]) {
+:root:is([data-orbit-theme]:not([data-orbit-theme="slate"])) {
   --panel-bg: var(--orbit-panel);
   --control: var(--orbit-control);
   --line: var(--orbit-line);
@@ -43,46 +43,46 @@
   --accent: var(--orbit-accent);
 }
 
-:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+:root:is([data-orbit-theme]:not([data-orbit-theme="slate"]))
   :is(body, header, footer, #collectionView) {
   background: var(--orbit-shell);
   color: var(--orbit-text);
   border-color: var(--orbit-line);
 }
 
-:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"]) #workspaces {
+:root:is([data-orbit-theme]:not([data-orbit-theme="slate"])) #workspaces {
   background: var(--orbit-nav);
   border-color: var(--orbit-line);
 }
-:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+:root:is([data-orbit-theme]:not([data-orbit-theme="slate"]))
   :is(#workspaces button, header small, #fileName, #panel label, #animationBox label, #paintDock94 label, footer span) {
   color: var(--orbit-muted);
 }
-:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+:root:is([data-orbit-theme]:not([data-orbit-theme="slate"]))
   #workspaces button:is(:hover, [aria-selected="true"]) {
   background: var(--orbit-selected);
   color: var(--orbit-text);
   border-color: var(--orbit-line);
 }
 
-:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+:root:is([data-orbit-theme]:not([data-orbit-theme="slate"]))
   :is(#controlRail > aside, main > nav, dialog.dialog194, #info) {
   background: var(--orbit-panel);
   color: var(--orbit-text);
   border-color: var(--orbit-line);
 }
-:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+:root:is([data-orbit-theme]:not([data-orbit-theme="slate"]))
   #panel summary,
-:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"]) #panel summary::after {
+:root:is([data-orbit-theme]:not([data-orbit-theme="slate"])) #panel summary::after {
   color: var(--orbit-text);
 }
-:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+:root:is([data-orbit-theme]:not([data-orbit-theme="slate"]))
   :is(#controlRail, #collectionView, header, main > nav, dialog.dialog194) :is(button, select, option, optgroup) {
   background-color: var(--orbit-control);
   color: var(--orbit-text);
   border-color: var(--orbit-line);
 }
-:root:is([data-orbit-theme="midnight"], [data-orbit-theme="light"])
+:root:is([data-orbit-theme]:not([data-orbit-theme="slate"]))
   :is(#controlRail, #collectionView, header, main > nav, dialog.dialog194) :is(button:hover, button[aria-pressed="true"]) {
   background-color: var(--orbit-selected);
   color: var(--orbit-text);
@@ -101,7 +101,8 @@
   align-items: center;
   gap: 3px;
   flex: 0 0 auto;
-  padding-right: 6px;
+  margin-inline-start: auto;
+  padding-left: 6px;
   -webkit-app-region: no-drag;
 }
 
@@ -168,4 +169,88 @@
 .orbit-desktop [hidden].orbit-update-prompt,
 .orbit-desktop .orbit-update-actions button[hidden] {
   display: none !important;
+}
+
+
+.orbit-desktop header .orbit-version {
+  align-self: center;
+  position: relative;
+  top: 4px;
+  font-size: 10px;
+  line-height: 1;
+}
+
+:root[data-orbit-theme="forest"] {
+  --orbit-shell: #182620;
+  --orbit-nav: #101e17;
+  --orbit-panel: #20342a;
+  --orbit-control: #2c4738;
+  --orbit-selected: #3a604b;
+  --orbit-text: #edf7ee;
+  --orbit-muted: #b8d0be;
+  --orbit-line: #93b99b60;
+  --orbit-accent: #a9dfa1;
+}
+
+:root[data-orbit-theme="aubergine"] {
+  --orbit-shell: #251b2c;
+  --orbit-nav: #190f21;
+  --orbit-panel: #33233c;
+  --orbit-control: #452f50;
+  --orbit-selected: #633f6e;
+  --orbit-text: #f8eef8;
+  --orbit-muted: #d6bbd6;
+  --orbit-line: #bf99c769;
+  --orbit-accent: #f2afd9;
+}
+
+:root[data-orbit-theme="sand"] {
+  color-scheme: light;
+  --orbit-shell: #f0e7d7;
+  --orbit-nav: #e6d9c4;
+  --orbit-panel: #f9f1e5;
+  --orbit-control: #eee1cc;
+  --orbit-selected: #dccaad;
+  --orbit-text: #3a2d23;
+  --orbit-muted: #664f3e;
+  --orbit-line: #8e735e66;
+  --orbit-accent: #8e4a2c;
+}
+
+.orbit-desktop header #workspaces {
+  position: static !important;
+  transform: none !important;
+  width: auto !important;
+  max-width: none !important;
+  min-width: 0;
+  flex-shrink: 1;
+  margin-inline: auto;
+  overflow-x: auto;
+}
+
+.orbit-desktop header .headerActions96 {
+  margin-left: 0 !important;
+  -webkit-app-region: no-drag;
+}
+
+.orbit-desktop header .orbit-window-controls {
+  margin-inline-start: 0;
+}
+
+.orbit-desktop header #fileName {
+  margin: 0;
+}
+
+@media (max-width: 1200px) {
+  .orbit-desktop header {
+    flex-wrap: wrap !important;
+  }
+  .orbit-desktop header #workspaces {
+    order: 10;
+    width: 100% !important;
+    justify-content: center;
+  }
+  .orbit-desktop header .headerActions96 {
+    margin-left: auto !important;
+  }
 }

@@ -1,11 +1,28 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
-const { existsSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
+const { readFile } = require('node:fs/promises');
 const { createUpdates } = require('./updates.cjs');
 
 const launcherPath = path.join(__dirname, 'launcher.html');
-const rendererPath = path.join(__dirname, 'renderer', 'index.html');
+const rendererDir = path.join(__dirname, 'renderer');
+const rendererPath = path.join(rendererDir, app.isPackaged ? 'index.html' : 'desktop.html');
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  return;
+}
+const models = [];
+
+function enqueueModels(args, workingDirectory) {
+  for (const argument of args) {
+    if (!argument.startsWith('-') && /\.(stl|obj)$/i.test(argument)) {
+      models.push(path.resolve(workingDirectory, argument));
+    }
+  }
+}
+enqueueModels(process.argv.slice(process.defaultApp ? 2 : 1), process.cwd());
 const appIcon = path.join(__dirname, 'renderer', 'orbit.ico');
 let launcherWindow;
 let desktopWindow;
@@ -84,17 +101,17 @@ async function openViewer(file) {
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
 
-  void updates.check();
-
   if (existsSync(rendererPath)) {
     try {
       await openViewer(rendererPath);
+      void updates.check();
       return;
     } catch (error) {
       dialog.showErrorBox('Orbit could not start', error.message);
     }
   }
   openLauncher();
+  void updates.check();
 });
 
 ipcMain.handle('choose-orbit', async () => {
@@ -118,6 +135,39 @@ function handleOrbit(channel, handler) {
     return handler();
   });
 }
+
+app.on('second-instance', (_event, args, workingDirectory) => {
+  enqueueModels(args.slice(process.defaultApp ? 2 : 1), workingDirectory);
+  if (desktopWindow && !desktopWindow.isDestroyed()) {
+    if (desktopWindow.isMinimized()) desktopWindow.restore();
+    desktopWindow.focus();
+    desktopWindow.webContents.send('orbit-model-queued');
+  }
+});
+
+ipcMain.on('orbit-embedded-asset', (event, id) => {
+  event.returnValue = '';
+  if (fromOrbit(event) && typeof id === 'string' && /^[\w-]+$/.test(id)) {
+    try {
+      event.returnValue = readFileSync(path.join(rendererDir, 'assets', id + '.txt'), 'utf8');
+    } catch (error) {
+      console.error('Could not read packaged Orbit asset', id, error.message);
+    }
+  }
+});
+handleOrbit('orbit-next-model', async () => {
+  const file = models.shift();
+  if (!file) return null;
+  try {
+    return { name: path.basename(file), data: await readFile(file) };
+  } catch (error) {
+    return { error: `Could not open ${path.basename(file)}: ${error.message}` };
+  }
+});
+handleOrbit('orbit-defaults-available', () => installedOnWindows);
+handleOrbit('orbit-open-defaults', () => {
+  if (installedOnWindows) return shell.openExternal('ms-settings:defaultapps');
+});
 
 handleOrbit('get-update-state', () => ({ ...updates.getState(), version: app.getVersion() }));
 handleOrbit('check-update', () => updates.check());

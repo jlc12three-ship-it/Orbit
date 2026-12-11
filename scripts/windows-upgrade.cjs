@@ -91,7 +91,9 @@ async function exercisePublishedUpgrade(installDir, firstInstaller, targetVersio
       `provider: generic\nurl: ${feed}\nupdaterCacheDirName: orbit-ci-updater\n`);
     console.log(`Install volume ${path.parse(installDir).root}, temp volume ${path.parse(tempDir).root}`);
   }
-  const child = spawn(executable, ['--inspect=0', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1'], {
+  const args = ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1'];
+  if (!feed) args.push('--inspect=0');
+  const child = spawn(executable, args, {
     env: { ...process.env, ELECTRON_ENABLE_LOGGING: '1', ...(feed && { TEMP: tempDir, TMP: tempDir }) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -107,7 +109,7 @@ async function exercisePublishedUpgrade(installDir, firstInstaller, targetVersio
         output += data;
         const inspector = /Debugger listening on (ws:\/\/[^\s]+)/.exec(output)?.[1];
         const chromium = /DevTools listening on (ws:\/\/[^\s]+)/.exec(output)?.[1];
-        if (inspector && chromium) {
+        if ((inspector || feed) && chromium) {
           clearTimeout(timer);
           resolve({ inspector, chromium });
         }
@@ -118,6 +120,11 @@ async function exercisePublishedUpgrade(installDir, firstInstaller, targetVersio
     const viewer = context.pages()[0] ?? await context.waitForEvent('page');
     await viewer.waitForURL('**/renderer/index.html');
     assert((await viewer.title()).includes('Orbit'));
+    if (feed) {
+      await viewer.locator('#settings9').click();
+      await exerciseUpdateScreen(viewer.locator('dialog[open]'), child, executable, targetVersion);
+      return;
+    }
     const inspector = new WebSocket(endpoints.inspector);
     await once(inspector, 'open', { signal: AbortSignal.timeout(10000) });
     const optionsPromise = context.waitForEvent('page');
@@ -174,7 +181,7 @@ async function runPublishedUpgrade(root) {
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
   const dist = path.resolve('dist');
-  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.2.exe');
+  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.3.exe');
   const installDir = path.join(root, 'installed');
   const server = http.createServer(async (request, response) => {
     const filename = path.basename(new URL(request.url, 'http://localhost').pathname);
@@ -193,10 +200,23 @@ async function runCandidateUpgrade(root) {
     await exercisePublishedUpgrade(installDir, firstInstaller, targetVersion,
       `http://127.0.0.1:${server.address().port}/`);
     spawnSync('taskkill.exe', ['/IM', 'Orbit.exe', '/T', '/F'], { stdio: 'ignore' });
-    const app = await electron.launch({ executablePath: path.join(installDir, 'Orbit.exe') });
+    const executable = path.join(installDir, 'Orbit.exe');
+    const stl = path.join(root, 'Orbit model.stl');
+    const obj = path.join(root, 'Orbit second.obj');
+    await fs.writeFile(stl, 'solid triangle\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid triangle\n');
+    await fs.writeFile(obj, 'v 0 0 0\nv 10 0 0\nv 0 10 0\nf 1 2 3\n');
+    const association = execFileSync('reg.exe', ['query',
+      'HKCU\\Software\\Classes\\Orbit.Desktop.Model\\shell\\open\\command', '/ve'], { encoding: 'utf8' });
+    assert(association.includes(`"${executable}" "%1"`));
+    const app = await electron.launch({ executablePath: executable, args: [stl] });
     try {
       const viewer = await app.firstWindow();
       await viewer.waitForURL('**/renderer/index.html');
+      await viewer.getByText('Orbit model.stl', { exact: true }).waitFor();
+      const subsequent = spawn(executable, [obj], { stdio: 'ignore' });
+      await viewer.getByText('Orbit second.obj', { exact: true }).waitFor();
+      assert.equal(subsequent.exitCode, 0);
+      console.log('Verified the Windows open command and file activation on cold and warm launches.');
       await viewer.getByRole('button', { name: 'Close Orbit', exact: true }).waitFor();
       assert.equal(await viewer.getByRole('button', { name: 'Exit', exact: true }).count(), 0);
       await viewer.getByRole('button', { name: 'Maximise window' }).click();
@@ -204,8 +224,11 @@ async function runCandidateUpgrade(root) {
       await viewer.locator('#settings9').click();
       await viewer.getByRole('button', { name: 'Check for updates' }).waitFor();
       await viewer.locator('header small').filter({ hasText: targetVersion }).waitFor();
-      await viewer.getByRole('combobox', { name: /Theme/ }).selectOption('midnight');
-      assert.equal(await viewer.locator('html').getAttribute('data-orbit-theme'), 'midnight');
+      const themes = viewer.getByRole('combobox', { name: /Theme/ });
+      assert.equal(await themes.locator('option').count(), 6);
+      await themes.selectOption('forest');
+      assert.equal(await viewer.locator('html').getAttribute('data-orbit-theme'), 'forest');
+      await viewer.getByRole('button', { name: 'Choose Windows file defaults' }).waitFor();
       console.log('Verified integrated window controls and theme and update settings.');
     } finally {
       await app.close().catch(() => {});
@@ -251,6 +274,7 @@ async function run() {
 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
+    execFileSync(process.execPath, ['scripts/prepare-renderer.cjs'], { stdio: 'inherit' });
     // Exercise the actual installer and updater without needing release assets or credentials.
     // The local feed serves the full installer when differential downloads are unavailable.
     const manifest = JSON.parse(originalManifest);

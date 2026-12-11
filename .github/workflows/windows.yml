@@ -49,9 +49,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path release-baseline -Force | Out-Null
-          $installer = "release-baseline/Orbit-Setup-0.36.2.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.2/Orbit-Setup-0.36.2.exe" -OutFile $installer
-          if ((Get-FileHash $installer).Hash -ne "c32125d8815519efc1cb1b0dce57f51366f0c0a68f0e63ff134cc4f718ab7452") {
+          $installer = "release-baseline/Orbit-Setup-0.36.3.exe"
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.3/Orbit-Setup-0.36.3.exe" -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne "222437f2a84e9cd6c66b06d8dc803c9d06faa48b08ced8dce94a540125c88218") {
             throw "Previous installer checksum mismatch."
           }
           $sevenZip = "$env:ProgramFiles/7-Zip/7z.exe"
@@ -66,15 +66,15 @@ jobs:
       - run: npm run dist
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.3-Windows-candidate
+          name: Orbit-0.36.4-Windows-candidate
           path: |
-            dist/Orbit-Setup-0.36.3.exe
-            dist/Orbit-Setup-0.36.3.exe.blockmap
+            dist/Orbit-Setup-0.36.4.exe
+            dist/Orbit-Setup-0.36.4.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
   build:
-    if: github.event_name != 'pull_request' && github.ref != 'refs/tags/v0.36.2'
+    if: github.event_name != 'pull_request' && github.ref != 'refs/tags/v0.36.4'
     needs: [test, windows-upgrade-test]
     permissions:
       contents: write

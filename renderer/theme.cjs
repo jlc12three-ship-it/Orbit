@@ -2,8 +2,18 @@ const themes = new Map([
   ['slate', 'Slate'],
   ['midnight', 'Midnight'],
   ['light', 'Light'],
+  ['forest', 'Forest'],
+  ['aubergine', 'Aubergine'],
+  ['sand', 'Sand'],
 ]);
 const preference = 'orbit-desktop-theme';
+
+if (typeof require === 'function') {
+  const { contextBridge, ipcRenderer } = require('electron');
+  if (contextBridge) contextBridge.exposeInMainWorld('orbitEmbeddedAssets', {
+    read: id => ipcRenderer.sendSync('orbit-embedded-asset', id),
+  });
+}
 
 document.addEventListener('DOMContentLoaded', () => {
   const settings = [...document.querySelectorAll('dialog.dialog194')]
@@ -71,7 +81,8 @@ function setupDesktop(closeForm) {
     const close = button('Close Orbit', () => ipcRenderer.invoke('orbit-window-close'), '×');
     close.className = 'orbit-window-close';
     windowControls.append(minimize, maximize, close);
-    header.prepend(windowControls);
+    header.append(windowControls);
+    header.querySelector('small')?.classList.add('orbit-version');
     ipcRenderer.on('orbit-window-maximized', (_event, maximized) => {
       const label = maximized ? 'Restore window' : 'Maximise window';
       maximize.textContent = maximized ? '❐' : '□';
@@ -95,6 +106,39 @@ function setupDesktop(closeForm) {
   actions.append(check, download, restart);
   updates.append(heading, status, actions);
   closeForm.before(updates);
+
+  const defaults = button('Choose Windows file defaults', () => run('orbit-open-defaults'));
+  void ipcRenderer.invoke('orbit-defaults-available').then(available => {
+    if (available) closeForm.before(defaults);
+  }).catch(console.error);
+
+  const input = document.querySelector('input#input[type="file"]');
+  if (input) {
+    let opening = false;
+    async function openPendingModels() {
+      if (opening) return;
+      opening = true;
+      try {
+        let model;
+        while ((model = await ipcRenderer.invoke('orbit-next-model'))) {
+          if (model.error) {
+            window.alert(model.error);
+            continue;
+          }
+          const transfer = new DataTransfer();
+          transfer.items.add(new File([model.data], model.name));
+          input.files = transfer.files;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      } catch (error) {
+        window.alert(error.message);
+      } finally {
+        opening = false;
+      }
+    }
+    ipcRenderer.on('orbit-model-queued', openPendingModels);
+    void openPendingModels();
+  }
 
   const prompt = document.createElement('aside');
   prompt.className = 'orbit-update-prompt';
