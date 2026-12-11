@@ -55,7 +55,7 @@ function createUpdates(updater, { version, supported, onChange }) {
       if (state.status !== 'ready') return state;
       set('installing', 'Starting the installer…');
       try {
-        updater.quitAndInstall(false, true);
+        updater.quitAndInstall(true, true);
       } catch (error) {
         set('ready', `Could not start the installer. ${error.message}`);
       }

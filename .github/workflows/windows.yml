@@ -20,9 +20,24 @@ jobs:
       - run: npm test
       - run: node --check main.cjs
       - run: node --check preload.cjs
+  windows-upgrade-test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright-core
+      - name: Create minimal renderer for installer testing
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path renderer -Force | Out-Null
+          '<!doctype html><title>Orbit update test</title>' | Set-Content renderer/index.html
+      - run: node scripts/windows-upgrade.cjs
   build:
     if: github.event_name != 'pull_request'
-    needs: test
+    needs: [test, windows-upgrade-test]
     permissions:
       contents: write
     environment: orbit-build
