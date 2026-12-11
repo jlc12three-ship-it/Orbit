@@ -1,11 +1,11 @@
 {
   "name": "orbit-desktop",
-  "version": "0.36.0",
+  "version": "0.36.1",
   "description": "Orbit 3D Viewer and Rigging Studio",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis"
+    "dist": "node scripts/check-renderer.cjs && electron-builder --win nsis --publish never"
   },
   "devDependencies": {
     "electron": "^35.0.0",
@@ -21,6 +21,7 @@
       "main.cjs",
       "preload.cjs",
       "launcher.html",
+      "renderer/index.html",
       "package.json"
     ],
     "win": {

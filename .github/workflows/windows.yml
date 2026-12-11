@@ -9,6 +9,10 @@ permissions:
   contents: write
 jobs:
   build:
+    environment: orbit-build
+    env:
+      ORBIT_RENDERER_URL: ${{ secrets.ORBIT_RENDERER_URL }}
+      ORBIT_RENDERER_SHA256: ${{ vars.ORBIT_RENDERER_SHA256 }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,7 +22,18 @@ jobs:
       - run: npm install
       - run: node --check main.cjs
       - run: node --check preload.cjs
-      - run: npx electron-builder --win nsis --publish never
+      - name: Fetch and verify the renderer
+        shell: pwsh
+        run: |
+          if (!$env:ORBIT_RENDERER_URL -or $env:ORBIT_RENDERER_SHA256 -notmatch '^[0-9a-fA-F]{64}$') {
+            throw "Configure ORBIT_RENDERER_URL and ORBIT_RENDERER_SHA256 in the orbit-build environment."
+          }
+          New-Item -ItemType Directory -Path renderer -Force | Out-Null
+          Invoke-WebRequest -Uri $env:ORBIT_RENDERER_URL -OutFile renderer/index.html
+          if ((Get-FileHash renderer/index.html -Algorithm SHA256).Hash -ne $env:ORBIT_RENDERER_SHA256) {
+            throw "Renderer checksum mismatch."
+          }
+      - run: npm run dist
       - uses: actions/upload-artifact@v4
         with:
           name: Orbit-Windows
@@ -39,5 +54,5 @@ jobs:
           if ($LASTEXITCODE -eq 0) { Write-Host "Release already exists; bump package version to publish a new build."; exit 0 }
           $assets = @(Get-ChildItem dist -File | Where-Object { $_.Extension -in '.exe','.blockmap','.yml' } | ForEach-Object { $_.FullName })
           if (!(Test-Path dist/latest.yml) -or !($assets | Where-Object { $_ -like '*.exe' })) { throw "Missing installer or update metadata" }
-          gh release create $tag @assets --target $env:GITHUB_SHA --title "Orbit $tag" --notes "Desktop migration preview. Requires existing Orbit HTML." --latest
+          gh release create $tag @assets --target $env:GITHUB_SHA --title "Orbit $tag" --notes "Includes the Orbit viewer and scene assets." --latest
           if ($LASTEXITCODE -ne 0) { throw "Release publication failed" }
