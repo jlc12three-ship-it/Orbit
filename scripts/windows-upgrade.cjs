@@ -30,7 +30,15 @@ async function waitForRelaunch(executable, previousPid, targetVersion) {
     }
     await sleep(1000);
   }
-  throw new Error(`Orbit ${targetVersion} did not relaunch after the update.`);
+  const { extractFile } = require('@electron/asar');
+  let installed;
+  try {
+    installed = JSON.parse(extractFile(path.join(path.dirname(executable), 'resources', 'app.asar'), 'package.json')).version;
+  } catch {}
+  console.error('Installer processes:', execFileSync('tasklist.exe', ['/FI', 'IMAGENAME eq Orbit-Setup*', '/FO', 'CSV'], {
+    encoding: 'utf8',
+  }).trim());
+  throw new Error(`Orbit ${targetVersion} did not relaunch after the update. On disk: ${installed ?? 'unavailable'}.`);
 }
 
 async function exerciseUpdateScreen(options, process, executable, targetVersion) {
