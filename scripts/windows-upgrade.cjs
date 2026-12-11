@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { setTimeout: sleep } = require('node:timers/promises');
+const { once } = require('node:events');
 const { _electron: electron } = require('playwright-core');
 
 async function waitForRelaunch(executable, previousPid, targetVersion) {
@@ -36,10 +37,14 @@ async function exerciseUpgrade(installDir, firstInstaller, targetVersion, viewer
   const executable = path.join(installDir, 'Orbit.exe');
   let app;
   try {
+    console.log('Installing the older Orbit version.');
     const installation = spawnSync(firstInstaller, ['/S', `/D=${installDir}`], { stdio: 'inherit', timeout: 120000 });
     assert.equal(installation.status, 0, installation.error?.message);
     await fs.access(executable);
-    app = await electron.launch({ executablePath: executable });
+    console.log('Starting the installed Orbit app.');
+    app = await electron.launch({ executablePath: executable, timeout: 60000 });
+    app.process().stdout?.on('data', data => process.stdout.write(data));
+    app.process().stderr?.on('data', data => process.stderr.write(data));
     const viewer = await app.firstWindow();
     await viewer.waitForURL('**/renderer/index.html');
     assert((await viewer.title()).includes(viewerTitle));
@@ -49,12 +54,18 @@ async function exerciseUpgrade(installDir, firstInstaller, targetVersion, viewer
     ]);
     await options.waitForURL('**/launcher.html');
     await options.getByText(`Orbit ${targetVersion} is available.`, { exact: true }).waitFor();
+    console.log(`Orbit found version ${targetVersion} in the update feed.`);
     await options.getByRole('button', { name: 'Download update' }).click();
     await options.getByText(`Orbit ${targetVersion} is ready.`, { exact: false }).waitFor({ timeout: 120000 });
     const previousPid = app.process().pid;
-    const exited = new Promise(resolve => app.process().once('exit', resolve));
+    console.log('The installer downloaded. Restarting Orbit to install it.');
+    const exitTimeout = AbortSignal.timeout(60000);
+    const exited = once(app.process(), 'exit', { signal: exitTimeout });
     await options.getByRole('button', { name: 'Restart and install' }).click();
-    await exited;
+    await exited.catch(async error => {
+      const status = await options.locator('#update-status').textContent({ timeout: 2000 }).catch(() => 'Unavailable');
+      throw new Error(`Orbit did not exit for the update. Desktop options reported: ${status}`, { cause: error });
+    });
     await waitForRelaunch(executable, previousPid, targetVersion);
     console.log(`Installed Orbit downloaded the update, installed it and relaunched as ${targetVersion}.`);
   } finally {
@@ -63,12 +74,12 @@ async function exerciseUpgrade(installDir, firstInstaller, targetVersion, viewer
 }
 
 async function runPublishedUpgrade(root) {
-  const targetVersion = process.env.GITHUB_REF_NAME.slice(1);
+  const targetVersion = require('../package.json').version;
   assert.equal(targetVersion, '0.36.2');
   const releases = 'https://github.com/jlc12three-ship-it/Orbit/releases';
   let liveMetadata;
   for (let attempt = 0; attempt < 30; attempt += 1) {
-    const feed = await fetch(`${releases}/latest/download/latest.yml`);
+    const feed = await fetch(`${releases}/latest/download/latest.yml`, { signal: AbortSignal.timeout(15000) });
     if (feed.ok && (await feed.text()).includes(`version: ${targetVersion}\n`)) {
       liveMetadata = true;
       break;
@@ -77,7 +88,8 @@ async function runPublishedUpgrade(root) {
   }
   assert(liveMetadata, `Orbit ${targetVersion} is missing from the public update feed.`);
   const name = 'Orbit-Setup-0.36.1.exe';
-  const response = await fetch(`${releases}/download/v0.36.1/${name}`);
+  console.log(`Found published Orbit ${targetVersion}. Downloading the older installer.`);
+  const response = await fetch(`${releases}/download/v0.36.1/${name}`, { signal: AbortSignal.timeout(120000) });
   assert(response.ok, `Could not download Orbit 0.36.1 (HTTP ${response.status}).`);
   const installer = Buffer.from(await response.arrayBuffer());
   assert.equal(createHash('sha256').update(installer).digest('hex'),

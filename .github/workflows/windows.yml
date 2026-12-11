@@ -36,7 +36,7 @@ jobs:
           '<!doctype html><title>Orbit update test</title>' | Set-Content renderer/index.html
       - run: node scripts/windows-upgrade.cjs
   published-upgrade-test:
-    if: github.ref == 'refs/tags/v0.36.2'
+    if: github.ref == 'refs/tags/v0.36.2' || (github.event_name == 'pull_request' && github.head_ref == 'desktop-engine')
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
