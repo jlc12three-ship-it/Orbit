@@ -2,13 +2,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..', 'renderer');
 const input = path.join(root, 'index.html');
-const output = path.join(root, 'desktop.html');
+const generated = path.join(root, 'generated');
+const output = path.join(generated, 'index.html');
 const dir = path.join(root, 'assets');
 
 try {
   // Latin-1 round-trips every source byte, including UTF-8 markup.
   const source = fs.readFileSync(input).toString('latin1');
   fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(generated, { recursive: true });
+  fs.copyFileSync(path.join(root, 'theme.css'), path.join(generated, 'theme.css'));
   const html = source.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi, (tag, open, contents, close) => {
     const id = /\bid="([\w-]+)"/.exec(open)?.[1];
     if (!id || contents.length < 128 * 1024 || !/\btype="application\/(?:json|octet-stream)"/.test(open)) return tag;

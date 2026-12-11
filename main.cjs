@@ -7,7 +7,7 @@ const { createUpdates } = require('./updates.cjs');
 
 const launcherPath = path.join(__dirname, 'launcher.html');
 const rendererDir = path.join(__dirname, 'renderer');
-const rendererPath = path.join(rendererDir, app.isPackaged ? 'index.html' : 'desktop.html');
+const rendererPath = path.join(rendererDir, app.isPackaged ? 'index.html' : 'generated/index.html');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

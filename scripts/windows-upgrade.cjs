@@ -214,8 +214,9 @@ async function runCandidateUpgrade(root) {
       await viewer.waitForURL('**/renderer/index.html');
       await viewer.getByText('Orbit model.stl', { exact: true }).waitFor();
       const subsequent = spawn(executable, [obj], { stdio: 'ignore' });
+      const exited = once(subsequent, 'exit', { signal: AbortSignal.timeout(10000) });
       await viewer.getByText('Orbit second.obj', { exact: true }).waitFor();
-      assert.equal(subsequent.exitCode, 0);
+      assert.equal((await exited)[0], 0);
       console.log('Verified the Windows open command and file activation on cold and warm launches.');
       await viewer.getByRole('button', { name: 'Close Orbit', exact: true }).waitFor();
       assert.equal(await viewer.getByRole('button', { name: 'Exit', exact: true }).count(), 0);

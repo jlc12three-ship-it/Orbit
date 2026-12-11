@@ -28,8 +28,11 @@
       "renderer/theme.css",
       "renderer/orbit.ico",
       {
-        "from": "renderer/desktop.html",
-        "to": "renderer/index.html"
+        "from": "renderer/generated",
+        "to": "renderer",
+        "filter": [
+          "index.html"
+        ]
       },
       "renderer/assets/*.txt"
     ],
