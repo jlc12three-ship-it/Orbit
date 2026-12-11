@@ -1,0 +1,1 @@
+const {contextBridge,ipcRenderer}=require('electron');contextBridge.exposeInMainWorld('orbit',{choose:()=>ipcRenderer.invoke('choose-orbit'),check:()=>ipcRenderer.invoke('check-update'),download:()=>ipcRenderer.invoke('download-update'),install:()=>ipcRenderer.invoke('install-update')});
