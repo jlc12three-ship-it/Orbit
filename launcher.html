@@ -1,1 +1,52 @@
-<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>Orbit Desktop</title><style>body{background:#14212b;color:#e0efef;font:16px system-ui;padding:48px}button{background:#23434d;color:white;border:1px solid #57958f;border-radius:8px;padding:12px;margin:6px}h1{letter-spacing:5px}</style></head><body><h1>ORBIT</h1><p>Desktop options</p><p>Open another Orbit HTML build or manage desktop updates.</p><button onclick="run('choose')">Open Orbit HTML</button><button onclick="run('check')">Check for updates</button><button onclick="run('download')">Download update</button><button onclick="run('install')">Restart and install</button><p id="status"></p><script>async function run(k){try{document.getElementById('status').textContent=await orbit[k]()||''}catch(e){document.getElementById('status').textContent=e.message}}</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>Orbit Desktop</title>
+  <style>
+    body { background: #14212b; color: #e0efef; font: 16px system-ui; padding: 32px; }
+    button { background: #23434d; color: white; border: 1px solid #57958f; border-radius: 8px; padding: 12px; margin: 4px; }
+    button:disabled { opacity: .55; }
+    h1 { letter-spacing: 5px; }
+  </style>
+</head>
+<body>
+  <h1>ORBIT</h1>
+  <button id="open">Open Orbit HTML</button>
+  <p id="open-status" role="status"></p>
+  <h2>Desktop updates</h2>
+  <button id="check" disabled>Check for updates</button>
+  <button id="download" disabled>Download update</button>
+  <button id="install" disabled>Restart and install</button>
+  <p id="update-status" role="status"></p>
+  <script>
+    const check = document.getElementById('check');
+    const download = document.getElementById('download');
+    const install = document.getElementById('install');
+    const status = document.getElementById('update-status');
+
+    function render(state) {
+      check.disabled = !['idle', 'current', 'check-failed', 'available'].includes(state.status);
+      download.disabled = state.status !== 'available';
+      install.disabled = state.status !== 'ready';
+      status.textContent = state.message;
+    }
+
+    function showError(error) {
+      status.textContent = error.message;
+    }
+
+    orbit.onUpdateState(render);
+    orbit.updateState().then(render).catch(showError);
+    check.onclick = () => orbit.check().catch(showError);
+    download.onclick = () => orbit.download().catch(showError);
+    install.onclick = () => orbit.install().catch(showError);
+    document.getElementById('open').onclick = () => {
+      orbit.choose().catch(error => {
+        document.getElementById('open-status').textContent = error.message;
+      });
+    };
+  </script>
+</body>
+</html>

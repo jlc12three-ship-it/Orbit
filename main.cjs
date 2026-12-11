@@ -2,10 +2,23 @@ const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { existsSync } = require('node:fs');
 const path = require('node:path');
+const { createUpdates } = require('./updates.cjs');
 
 const launcherPath = path.join(__dirname, 'launcher.html');
 const rendererPath = path.join(__dirname, 'renderer', 'index.html');
 let launcherWindow;
+const installedOnWindows = app.isPackaged && process.platform === 'win32'
+  && existsSync(path.join(path.dirname(process.execPath), 'Uninstall Orbit.exe'))
+  && existsSync(path.join(process.resourcesPath, 'app-update.yml'));
+const updates = createUpdates(autoUpdater, {
+  version: app.getVersion(),
+  supported: installedOnWindows,
+  onChange(state) {
+    if (launcherWindow && !launcherWindow.isDestroyed()) {
+      launcherWindow.webContents.send('update-state', state);
+    }
+  },
+});
 
 function createWindow(options = {}) {
   const window = new BrowserWindow({
@@ -62,6 +75,8 @@ app.whenReady().then(async () => {
     { role: 'viewMenu' },
   ]));
 
+  void updates.check();
+
   if (existsSync(rendererPath)) {
     try {
       await openViewer(rendererPath);
@@ -81,17 +96,8 @@ ipcMain.handle('choose-orbit', async () => {
   if (!result.canceled) await openViewer(result.filePaths[0]);
 });
 
-ipcMain.handle('check-update', async () => {
-  if (!app.isPackaged) return 'Development build';
-  autoUpdater.autoDownload = false;
-  const result = await autoUpdater.checkForUpdates();
-  return result?.updateInfo?.version || 'No update information';
-});
-
-ipcMain.handle('download-update', async () => {
-  await autoUpdater.downloadUpdate();
-  return 'Downloaded. Restart to install.';
-});
-
-ipcMain.handle('install-update', () => autoUpdater.quitAndInstall());
+ipcMain.handle('get-update-state', () => updates.getState());
+ipcMain.handle('check-update', () => updates.check());
+ipcMain.handle('download-update', () => updates.download());
+ipcMain.handle('install-update', () => updates.install());
 app.on('window-all-closed', () => app.quit());

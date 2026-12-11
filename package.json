@@ -5,7 +5,8 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "dist": "node scripts/check-renderer.cjs && electron-builder --win nsis --publish never"
+    "dist": "node scripts/check-renderer.cjs && electron-builder --win nsis --publish never",
+    "test": "node --test"
   },
   "devDependencies": {
     "electron": "^35.0.0",
@@ -22,10 +23,12 @@
       "preload.cjs",
       "launcher.html",
       "renderer/index.html",
-      "package.json"
+      "package.json",
+      "updates.cjs"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "artifactName": "Orbit-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
