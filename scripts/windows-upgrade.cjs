@@ -1,6 +1,6 @@
 // Run only on a disposable Windows CI runner.
 const assert = require('node:assert/strict');
-const { spawnSync, execFileSync } = require('node:child_process');
+const { spawn, spawnSync, execFileSync } = require('node:child_process');
 const fs = require('node:fs/promises');
 const http = require('node:http');
 const os = require('node:os');
@@ -8,7 +8,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { once } = require('node:events');
-const { _electron: electron } = require('playwright-core');
+const { chromium, _electron: electron } = require('playwright-core');
 
 async function waitForRelaunch(executable, previousPid, targetVersion) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
@@ -33,18 +33,31 @@ async function waitForRelaunch(executable, previousPid, targetVersion) {
   throw new Error(`Orbit ${targetVersion} did not relaunch after the update.`);
 }
 
+async function exerciseUpdateScreen(options, process, executable, targetVersion) {
+  await options.waitForURL('**/launcher.html');
+  await options.getByText(`Orbit ${targetVersion} is available.`, { exact: true }).waitFor();
+  console.log(`Orbit found version ${targetVersion} in the update feed.`);
+  await options.getByRole('button', { name: 'Download update' }).click();
+  await options.getByText(`Orbit ${targetVersion} is ready.`, { exact: false }).waitFor({ timeout: 120000 });
+  console.log('The installer downloaded. Restarting Orbit to install it.');
+  const exited = once(process, 'exit', { signal: AbortSignal.timeout(60000) });
+  await options.getByRole('button', { name: 'Restart and install' }).click();
+  await exited;
+  await waitForRelaunch(executable, process.pid, targetVersion);
+  console.log(`Installed Orbit downloaded the update, installed it and relaunched as ${targetVersion}.`);
+}
+
+function install(installDir, installer) {
+  console.log('Installing the older Orbit version.');
+  const result = spawnSync(installer, ['/S', `/D=${installDir}`], { stdio: 'inherit', timeout: 120000 });
+  assert.equal(result.status, 0, result.error?.message);
+  return path.join(installDir, 'Orbit.exe');
+}
+
 async function exerciseUpgrade(installDir, firstInstaller, targetVersion, viewerTitle) {
-  const executable = path.join(installDir, 'Orbit.exe');
-  let app;
+  const executable = install(installDir, firstInstaller);
+  const app = await electron.launch({ executablePath: executable, timeout: 60000 });
   try {
-    console.log('Installing the older Orbit version.');
-    const installation = spawnSync(firstInstaller, ['/S', `/D=${installDir}`], { stdio: 'inherit', timeout: 120000 });
-    assert.equal(installation.status, 0, installation.error?.message);
-    await fs.access(executable);
-    console.log('Starting the installed Orbit app.');
-    app = await electron.launch({ executablePath: executable, timeout: 60000 });
-    app.process().stdout?.on('data', data => process.stdout.write(data));
-    app.process().stderr?.on('data', data => process.stderr.write(data));
     const viewer = await app.firstWindow();
     await viewer.waitForURL('**/renderer/index.html');
     assert((await viewer.title()).includes(viewerTitle));
@@ -52,24 +65,63 @@ async function exerciseUpgrade(installDir, firstInstaller, targetVersion, viewer
       app.waitForEvent('window'),
       app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items[0].click()),
     ]);
-    await options.waitForURL('**/launcher.html');
-    await options.getByText(`Orbit ${targetVersion} is available.`, { exact: true }).waitFor();
-    console.log(`Orbit found version ${targetVersion} in the update feed.`);
-    await options.getByRole('button', { name: 'Download update' }).click();
-    await options.getByText(`Orbit ${targetVersion} is ready.`, { exact: false }).waitFor({ timeout: 120000 });
-    const previousPid = app.process().pid;
-    console.log('The installer downloaded. Restarting Orbit to install it.');
-    const exitTimeout = AbortSignal.timeout(60000);
-    const exited = once(app.process(), 'exit', { signal: exitTimeout });
-    await options.getByRole('button', { name: 'Restart and install' }).click();
-    await exited.catch(async error => {
-      const status = await options.locator('#update-status').textContent({ timeout: 2000 }).catch(() => 'Unavailable');
-      throw new Error(`Orbit did not exit for the update. Desktop options reported: ${status}`, { cause: error });
-    });
-    await waitForRelaunch(executable, previousPid, targetVersion);
-    console.log(`Installed Orbit downloaded the update, installed it and relaunched as ${targetVersion}.`);
+    await exerciseUpdateScreen(options, app.process(), executable, targetVersion);
   } finally {
-    if (app) await app.close().catch(() => {});
+    await app.close().catch(() => {});
+  }
+}
+
+async function exercisePublishedUpgrade(installDir, firstInstaller, targetVersion) {
+  const executable = install(installDir, firstInstaller);
+  const child = spawn(executable, ['--inspect=0', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1'], {
+    env: { ...process.env, ELECTRON_ENABLE_LOGGING: '1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.pipe(process.stdout);
+  child.stderr.pipe(process.stderr);
+  let browser;
+  try {
+    const endpoints = await new Promise((resolve, reject) => {
+      let output = '';
+      const timer = setTimeout(() => reject(new Error('Orbit did not expose test connections.')), 60000);
+      child.once('error', error => { clearTimeout(timer); reject(error); });
+      child.stderr.on('data', data => {
+        output += data;
+        const inspector = /Debugger listening on (ws:\/\/[^\s]+)/.exec(output)?.[1];
+        const chromium = /DevTools listening on (ws:\/\/[^\s]+)/.exec(output)?.[1];
+        if (inspector && chromium) {
+          clearTimeout(timer);
+          resolve({ inspector, chromium });
+        }
+      });
+    });
+    browser = await chromium.connectOverCDP(endpoints.chromium);
+    const context = browser.contexts()[0];
+    const viewer = context.pages()[0] ?? await context.waitForEvent('page');
+    await viewer.waitForURL('**/renderer/index.html');
+    assert((await viewer.title()).includes('Orbit'));
+    const inspector = new WebSocket(endpoints.inspector);
+    await once(inspector, 'open', { signal: AbortSignal.timeout(10000) });
+    const optionsPromise = context.waitForEvent('page');
+    const resultPromise = once(inspector, 'message', { signal: AbortSignal.timeout(10000) });
+    inspector.send(JSON.stringify({
+      id: 1,
+      method: 'Runtime.evaluate',
+      params: {
+        expression: "require('electron').Menu.getApplicationMenu().items[0].submenu.items[0].click(); void 0",
+        includeCommandLineAPI: true,
+      },
+    }));
+    const [result] = await resultPromise;
+    const message = JSON.parse(result.data);
+    assert(!message.error && !message.result?.exceptionDetails, JSON.stringify(message));
+    const disconnected = once(inspector, 'close', { signal: AbortSignal.timeout(10000) });
+    inspector.close();
+    await disconnected;
+    await exerciseUpdateScreen(await optionsPromise, child, executable, targetVersion);
+  } finally {
+    child.kill();
+    await browser?.close().catch(() => {});
   }
 }
 
@@ -96,7 +148,7 @@ async function runPublishedUpgrade(root) {
     'd38571fb29c82f01b712eba226b8c8e6326647aad8d6e3536c3798fdf25372c8');
   const firstInstaller = path.join(root, name);
   await fs.writeFile(firstInstaller, installer);
-  await exerciseUpgrade(path.join(root, 'installed'), firstInstaller, targetVersion, 'Orbit');
+  await exercisePublishedUpgrade(path.join(root, 'installed'), firstInstaller, targetVersion);
 }
 
 async function run() {
