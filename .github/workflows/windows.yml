@@ -65,7 +65,7 @@ jobs:
           }
       - run: npm run dist
       - name: Verify the packaged viewer entry point
-        run: node -e "const a = require('@electron/asar'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, 'renderer/index.html').size || !a.statFile(p, 'renderer/assets/envAsset-Forest.txt').size) process.exit(1)"
+        run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
       - uses: actions/upload-artifact@v4
         with:
           name: Orbit-0.36.4-Windows-candidate
