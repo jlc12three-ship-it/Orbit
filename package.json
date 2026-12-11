@@ -1,6 +1,6 @@
 {
   "name": "orbit-desktop",
-  "version": "0.36.2",
+  "version": "0.36.3",
   "description": "Orbit 3D Viewer and Rigging Studio",
   "main": "main.cjs",
   "scripts": {
@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "electron": "^35.0.0",
-    "electron-builder": "^26.0.0"
+    "electron-builder": "26.18.0"
   },
   "dependencies": {
     "electron-updater": "^6.3.9"
@@ -26,15 +26,19 @@
       "package.json",
       "updates.cjs",
       "renderer/theme.cjs",
-      "renderer/theme.css"
+      "renderer/theme.css",
+      "renderer/orbit.ico"
     ],
     "win": {
       "target": "nsis",
-      "artifactName": "Orbit-Setup-${version}.${ext}"
+      "artifactName": "Orbit-Setup-${version}.${ext}",
+      "icon": "renderer/orbit.ico"
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "differentialPackage": "store-asar",
+      "include": "build/installer.nsh"
     },
     "publish": {
       "provider": "github",

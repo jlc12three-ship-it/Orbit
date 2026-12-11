@@ -1,12 +1,16 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, screen } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { existsSync } = require('node:fs');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { createUpdates } = require('./updates.cjs');
 
 const launcherPath = path.join(__dirname, 'launcher.html');
 const rendererPath = path.join(__dirname, 'renderer', 'index.html');
+const rendererURL = pathToFileURL(rendererPath).href;
+const appIcon = path.join(__dirname, 'renderer', 'orbit.ico');
 let launcherWindow;
+let desktopWindow;
 const installedOnWindows = app.isPackaged && process.platform === 'win32'
   && existsSync(path.join(path.dirname(process.execPath), 'Uninstall Orbit.exe'))
   && existsSync(path.join(process.resourcesPath, 'app-update.yml'));
@@ -14,8 +18,8 @@ const updates = createUpdates(autoUpdater, {
   version: app.getVersion(),
   supported: installedOnWindows,
   onChange(state) {
-    if (launcherWindow && !launcherWindow.isDestroyed()) {
-      launcherWindow.webContents.send('update-state', state);
+    for (const window of [desktopWindow, launcherWindow]) {
+      if (window && !window.isDestroyed()) window.webContents.send('update-state', state);
     }
   },
 });
@@ -24,6 +28,7 @@ function createWindow(options = {}) {
   const window = new BrowserWindow({
     width: 1440,
     height: 900,
+    icon: appIcon,
     ...options,
     webPreferences: {
       contextIsolation: true,
@@ -54,9 +59,21 @@ function openLauncher() {
 }
 
 async function openViewer(file) {
-  const viewer = createWindow(file === rendererPath ? {
+  const bundled = file === rendererPath;
+  const { width, height } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workAreaSize;
+  const viewer = createWindow(bundled ? {
+    width: Math.min(Math.round(1440 * 1.15), width),
+    height: Math.min(Math.round(900 * 1.15), height),
+    frame: false,
+    backgroundColor: '#17212c',
     webPreferences: { preload: path.join(__dirname, 'renderer', 'theme.cjs') },
   } : undefined);
+  if (bundled) {
+    desktopWindow = viewer;
+    for (const event of ['maximize', 'unmaximize']) {
+      viewer.on(event, () => viewer.webContents.send('orbit-window-maximized', viewer.isMaximized()));
+    }
+  }
   try {
     await viewer.loadFile(file);
     return viewer;
@@ -67,15 +84,7 @@ async function openViewer(file) {
 }
 
 app.whenReady().then(async () => {
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'File', submenu: [
-      { label: 'Desktop options', click: openLauncher },
-      { type: 'separator' },
-      { role: 'quit' },
-    ] },
-    { role: 'editMenu' },
-    { role: 'viewMenu' },
-  ]));
+  Menu.setApplicationMenu(null);
 
   void updates.check();
 
@@ -98,8 +107,28 @@ ipcMain.handle('choose-orbit', async () => {
   if (!result.canceled) await openViewer(result.filePaths[0]);
 });
 
-ipcMain.handle('get-update-state', () => updates.getState());
-ipcMain.handle('check-update', () => updates.check());
-ipcMain.handle('download-update', () => updates.download());
-ipcMain.handle('install-update', () => updates.install());
+function fromOrbit(event) {
+  const frame = event.senderFrame;
+  if (!frame || frame !== event.sender.mainFrame) return false;
+  return (event.sender === desktopWindow?.webContents && frame.url === rendererURL)
+    || (event.sender === launcherWindow?.webContents && frame.url === pathToFileURL(launcherPath).href);
+}
+
+function handleOrbit(channel, handler) {
+  ipcMain.handle(channel, (event) => {
+    if (!fromOrbit(event)) throw new Error('Orbit desktop controls are unavailable.');
+    return handler();
+  });
+}
+
+handleOrbit('get-update-state', () => ({ ...updates.getState(), version: app.getVersion() }));
+handleOrbit('check-update', () => updates.check());
+handleOrbit('download-update', () => updates.download());
+handleOrbit('install-update', () => updates.install());
+handleOrbit('orbit-window-minimize', () => desktopWindow?.minimize());
+handleOrbit('orbit-window-close', () => desktopWindow?.close());
+handleOrbit('orbit-window-toggle-maximize', () => {
+  if (desktopWindow?.isMaximized()) desktopWindow.unmaximize();
+  else desktopWindow?.maximize();
+});
 app.on('window-all-closed', () => app.quit());

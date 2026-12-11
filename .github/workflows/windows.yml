@@ -33,19 +33,46 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path renderer -Force | Out-Null
-          '<!doctype html><title>Orbit update test</title>' | Set-Content renderer/index.html
+          '<!doctype html><title>Orbit update test</title><header><small></small></header><button id="settings9" onclick="document.querySelector(''dialog'').showModal()">Settings</button><dialog class="dialog194"><h3>Settings</h3><form method="dialog"><button>Close</button></form></dialog>' | Set-Content renderer/index.html
       - run: node scripts/windows-upgrade.cjs
-  published-upgrade-test:
-    if: github.ref == 'refs/tags/v0.36.2' || (github.event_name == 'pull_request' && github.head_ref == 'desktop-engine')
+  windows-release-candidate:
+    if: github.event_name == 'pull_request' && github.head_ref == 'desktop-engine'
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright-core
-      - run: node scripts/windows-upgrade.cjs --published
+      - name: Recover the shipped renderer from the previous Windows release
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path release-baseline -Force | Out-Null
+          $installer = "release-baseline/Orbit-Setup-0.36.2.exe"
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.2/Orbit-Setup-0.36.2.exe" -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne "c32125d8815519efc1cb1b0dce57f51366f0c0a68f0e63ff134cc4f718ab7452") {
+            throw "Previous installer checksum mismatch."
+          }
+          $sevenZip = "$env:ProgramFiles/7-Zip/7z.exe"
+          & $sevenZip e $installer '$PLUGINSDIR/app-64.7z' '-orelease-baseline' -y
+          if ($LASTEXITCODE -ne 0) { throw "Could not unpack the previous installer." }
+          & $sevenZip e release-baseline/app-64.7z resources/app.asar '-orelease-baseline' -y
+          if ($LASTEXITCODE -ne 0) { throw "Could not recover the previous app archive." }
+          node -e "require('node:fs').writeFileSync('renderer/index.html', require('@electron/asar').extractFile('release-baseline/app.asar', 'renderer/index.html'))"
+          if ((Get-FileHash renderer/index.html).Hash -ne "065e6a150f383a9fcf71afeadc9053c1dadd7a130460c021ccac335f1a674a60") {
+            throw "Renderer checksum mismatch."
+          }
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbit-0.36.3-Windows-candidate
+          path: |
+            dist/Orbit-Setup-0.36.3.exe
+            dist/Orbit-Setup-0.36.3.exe.blockmap
+            dist/latest.yml
+          if-no-files-found: error
+      - run: node scripts/windows-upgrade.cjs --candidate
   build:
     if: github.event_name != 'pull_request' && github.ref != 'refs/tags/v0.36.2'
     needs: [test, windows-upgrade-test]

@@ -87,3 +87,85 @@
   background-color: var(--orbit-selected);
   color: var(--orbit-text);
 }
+
+.orbit-desktop body > header {
+  -webkit-app-region: drag;
+}
+
+.orbit-desktop header :is(button, a, input, select, [role="tablist"]) {
+  -webkit-app-region: no-drag;
+}
+
+.orbit-window-controls {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+  padding-right: 6px;
+  -webkit-app-region: no-drag;
+}
+
+.orbit-window-controls button {
+  padding: 0;
+  min-width: 27px;
+  height: 28px;
+  font: 16px/1 system-ui, sans-serif;
+  background: transparent;
+  box-shadow: none;
+  border: 1px solid transparent;
+  color: inherit;
+}
+
+.orbit-window-controls button:hover {
+  background: var(--orbit-selected, #30465b);
+  border-color: var(--line);
+}
+
+.orbit-desktop .orbit-window-controls .orbit-window-close:hover {
+  color: white;
+  background: #a52839;
+}
+
+.orbit-settings-updates {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.orbit-settings-updates h4 {
+  margin: 0 0 6px;
+}
+
+.orbit-settings-updates p {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.orbit-update-actions,
+.orbit-update-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.orbit-update-prompt {
+  position: fixed;
+  z-index: 999;
+  top: 88px;
+  right: 18px;
+  max-width: min(480px, calc(100vw - 36px));
+  padding: 12px;
+  color: var(--orbit-text, #e9eff6);
+  background: var(--panel-bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.orbit-update-prompt button {
+  color: inherit;
+}
+
+.orbit-desktop [hidden].orbit-update-prompt,
+.orbit-desktop .orbit-update-actions button[hidden] {
+  display: none !important;
+}
