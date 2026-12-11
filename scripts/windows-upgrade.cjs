@@ -5,10 +5,11 @@ const fs = require('node:fs/promises');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { _electron: electron } = require('playwright-core');
 
-async function waitForRelaunch(executable, previousPid) {
+async function waitForRelaunch(executable, previousPid, targetVersion) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     const processes = execFileSync('tasklist.exe', ['/FI', 'IMAGENAME eq Orbit.exe', '/FO', 'CSV'], {
       encoding: 'utf8',
@@ -21,26 +22,87 @@ async function waitForRelaunch(executable, previousPid) {
       try {
         const { extractFile } = require('@electron/asar');
         const manifest = extractFile(path.join(path.dirname(executable), 'resources', 'app.asar'), 'package.json');
-        if (JSON.parse(manifest).version === '0.0.2') return;
+        if (JSON.parse(manifest).version === targetVersion) return;
       } catch {
         // The installer can still be replacing the archive.
       }
     }
     await sleep(1000);
   }
-  throw new Error('Orbit 0.0.2 did not relaunch after the update.');
+  throw new Error(`Orbit ${targetVersion} did not relaunch after the update.`);
+}
+
+async function exerciseUpgrade(installDir, firstInstaller, targetVersion, viewerTitle) {
+  const executable = path.join(installDir, 'Orbit.exe');
+  let app;
+  try {
+    const installation = spawnSync(firstInstaller, ['/S', `/D=${installDir}`], { stdio: 'inherit', timeout: 120000 });
+    assert.equal(installation.status, 0, installation.error?.message);
+    await fs.access(executable);
+    app = await electron.launch({ executablePath: executable });
+    const viewer = await app.firstWindow();
+    await viewer.waitForURL('**/renderer/index.html');
+    assert((await viewer.title()).includes(viewerTitle));
+    const [options] = await Promise.all([
+      app.waitForEvent('window'),
+      app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items[0].click()),
+    ]);
+    await options.waitForURL('**/launcher.html');
+    await options.getByText(`Orbit ${targetVersion} is available.`, { exact: true }).waitFor();
+    await options.getByRole('button', { name: 'Download update' }).click();
+    await options.getByText(`Orbit ${targetVersion} is ready.`, { exact: false }).waitFor({ timeout: 120000 });
+    const previousPid = app.process().pid;
+    const exited = new Promise(resolve => app.process().once('exit', resolve));
+    await options.getByRole('button', { name: 'Restart and install' }).click();
+    await exited;
+    await waitForRelaunch(executable, previousPid, targetVersion);
+    console.log(`Installed Orbit downloaded the update, installed it and relaunched as ${targetVersion}.`);
+  } finally {
+    if (app) await app.close().catch(() => {});
+  }
+}
+
+async function runPublishedUpgrade(root) {
+  const targetVersion = process.env.GITHUB_REF_NAME.slice(1);
+  assert.equal(targetVersion, '0.36.2');
+  const releases = 'https://github.com/jlc12three-ship-it/Orbit/releases';
+  let liveMetadata;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const feed = await fetch(`${releases}/latest/download/latest.yml`);
+    if (feed.ok && (await feed.text()).includes(`version: ${targetVersion}\n`)) {
+      liveMetadata = true;
+      break;
+    }
+    await sleep(2000);
+  }
+  assert(liveMetadata, `Orbit ${targetVersion} is missing from the public update feed.`);
+  const name = 'Orbit-Setup-0.36.1.exe';
+  const response = await fetch(`${releases}/download/v0.36.1/${name}`);
+  assert(response.ok, `Could not download Orbit 0.36.1 (HTTP ${response.status}).`);
+  const installer = Buffer.from(await response.arrayBuffer());
+  assert.equal(createHash('sha256').update(installer).digest('hex'),
+    'd38571fb29c82f01b712eba226b8c8e6326647aad8d6e3536c3798fdf25372c8');
+  const firstInstaller = path.join(root, name);
+  await fs.writeFile(firstInstaller, installer);
+  await exerciseUpgrade(path.join(root, 'installed'), firstInstaller, targetVersion, 'Orbit');
 }
 
 async function run() {
   assert.equal(process.platform, 'win32');
   assert.equal(process.env.GITHUB_ACTIONS, 'true', 'Run the install test on a disposable GitHub Actions runner.');
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orbit-upgrade-'));
+  if (process.argv.includes('--published')) {
+    try {
+      await runPublishedUpgrade(root);
+    } finally {
+      spawnSync('taskkill.exe', ['/IM', 'Orbit.exe', '/T', '/F'], { stdio: 'ignore' });
+    }
+    return;
+  }
   const installDir = path.join(root, 'installed');
-  const executable = path.join(installDir, 'Orbit.exe');
   const manifestPath = path.resolve('package.json');
   const originalManifest = await fs.readFile(manifestPath);
   const newBuild = path.join(root, '0.0.2');
-  let app;
   const server = http.createServer(async (request, response) => {
     const filename = path.basename(new URL(request.url, 'http://localhost').pathname);
     try {
@@ -69,31 +131,10 @@ async function run() {
     }
 
     const firstInstaller = path.join(root, '0.0.1', 'Orbit-Setup-0.0.1.exe');
-    const installation = spawnSync(firstInstaller, ['/S', `/D=${installDir}`], { stdio: 'inherit', timeout: 120000 });
-    assert.equal(installation.status, 0, installation.error?.message);
-    await fs.access(executable);
-    app = await electron.launch({ executablePath: executable });
-    const viewer = await app.firstWindow();
-    await viewer.waitForURL('**/renderer/index.html');
-    assert.match(await viewer.title(), /Orbit update test/);
-    const [options] = await Promise.all([
-      app.waitForEvent('window'),
-      app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items[0].click()),
-    ]);
-    await options.waitForURL('**/launcher.html');
-    await options.getByText('Orbit 0.0.2 is available.').waitFor();
-    await options.getByRole('button', { name: 'Download update' }).click();
-    await options.getByText(/Orbit 0.0.2 is ready/).waitFor({ timeout: 120000 });
-    const previousPid = app.process().pid;
-    const exited = new Promise(resolve => app.process().once('exit', resolve));
-    await options.getByRole('button', { name: 'Restart and install' }).click();
-    await exited;
-    await waitForRelaunch(executable, previousPid);
-    console.log('Verified installed Orbit 0.0.1 downloaded, installed and relaunched as 0.0.2.');
+    await exerciseUpgrade(installDir, firstInstaller, '0.0.2', 'Orbit update test');
   } finally {
     server.close();
     await fs.writeFile(manifestPath, originalManifest);
-    if (app) await app.close().catch(() => {});
     spawnSync('taskkill.exe', ['/IM', 'Orbit.exe', '/T', '/F'], { stdio: 'ignore' });
   }
 }
