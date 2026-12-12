@@ -16,7 +16,52 @@ module.exports = function preparePaint(source) {
 
   const topology = fs.readFileSync(require.resolve('./paint-topology.cjs'), 'ascii').split('if (typeof module')[0];
   edit('function layer93(name){', topology + 'function layer93(name){');
-  edit('result={point:h.clone(),ids:[ia,ib,ic]}', 'result={point:h.clone(),ids:[ia,ib,ic],face:i/3}');
+  const picking = fs.readFileSync(require.resolve('./mesh-picking.cjs'), 'ascii').split('if (typeof module')[0];
+  section('function hit96(', 'let regionMode105', picking + `const paintPickingCache = new WeakMap();
+function hit96(event){
+ const rect=Dn.domElement.getBoundingClientRect();
+ if(!rect.width||!rect.height)return null;
+ mi.updateMatrixWorld();pi.updateMatrixWorld(true);
+ const origin=pi.worldToLocal(mi.position.clone());
+ const end=pi.worldToLocal(new N((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2,.5).unproject(mi));
+ const ray=new oi(origin,end.sub(origin).normalize());
+ const geometry=pi.geometry,position=geometry.getAttribute('position'),index=geometry.index;
+ const count=Math.floor((index?.count??position.count)/3);
+ const a=new N(),b=new N(),c=new N(),hit=new N();
+ let best=Infinity,result=null;
+ function testFace(face){
+  const corner=face*3;
+  const ia=index?index.getX(corner):corner,ib=index?index.getX(corner+1):corner+1,ic=index?index.getX(corner+2):corner+2;
+  a.fromBufferAttribute(position,ia);b.fromBufferAttribute(position,ib);c.fromBufferAttribute(position,ic);
+  if(ray.intersectTriangle(a,b,c,false,hit)){
+   const distance=hit.distanceToSquared(origin);
+   if(distance<best||(distance===best&&(!result||face<result.face))){
+    best=distance;
+    result={point:hit.clone(),ids:[ia,ib,ic],face,normal:new N().subVectors(b,a).cross(new N().subVectors(c,a)).normalize()};
+   }
+  }
+  return best;
+ }
+ if(count<2048||poseIdle||pilot){
+  for(let face=0;face<count;face++)testFace(face);
+ }else{
+  let cached=paintPickingCache.get(geometry);
+  if(!cached||cached.position!==position||cached.index!==index||
+      cached.positionVersion!==position.version||cached.indexVersion!==index?.version){
+   try{
+    cached={position,index,positionVersion:position.version,indexVersion:index?.version,tree:buildMeshPickingIndex(position,index)};
+   }catch(error){
+    if(!(error instanceof RangeError))throw error;
+    cached={position,index,positionVersion:position.version,indexVersion:index?.version,tree:null};
+   }
+   paintPickingCache.set(geometry,cached);
+  }
+  if(cached.tree)visitMeshPickingIndex(cached.tree,ray,testFace);
+  else for(let face=0;face<count;face++)testFace(face);
+ }
+ return result;
+}
+`);
   edit('let regionMode105=false,region105=null,regionMesh105=null;', `let regionMode105=false,region105=null,regionMesh105=null;
 let paintTopology=null, paintTopologyGeometry=null, paintTopologyIndex=null, paintTopologyVersion=-1;
 function cachedPaintTopology(g){
@@ -243,8 +288,6 @@ Qt('apply93').onclick=()=>{
 const fxOptions=document.createElement('div');
 fxOptions.innerHTML='<label><input id="fxOwnLayer" type="checkbox" checked> New layer</label> <label><input id="fxSelection" type="checkbox" checked> Use selection when active</label>';
 Qt('previewNote99').before(fxOptions);`);
-  edit("result={point:h.clone(),ids:[ia,ib,ic],face:i/3}",
-    "result={point:h.clone(),ids:[ia,ib,ic],face:i/3,normal:new N().subVectors(b,a).cross(new N().subVectors(c,a)).normalize()}");
   edit('Mirror X</label>', 'Mirror X</label><label><input id="paintSurfaceOnly" type="checkbox" checked> Surface only</label>');
   edit("let hits=[],rr=0,gg=0,bb=0,w=0;for(let i=0;i<p.count;i++){", `let hits=[],rr=0,gg=0,bb=0,w=0;
  const normal=pi.geometry.getAttribute('normal'), surfaceOnly=Qt('paintSurfaceOnly').checked&&normal;
