@@ -33,10 +33,49 @@ function sampledRigMesh(){
  }
 `);
   source = replaceSection(source, '  part.fit=part===body||', '\n });\n const groups=labelMeshParts', '  part.tier=rigPartTier(part,body,accessory);\n  part.fit=part.tier<3;');
-  return replaceSection(source, "  const count=document.createElement('small');count.textContent=part.count", '\n  row.append(box,select,count,fit);', `
+  source = replaceSection(source, "  const count=document.createElement('small');count.textContent=part.count", '\n  row.append(box,select,count,fit);', `
   const count=document.createElement('small');
   const tiers=[...new Set(pieces.map(piece=>piece.tier))].sort();
   const tierNames=['','Core','Structural','Detail'];
   count.textContent=tiers.length===1?'T'+tiers[0]:'Mixed';
   count.title=tiers.map(tier=>'Tier '+tier+' '+tierNames[tier]).join(', ')+' | '+part.count.toLocaleString()+' triangles'+(group?' each':'');`);
+  const edit = (before, after) => {
+    const index = source.indexOf(before);
+    if (index < 0 || source.indexOf(before, index + before.length) !== -1) {
+      throw new Error('Could not locate Orbit rig integration: ' + before);
+    }
+    source = source.slice(0, index) + after + source.slice(index + before.length);
+  };
+  edit("if(points<65||margin<8)return", `if(points<65||margin<8){
+   const provisional=provisionalRig(candidates,mesh.rigRanking.features);
+   if(provisional && document.body.dataset.workspace==='pose') {
+    mesh.comparisonRig=provisional==='humanoid'?'creature':'humanoid';
+    return [provisional,'Provisional guide ('+report+'). Compare the other layout before posing'];
+   }
+  }
+  if(points<65||margin<8)return`);
+  edit('<button data-action="manual">Place Joints</button>', '<button data-action="manual">Place Joints</button><button data-action="compareRig" hidden>Compare rig</button>');
+  edit('function startPoseGuide(suggest,keepAnchors=false){', 'function startPoseGuide(suggest,keepAnchors=false,compare=null){');
+  edit(" const [kind,reason]=choice==='auto'?detectRig(mesh):[choice,'manual selection'];", ` const [detected,report]=choice==='auto'?detectRig(mesh):[choice,'manual selection'];
+ const kind=compare??detected,reason=compare?'Comparison guide. Check the joints before posing':report;
+ const alternate=compare?detected:mesh.comparisonRig;
+ const compareButton=poseButton('compareRig');
+ compareButton.hidden=!suggest||!alternate;
+ compareButton.textContent='Try '+(alternate==='humanoid'?'Humanoid':'Creature');
+ compareButton.onclick=()=>runRigTask('Fitting the comparison layout...',()=>startPoseGuide(true,true,alternate));`);
+  edit('function resetPoseProject(restore=false,keepParts=false){', "function resetPoseProject(restore=false,keepParts=false){\n poseButton('compareRig').hidden=true;");
+  edit(" ['Left Toes',10],['Right Toes',12]", " ['Left Toes',10],['Right Toes',12],['Tail Base',0],['Tail Middle',23],['Tail Tip',24]");
+  edit("const rigDetail=()=>rigProfiles[activeRig].detail||poseDefs.slice(mainPoseJoints).map((_,i)=>mainPoseJoints+i);",
+    "const rigDetail=()=>rigProfiles[activeRig].detail||poseDefs.slice(mainPoseJoints).map((_,i)=>mainPoseJoints+i).filter(i=>i<23||poseJoints[i].point);");
+  edit(' points.forEach((point,i)=>{\n  probe.set', ` const tail=scanBipedTail(samples,points[0],coreDepth,range.toArray());
+ points.push(...tail);
+ points.forEach((point,i)=>{
+  probe.set`);
+  edit("activeRig==='creature'?[21,20,22].filter(i=>poseJoints[i].point):[]", "(activeRig==='creature'?[21,20,22]:activeRig==='humanoid'?[23,24,25]:[]).filter(i=>poseJoints[i].point)");
+  edit('   !Array.isArray(data.joints)||data.joints.length!==poseJoints.length||', '   !Array.isArray(data.joints)||![23,poseJoints.length].includes(data.joints.length)||');
+  edit("  // Pilot binds its own fallback rig after auto detection.", "  populateJointSelect();\n  // Pilot binds its own fallback rig after auto detection.");
+  edit("  if(data.bound===true){", "  populateJointSelect();\n  if(data.bound===true){");
+  edit("  joints:poseJoints.map(joint=>", "  joints:poseJoints.slice(0,poseJoints[23].point||poseJoints[24].point||poseJoints[25].point?poseJoints.length:23).map(joint=>");
+  edit("poseStatus(rigProfiles[kind].label+", "poseStatus(rigProfiles[kind].label+(kind==='humanoid'&&poseJoints[25].point?' with tail':'')+");
+  return source;
 };

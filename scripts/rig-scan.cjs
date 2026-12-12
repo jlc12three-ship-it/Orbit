@@ -35,6 +35,50 @@ function rigSamplePlan(parts, budget = 6000) {
   }));
 }
 
+function provisionalRig(candidates, { feet2, feet4, upright }) {
+  const [[first, score], [second, alternate]] = candidates;
+  if (score < 48 || score - alternate >= 8 ||
+      !['humanoid', 'creature'].includes(first) ||
+      !['humanoid', 'creature'].includes(second)) return null;
+  return upright >= 0.45 && feet2 >= 0.25 && feet4 < 0.45
+    ? 'humanoid'
+    : first;
+}
+
+function scanBipedTail(samples, pelvis, coreDepth, scale) {
+  const [mid, hip] = pelvis;
+  const [width, height, depth] = scale;
+  if (depth < height * 0.22 || width <= 0) return [];
+  const found = [];
+  for (const side of [-1, 1]) {
+    const bands = Array.from({ length: 8 }, () => []);
+    for (const point of samples) {
+      const [x, y, z] = point;
+      const offset = (z - coreDepth) * side * depth / height;
+      const band = Math.floor(offset / 0.045);
+      if (band >= 0 && band < bands.length && y > hip - 0.17 && y < hip + 0.19) {
+        bands[band].push(point);
+      }
+    }
+    const trace = [];
+    for (let i = 2; i < bands.length; i++) {
+      const band = bands[i];
+      if (band.length < 4) break;
+      const xs = band.map(point => point[0]);
+      const ys = band.map(point => point[1]);
+      const span = (Math.max(...xs) - Math.min(...xs)) * width / height;
+      const x = (Math.max(...xs) + Math.min(...xs)) / 2;
+      const y = (Math.max(...ys) + Math.min(...ys)) / 2;
+      if (span > 0.19 || Math.abs(x - mid) * width / height > 0.19 ||
+          Math.max(...ys) - Math.min(...ys) > 0.24 ||
+          (trace.length && Math.abs(y - trace.at(-1)[1]) > 0.10)) break;
+      trace.push([x, y, band.reduce((sum, point) => sum + point[2], 0) / band.length]);
+    }
+    if (trace.length >= 4) found.push([trace[0], trace[Math.floor(trace.length / 2)], trace.at(-1)]);
+  }
+  return found.length === 1 ? found[0] : [];
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { rigPartTier, rigSamplePlan };
+  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail };
 }
