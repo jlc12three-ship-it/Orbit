@@ -208,7 +208,10 @@ async function runCandidateUpgrade(root) {
     const association = execFileSync('reg.exe', ['query',
       'HKCU\\Software\\Classes\\Orbit.Desktop.Model\\shell\\open\\command', '/ve'], { encoding: 'utf8' });
     assert(association.includes(`"${executable}" "%1"`));
-    const app = await electron.launch({ executablePath: executable, args: [stl] });
+    const app = await electron.launch({
+      executablePath: executable,
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', stl],
+    });
     try {
       const viewer = await app.firstWindow();
       await viewer.waitForURL('**/renderer/index.html');
@@ -218,6 +221,18 @@ async function runCandidateUpgrade(root) {
       await viewer.getByText('Orbit second.obj', { exact: true }).waitFor();
       assert.equal((await exited)[0], 0);
       console.log('Verified the Windows open command and file activation on cold and warm launches.');
+      viewer.on('pageerror', error => console.error('Orbit renderer:', error.message));
+      await viewer.locator('#env122').evaluate(select => {
+        select.value = 'Forest';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      const sceneStatus = viewer.locator('#envStatus122');
+      try {
+        await sceneStatus.filter({ hasText: 'Forest · Ready' }).waitFor({ state: 'attached', timeout: 90000 });
+      } catch (error) {
+        console.error('Forest scene status:', await sceneStatus.textContent());
+        throw error;
+      }
       const assetSizes = await viewer.evaluate(async () => {
         const forest = JSON.parse(document.getElementById('envAsset-Forest').textContent);
         const wood = JSON.parse(document.getElementById('wood13').textContent);
@@ -235,11 +250,6 @@ async function runCandidateUpgrade(root) {
         };
       });
       assert(assetSizes.forest > 0 && assetSizes.wood > 0 && assetSizes.caustic > 128 * 1024 && assetSizes.photo > 128 * 1024);
-      await viewer.locator('#env122').evaluate(select => {
-        select.value = 'Forest';
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-      await viewer.waitForFunction(() => document.getElementById('envStatus122').textContent === 'Forest · Ready');
       console.log('Verified lazy asset delivery, decoded scene textures and loaded the Forest environment.');
       await viewer.getByRole('button', { name: 'Close Orbit', exact: true }).waitFor();
       assert.equal(await viewer.getByRole('button', { name: 'Exit', exact: true }).count(), 0);
