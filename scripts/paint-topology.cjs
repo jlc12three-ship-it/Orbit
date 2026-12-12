@@ -1,12 +1,12 @@
 function buildPaintTopology(position, index, tolerance) {
   const count = Math.floor((index?.count ?? position.count) / 3);
-  if (!count || count > 600000 || position.count > 3000000) return null;
+  if (!count) return null;
 
   const welded = new Uint32Array(position.count);
   const cells = new Map();
   for (let i = 0; i < welded.length; i++) {
-    const key = [position.getX(i), position.getY(i), position.getZ(i)]
-      .map(value => Math.round(value / tolerance)).join(',');
+    const key = Math.round(position.getX(i) / tolerance) + ',' +
+      Math.round(position.getY(i) / tolerance) + ',' + Math.round(position.getZ(i) / tolerance);
     if (!cells.has(key)) cells.set(key, cells.size);
     welded[i] = cells.get(key);
   }
@@ -16,7 +16,10 @@ function buildPaintTopology(position, index, tolerance) {
   const normal = new Float32Array(count * 3);
   const neighbors = new Int32Array(count * 3).fill(-1);
   const vertices = new Uint32Array(count * 3);
-  const edges = new Map();
+  const head = new Int32Array(uniqueCount).fill(-1);
+  const next = new Int32Array(count * 3);
+  // Bucket each edge by its lower endpoint so memory does not depend on a map
+  // entry for every edge in the mesh.
   for (let face = 0; face < count; face++) {
     const start = face * 3;
     for (let corner = 0; corner < 3; corner++) {
@@ -35,24 +38,38 @@ function buildPaintTopology(position, index, tolerance) {
       const u = welded[vertices[start + corner]];
       const v = welded[vertices[start + (corner + 1) % 3]];
       if (u === v) continue;
-      const key = Math.min(u, v) * uniqueCount + Math.max(u, v);
+      const endpoint = Math.min(u, v);
       const slot = start + corner;
-      const previous = edges.get(key);
-      if (previous === undefined) {
-        edges.set(key, slot);
-      } else if (previous >= 0 && neighbors[previous] < 0) {
-        neighbors[previous] = face;
-        neighbors[slot] = Math.floor(previous / 3);
-      } else if (previous >= 0) {
-        const other = neighbors[previous] * 3;
-        const originalFace = Math.floor(previous / 3);
-        for (let i = other; i < other + 3; i++) {
-          if (neighbors[i] === originalFace) neighbors[i] = -1;
-        }
-        neighbors[previous] = -1;
-        edges.set(key, -1);
+      next[slot] = head[endpoint];
+      head[endpoint] = slot;
+    }
+  }
+
+  const matching = new Int32Array(uniqueCount).fill(-1);
+  const matchedInBucket = new Int32Array(uniqueCount).fill(-1);
+  for (let endpoint = 0; endpoint < uniqueCount; endpoint++) {
+    for (let slot = head[endpoint]; slot >= 0; slot = next[slot]) {
+      const corner = slot % 3;
+      const other = Math.max(welded[vertices[slot]], welded[vertices[slot - corner + (corner + 1) % 3]]);
+      if (matchedInBucket[other] !== endpoint) {
+        matchedInBucket[other] = endpoint;
+        matching[other] = slot;
+        continue;
+      }
+      const first = matching[other];
+      if (first < 0) continue;
+      const partner = neighbors[first];
+      if (partner < 0) {
+        neighbors[first] = slot;
+        neighbors[slot] = first;
+      } else {
+        neighbors[first] = neighbors[partner] = -1;
+        matching[other] = -1;
       }
     }
+  }
+  for (let slot = 0; slot < neighbors.length; slot++) {
+    if (neighbors[slot] >= 0) neighbors[slot] = Math.floor(neighbors[slot] / 3);
   }
   return { normal, neighbors, vertices };
 }

@@ -22,8 +22,9 @@ let paintTopology=null, paintTopologyGeometry=null, paintTopologyIndex=null, pai
 function cachedPaintTopology(g){
  const index=g.index;
  if(g!==paintTopologyGeometry||index!==paintTopologyIndex||(index?.version??-1)!==paintTopologyVersion){
-  paintTopologyGeometry=g;paintTopologyIndex=index;paintTopologyVersion=index?.version??-1;
+  paintTopology=null;
   paintTopology=buildPaintTopology(g.getAttribute('position'),index,Math.max(1e-9,g.boundingSphere.radius*1e-6));
+  paintTopologyGeometry=g;paintTopologyIndex=index;paintTopologyVersion=index?.version??-1;
  }
  return paintTopology;
 }
@@ -59,8 +60,8 @@ function canAddPaintLayer(){
  gi=true;
 }
 function selectRegion105(hit,add=false){
- const g=pi.geometry,topology=cachedPaintTopology(g);
- if(!topology){paintNote90('Smart fill supports meshes up to 600,000 triangles. Use a brush on larger models.');return;}
+ const g=pi.geometry,topology=paintTopologyForFill(g);
+ if(!topology)return;
  const prior=add&&region105?.geo===g&&region105.topology===topology?region105.seen:null;
  const seen=growPaintRegion(topology,hit.face,Number(Qt('fillTolerance100').value));
  if(prior){
@@ -70,20 +71,56 @@ function selectRegion105(hit,add=false){
  showPaintRegion(g,topology,seen,prior?null:hit.face);
  paintNote90('Selection preview. Use Apply to paint it.');
 }
-Qt('fillTolerance100').addEventListener('change',()=>{
- if(region105?.geo===pi.geometry&&region105.seed!==null)selectRegion105({face:region105.seed});
+let fillPreviewFrame=0;
+Qt('fillTolerance100').addEventListener('input',()=>{
+ cancelAnimationFrame(fillPreviewFrame);
+ fillPreviewFrame=requestAnimationFrame(()=>{
+  if(region105?.geo===pi.geometry&&region105.seed!==null)selectRegion105({face:region105.seed});
+ });
 });
+function paintTopologyForFill(g){
+ try{
+  const topology=cachedPaintTopology(g);
+  if(!topology)paintNote90('This model has no paintable faces.');
+  return topology;
+ }catch(error){
+  if(!(error instanceof RangeError))throw error;
+  paintNote90('This mesh exceeds available memory for Smart Fill.');
+  return null;
+ }
+}
+function paintSelectedPoints(points){
+ const alpha=+Qt('strength90').value/100;
+ if(!alpha){paintNote90('Increase Strength to paint the selection.');return false;}
+ push90();
+ const colour=new Ft(Qt('color90').value);
+ const finish=finish105();
+ for(let i=0;i<points.length;i++)if(points[i])paintVertex93(i,colour,alpha,false,finish);
+ composite93();
+ return true;
+}
+function paintRegionAt(hit){
+ if(!paintLayerWritable())return;
+ const g=pi.geometry,topology=paintTopologyForFill(g);
+ if(!topology)return;
+ const faces=growPaintRegion(topology,hit.face,Number(Qt('fillTolerance100').value));
+ const points=new Uint8Array(g.getAttribute('position').count);
+ let count=0;
+ for(let face=0;face<faces.length;face++)if(faces[face]){
+  count++;
+  for(let i=face*3;i<face*3+3;i++)points[topology.vertices[i]]=1;
+ }
+ if(!count||!paintSelectedPoints(points))return;
+ clearRegion105();
+ paintNote90('Filled '+count.toLocaleString()+' faces. Undo to revise.');
+}
 Qt('regionApply105').onclick=()=>{
  if(!region105||region105.geo!==pi.geometry||!ready90()||!paintLayerWritable())return;
- const {points}=region105;
- const colour=new Ft(Qt('color90').value),alpha=+Qt('strength90').value/100;
- if(!alpha){paintNote90('Increase Strength to paint the selection.');return;}
- push90();
- for(let i=0;i<points.length;i++)if(points[i])paintVertex93(i,colour,alpha);
- clearRegion105();composite93();Qt('regionNote105').textContent='Region painted.';
+ if(!paintSelectedPoints(region105.points))return;
+ clearRegion105();Qt('regionNote105').textContent='Region painted.';
 };
 `);
-  edit("if(regionMode105){selectRegion105(hit,ev.shiftKey);return}", "if(regionMode105||Qt('tool90').value==='Smart fill'){selectRegion105(hit,ev.shiftKey);return}");
+  edit("if(regionMode105){selectRegion105(hit,ev.shiftKey);return}", "if(regionMode105||ev.altKey&&Qt('tool90').value==='Smart fill'){selectRegion105(hit,ev.shiftKey);return}if(Qt('tool90').value==='Smart fill'){paintRegionAt(hit);return}");
   section("if(tool==='Smart fill'){let a=adjacency93(p);", 'let hits=[],rr=0,gg=0,bb=0,w=0;', '{');
   edit("if(regionMode105){dab90(e);return}if(Qt('tool90').value!=='Pick colour')push90();", "if(regionMode105||Qt('tool90').value==='Smart fill'){dab90(e);return}if(Qt('tool90').value!=='Pick colour'){if(!paintLayerWritable())return;push90();}");
   edit("Qt('fill90').onclick=()=>{if(!ready90())return;", "Qt('fill90').onclick=()=>{if(!ready90()||!paintLayerWritable())return;");
@@ -175,8 +212,6 @@ Qt('apply93').onclick=()=>{
 const fxOptions=document.createElement('div');
 fxOptions.innerHTML='<label><input id="fxOwnLayer" type="checkbox" checked> New layer</label> <label><input id="fxSelection" type="checkbox" checked> Use selection when active</label>';
 Qt('previewNote99').before(fxOptions);`);
-  edit("for(let i=0;i<points.length;i++)if(points[i])paintVertex93(i,colour,alpha);",
-    "const finish=finish105();for(let i=0;i<points.length;i++)if(points[i])paintVertex93(i,colour,alpha,false,finish);");
   edit("if(prior){\n  const remove=prior[hit.face];", "if(preview99)cancelPreview99();\n if(prior){\n  const remove=prior[hit.face];");
   edit("result={point:h.clone(),ids:[ia,ib,ic],face:i/3}",
     "result={point:h.clone(),ids:[ia,ib,ic],face:i/3,normal:new N().subVectors(b,a).cross(new N().subVectors(c,a)).normalize()}");
@@ -197,5 +232,7 @@ Qt('previewNote99').before(fxOptions);`);
   edit('performance.now()-last90>40', 'performance.now()-last90>(base93.length>1200000?40:26)');
   edit('#paint90 #note90{display:none}', '#paint90 #note90{display:block;min-height:1.25em}');
   edit('<small id="note90">', '<small id="note90" role="status">');
+  edit('>Select region</button>', '>Preview region</button>');
+  edit('<label>Smart fill tolerance</label>', '<small>Click to fill. Alt-click or use Preview region to check the boundary first.</small><label for="fillTolerance100">Smart fill tolerance</label>');
   return source;
 };

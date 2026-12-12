@@ -39,3 +39,25 @@ test('indexed meshes retain original vertex references for paint application', (
   assert.deepEqual([...topology.vertices], indices);
   assert.deepEqual([...growPaintRegion(topology,0,15)], [1,1]);
 });
+
+test('Smart Fill handles a connected surface above the old triangle limit', () => {
+  const width = 800, height = 400, stride = width + 1;
+  const position = {
+    count: stride * (height + 1),
+    getX: vertex => vertex % stride,
+    getY: vertex => Math.floor(vertex / stride),
+    getZ: () => 0
+  };
+  const corners = [0, 1, stride, 1, stride + 1, stride];
+  const index = {
+    count: width * height * 6,
+    getX(i) {
+      const cell = Math.floor(i / 6);
+      return Math.floor(cell / width) * stride + cell % width + corners[i % 6];
+    }
+  };
+  const topology = buildPaintTopology(position, index, 1e-6);
+  const mask = growPaintRegion(topology, 0, 45);
+  assert.equal(mask.length, 640000);
+  assert.equal(mask.indexOf(0), -1);
+});
