@@ -52,5 +52,37 @@ function Dh(i){const meshOffset`);
    im.src=thumbnail;
   }catch(e){im.alt='Preview unavailable'}
   finally{if(rt){Dn.setRenderTarget(previousTarget);rt.dispose();}geo?.dispose();mat?.dispose();if(rt)gi=true;}`);
+  edit('async function orbit55collectionDraw(){let token=++orbit55cr,', `let stopCollectionThumbnails=null;
+async function* visibleCollectionThumbnails(jobs){
+ if(!jobs.length)return;
+ if(typeof IntersectionObserver!=='function'){yield* jobs;return;}
+ const watched=new Map(jobs.map(job=>[job[1].parentElement,job]));
+ const queue=[];
+ let wake=null,stopped=false,read=0;
+ const observer=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   if(!entry.isIntersecting)continue;
+   const job=watched.get(entry.target);
+   if(!job)continue;
+   queue.push(job);watched.delete(entry.target);observer.unobserve(entry.target);
+  }
+  wake?.();
+ },{root:orbit55cv,rootMargin:'160px'});
+ function stop(){stopped=true;observer.disconnect();wake?.();}
+ stopCollectionThumbnails=stop;
+ for(const card of watched.keys())observer.observe(card);
+ try{
+  while(!stopped){
+   if(read<queue.length){const job=queue[read];queue[read++]=null;yield job;}
+   else if(watched.size){await new Promise(resolve=>wake=resolve);wake=null;}
+   else break;
+  }
+ }finally{
+  stop();
+  if(stopCollectionThumbnails===stop)stopCollectionThumbnails=null;
+ }
+}
+async function orbit55collectionDraw(){stopCollectionThumbnails?.();let token=++orbit55cr,`);
+  edit('for(let [f,im] of jobs){if(token!==orbit55cr)break;', 'for await(const [f,im] of visibleCollectionThumbnails(jobs)){if(token!==orbit55cr)break;');
   return source;
 };

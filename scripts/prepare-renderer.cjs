@@ -29,6 +29,7 @@ try {
       require('./prepare-scenery.cjs'),
       require('./prepare-paint.cjs'),
       require('./prepare-performance.cjs'),
+      require('./prepare-model-worker.cjs'),
     ]) html = prepare(html);
   }
   const scenery = path.join(root, '..', 'scenery');

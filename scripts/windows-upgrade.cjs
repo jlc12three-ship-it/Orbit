@@ -181,7 +181,7 @@ async function runPublishedUpgrade(root) {
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
   const dist = path.resolve('dist');
-  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.15.exe');
+  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.16.exe');
   const installDir = path.join(root, 'installed');
   const server = http.createServer(async (request, response) => {
     const filename = path.basename(new URL(request.url, 'http://localhost').pathname);
@@ -216,7 +216,9 @@ async function runCandidateUpgrade(root) {
       const viewer = await app.firstWindow();
       await viewer.waitForURL('**/renderer/index.html');
       await viewer.getByText('Orbit model.stl', { exact: true }).waitFor();
+      const parsing = viewer.waitForEvent('worker', { timeout: 30000 });
       const subsequent = spawn(executable, [obj], { stdio: 'ignore' });
+      assert.match((await parsing).url(), /^blob:/);
       const exited = once(subsequent, 'exit', { signal: AbortSignal.timeout(10000) });
       await viewer.getByText('Orbit second.obj', { exact: true }).waitFor();
       assert.equal((await exited)[0], 0);
