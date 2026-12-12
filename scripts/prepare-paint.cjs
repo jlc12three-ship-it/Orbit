@@ -38,7 +38,7 @@ function canAddPaintLayer(){
  return layers93.length<8&&base93.length/3*28*(layers93.length+1)<=192*1024*1024;
 }`);
   section('function selectRegion105(', 'function dab90(', `function showPaintRegion(g,topology,seen,seed){
- clearRegion105();
+ clearRegion105(true);
  const p=g.getAttribute('position'),vertices=topology.vertices;
  const points=new Uint8Array(p.count);
  let count=0;
@@ -52,38 +52,43 @@ function canAddPaintLayer(){
    overlay[write++]=p.getX(vertex);overlay[write++]=p.getY(vertex);overlay[write++]=p.getZ(vertex);
   }
  }
- region105={geo:g,points,seed,count};
+ region105={geo:g,points,seen,seed,count};
  const geometry=new Ce();geometry.setAttribute('position',new le(overlay,3));
  regionMesh105=new Qe(geometry,new Er({color:0x39e9cf,transparent:true,opacity:.45,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:tn}));
  pi.add(regionMesh105);
  Qt('regionNote105').textContent=count.toLocaleString()+' faces highlighted.';
  gi=true;
 }
-let fillPointer=null,fillPreviewTimer=0,fillHeld=false,fillPinned=false;
+let fillPointer=null,fillPreviewTimer=0,fillHeld=false,fillSelection=null;
 function clearFillHover(){
  clearTimeout(fillPreviewTimer);fillPreviewTimer=0;
- if(!fillPinned&&region105){clearRegion105();Qt('regionNote105').textContent='';}
+ if(fillSelection?.geo===pi.geometry){
+  if(region105?.seen!==fillSelection.seen)
+   showPaintRegion(fillSelection.geo,fillSelection.topology,fillSelection.seen,null);
+ }else if(region105){clearRegion105();Qt('regionNote105').textContent='';}
 }
 function previewFillAt(hit){
  const g=pi.geometry,topology=paintTopologyForFill(g);
  if(!topology)return;
  const tolerance=Number(Qt('fillTolerance100').value);
  if(region105?.geo===g&&region105.seed===hit.face&&region105.tolerance===tolerance)return;
- showPaintRegion(g,topology,growPaintRegion(topology,hit.face,tolerance),hit.face);
+ const seen=growPaintRegion(topology,hit.face,tolerance);
+ const selected=fillSelection?.topology===topology?fillSelection.seen:null;
+ if(selected)for(let i=0;i<seen.length;i++)seen[i]|=selected[i];
+ showPaintRegion(g,topology,seen,hit.face);
  if(region105)region105.tolerance=tolerance;
 }
 function queueFillHover(){
- if(fillPreviewTimer||!fillHeld||!fillPointer||fillPinned)return;
+ if(fillPreviewTimer||!fillHeld||!fillPointer)return;
  fillPreviewTimer=setTimeout(()=>{
   fillPreviewTimer=0;
-  if(!fillHeld||!fillPointer||fillPinned||document.body.dataset.workspace!=='paint'||!pi.visible||stroke90!==null)return;
+  if(!fillHeld||!fillPointer||document.body.dataset.workspace!=='paint'||!pi.visible||stroke90!==null)return;
   const hit=hit96(fillPointer);
   if(hit)previewFillAt(hit);else clearFillHover();
  },45);
 }
 Qt('fillTolerance100').addEventListener('input',()=>{
  Qt('fillToleranceValue').textContent=Qt('fillTolerance100').value+'%';
- if(fillPinned&&region105?.geo===pi.geometry){previewFillAt({face:region105.seed});return;}
  queueFillHover();
 });
 Dn.domElement.addEventListener('pointermove',e=>{
@@ -94,7 +99,7 @@ Dn.domElement.addEventListener('pointermove',e=>{
 Dn.domElement.addEventListener('pointerleave',()=>{fillPointer=null;clearFillHover();});
 document.addEventListener('keydown',e=>{
  if(e.key==='Control'&&document.body.dataset.workspace==='paint'){fillHeld=true;queueFillHover();}
- if(e.key==='Escape'){fillPinned=false;clearFillHover();}
+ if(e.key==='Escape'&&document.body.dataset.workspace==='paint'){clearRegion105();clearFillHover();}
 });
 document.addEventListener('keyup',e=>{
  if(e.key==='Control'){fillHeld=false;clearFillHover();}
@@ -121,17 +126,25 @@ function paintSelectedPoints(points){
  composite93();
  return true;
 }
-function commitCtrlFill(event){
+function addCtrlFillRegion(event){
  if(!ready90())return;
  const hit=hit96(event);
  if(!hit)return;
- fillPinned=false;
  previewFillAt(hit);
  if(!region105||region105.geo!==pi.geometry||region105.seed!==hit.face)return;
- if(event.shiftKey){
-  fillPinned=true;Qt('regionNote105').textContent='Selection kept for effects. Escape clears it.';return;
+ fillSelection={geo:pi.geometry,topology:paintTopology,seen:region105.seen};
+ Qt('regionNote105').textContent=region105.count.toLocaleString()+' faces selected.';
+}
+function commitSmartFill(event){
+ if(!ready90()||!paintLayerWritable())return;
+ if(fillSelection?.geo===pi.geometry)clearFillHover();
+ else{
+  const hit=hit96(event);
+  if(!hit)return;
+  previewFillAt(hit);
+  if(region105?.seed!==hit.face)return;
  }
- if(!paintLayerWritable()||!paintSelectedPoints(region105.points))return;
+ if(!region105||!paintSelectedPoints(region105.points))return;
  const count=region105.count;
  clearRegion105();Qt('regionNote105').textContent='';
  paintNote90('Filled '+count.toLocaleString()+' faces. Undo to revise.');
@@ -180,6 +193,7 @@ Qt('previewNote99').setAttribute('role','status');
  if(!ready90())return;
  const owner=active93, original=layers93[owner];
  const newLayer=Qt('fxOwnLayer').checked;
+ if(fillSelection?.geo===pi.geometry)clearFillHover();
  const selection=Qt('fxSelection').checked&&region105?.geo===pi.geometry?region105.points:null;
  if(newLayer&&!canAddPaintLayer()){
   cancelPreview99();Qt('previewNote99').textContent='Layer limit reached. Turn off New layer to use the active layer.';return;
@@ -248,18 +262,28 @@ Qt('previewNote99').before(fxOptions);`);
   edit('performance.now()-last90>40', 'performance.now()-last90>(base93.length>1200000?40:26)');
   edit('#paint90 #note90{display:none}', '#paint90 #note90{display:block;min-height:1.25em}');
   edit('<small id="note90">', '<small id="note90" role="status">');
-  edit('<label>Smart fill tolerance</label>', '<small>Ctrl-hover to preview Smart Fill. Ctrl-click to paint. Ctrl-Shift-click keeps a selection for effects.</small><label for="fillTolerance100">Smart fill tolerance</label>');
-  edit("['Brush','Airbrush','Blend','Smart fill','Erase','Pick colour']", "['Brush','Airbrush','Blend','Erase','Pick colour']");
+  edit('<label>Smart fill tolerance</label>', '<small>Ctrl-hover to preview. Ctrl-click adds regions. Click with Smart Fill to paint, or press Esc to clear.</small><label for="fillTolerance100">Smart fill tolerance</label>');
   edit("regionMode105=false;Qt('region105').classList.remove('on');clearRegion105();Qt('tool90').value=name;Qt('smartPanel113').style.display=name==='Smart fill'?'':'none';",
-    "fillPinned=false;clearRegion105();Qt('tool90').value=name;");
+    "Qt('tool90').value=name;");
   edit('id="smartPanel113" style="display:none"', 'id="smartPanel113"');
   edit('id="fillTolerance100" type="range" min="0" max="100" value="45"', 'id="fillTolerance100" type="range" min="0" max="70" value="45"');
   const controls=source.match(/<div class="row"><button id="region105">[\s\S]*?<\/div>/);
   if(!controls)throw Error('Smart Fill buttons could not be located');
   edit(controls[0],'<output id="fillToleranceValue" for="fillTolerance100">45%</output>');
-  edit("Qt('regionApply105').disabled=true;Qt('regionCancel105').disabled=true;", "fillPinned=false;");
+  edit('function clearRegion105(){', 'function clearRegion105(keepSelection=false){');
+  edit("Qt('regionApply105').disabled=true;Qt('regionCancel105').disabled=true;", "if(!keepSelection)fillSelection=null;");
   section("Qt('region105').onclick=()=>", "function showPaintRegion(", "");
   edit("if(document.body.dataset.workspace!=='paint'||Qt('tool90').value==='Orbit camera'||e.button!==0||!ready90())return;",
-    "if(document.body.dataset.workspace!=='paint'||e.button!==0)return;if(e.ctrlKey){e.stopImmediatePropagation();e.preventDefault();commitCtrlFill(e);return;}if(Qt('tool90').value==='Orbit camera'||!ready90())return;");
+    "if(document.body.dataset.workspace!=='paint'||e.button!==0)return;if(e.ctrlKey){e.stopImmediatePropagation();e.preventDefault();addCtrlFillRegion(e);return;}if(Qt('tool90').value==='Smart fill'){e.stopImmediatePropagation();e.preventDefault();commitSmartFill(e);return;}if(Qt('tool90').value==='Orbit camera'||!ready90())return;");
+  edit('let saved93=Array(16).fill(null)', `for(const [palette,swatches] of Object.entries({
+ Fantasy:[['Dragon Scale','#365853'],['Spellfire','#d65c38'],['Witchlight','#bccc5d'],['Moonstone','#9d9ac5'],['Royal Ink','#302853'],['Ivory Bone','#ece0ce']],
+ Skin:[['Cool Porcelain','#efd5cf'],['Peach Beige','#dcac90'],['Warm Olive','#a48461'],['Rose Tan','#a96e60'],['Deep Umber','#51362e'],['Cool Espresso','#32252a']],
+ Metallic:[['Pale Brass','#d9be80'],['Antique Gold','#9e783b'],['Burnished Copper','#ad6149'],['Blue Steel','#526877'],['Black Nickel','#38363c'],['Pewter','#8f8b81']],
+ Transparent:[['Sea Glass','#6fb9ad'],['Ruby Glass','#ad3c5b'],['Smoky Violet','#785a91'],['Amber Resin','#c76d35'],['Glacier Blue','#bfebf0'],['Bottle Green','#426c4c']],
+ Nature:[['Pine Shadow','#35473c'],['Spring Moss','#a8b56a'],['Dry Grass','#c9b389'],['Red Clay','#a5523d'],['Wet Slate','#495961'],['Lichen Grey','#b8bb9e']]
+})){
+ for(const [name,hex] of swatches){palettes93[palette].push(hex);paintNames112[palette].push(name);}
+}
+let saved93=Array(16).fill(null)`);
   return source;
 };
