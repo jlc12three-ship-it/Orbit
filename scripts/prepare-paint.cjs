@@ -195,5 +195,7 @@ Qt('previewNote99').before(fxOptions);`);
   edit("for(let [i,a] of hits)paintVertex93(i,v,a*alpha*(tool==='Airbrush'?.18:tool==='Blend'?.22:1),tool==='Erase')",
     "const finish=finish105();for(let [i,a] of hits)paintVertex93(i,v,a*alpha*(tool==='Airbrush'?.18:tool==='Blend'?.22:1),tool==='Erase',finish)");
   edit('performance.now()-last90>40', 'performance.now()-last90>(base93.length>1200000?40:26)');
+  edit('#paint90 #note90{display:none}', '#paint90 #note90{display:block;min-height:1.25em}');
+  edit('<small id="note90">', '<small id="note90" role="status">');
   return source;
 };
