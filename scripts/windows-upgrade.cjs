@@ -181,7 +181,7 @@ async function runPublishedUpgrade(root) {
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
   const dist = path.resolve('dist');
-  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.16.exe');
+  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.17.exe');
   const installDir = path.join(root, 'installed');
   const server = http.createServer(async (request, response) => {
     const filename = path.basename(new URL(request.url, 'http://localhost').pathname);
@@ -288,6 +288,46 @@ async function runCandidateUpgrade(root) {
       }));
       assert(packagedScenery, 'Scene model package was incomplete.');
       console.log('Switched through the refreshed scenes and verified their packaged geometry.');
+      await viewer.evaluate(() => {
+        const terrain = document.getElementById('terrain122');
+        terrain.value = '3.2';
+        terrain.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      const hasRecovery = () => viewer.evaluate(() => new Promise(resolve => {
+        const request = indexedDB.open('orbit-projects', 1);
+        request.onerror = () => resolve(false);
+        request.onsuccess = () => {
+          const database = request.result;
+          const transaction = database.transaction('recovery', 'readonly');
+          const item = transaction.objectStore('recovery').get('latest');
+          transaction.oncomplete = async () => {
+            database.close();
+            const project = item.result;
+            if (!project) return resolve(false);
+            try {
+              const header = new DataView(await project.slice(8, 12).arrayBuffer());
+              const manifest = JSON.parse(await project.slice(12, 12 + header.getUint32(0, true)).text());
+              resolve(manifest.name === 'Orbit second.obj' && manifest.scene.fields.terrain122 === '3.2');
+            } catch {
+              resolve(false);
+            }
+          };
+        };
+      }));
+      let recovered = false;
+      for (let attempt = 0; attempt < 65 && !recovered; attempt++) {
+        recovered = await hasRecovery();
+        if (!recovered) await sleep(400);
+      }
+      assert(recovered, 'The project recovery copy did not finish saving.');
+      await viewer.reload({ waitUntil: 'domcontentloaded' });
+      await viewer.locator('#settings9').click();
+      await viewer.getByRole('button', { name: 'Restore last session', exact: true }).click();
+      await viewer.getByText('Project opened.', { exact: true }).waitFor();
+      await viewer.getByText('Orbit second.obj', { exact: true }).waitFor();
+      assert.equal(await viewer.locator('#terrain122').inputValue(), '3.2');
+      console.log('Verified local project recovery restores the model and scene after reopening the viewer.');
+
     } finally {
       await app.close().catch(() => {});
     }

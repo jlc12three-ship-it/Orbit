@@ -1,0 +1,23 @@
+const fs = require('node:fs');
+
+module.exports = function prepareProject(source) {
+  const start = source.indexOf('async function Uh(i){');
+  const end = source.indexOf('Qt("open").onclick', start);
+  if (start < 0 || end < 0) throw Error('Could not locate Orbit project integration.');
+  const loader = source.slice(start, end);
+  const attach = 'e=parsed.buffer;Dh(parsed.geometry,!!parsed.geometry.boundingBox)';
+  const complete = "await openOrbitRig(embedded.rig);}}catch(error)";
+  if (!loader.includes(attach) || !loader.includes(complete)) throw Error('Outdated Orbit model loader.');
+  const modified = loader.replace('async function Uh(i){', 'async function Uh(i,expectedVertices){')
+    .replace(attach, `e=parsed.buffer;
+if(expectedVertices!==undefined&&parsed.geometry.getAttribute('position').count!==expectedVertices){
+ parsed.geometry.dispose();
+ throw Error('The model does not match this project.');
+}
+Dh(parsed.geometry,!!parsed.geometry.boundingBox);orbitProjectModel=i;scheduleProjectRecovery();`)
+    .replace('scheduleProjectRecovery();,orbit54Points', 'scheduleProjectRecovery();orbit54Points')
+    .replace('if(embedded.rig){', 'if(embedded.rig&&expectedVertices===undefined){')
+    .replace(complete, 'await openOrbitRig(embedded.rig);}return true;}catch(error)');
+  const runtime = fs.readFileSync(require.resolve('./project-runtime.cjs'), 'ascii');
+  return source.slice(0, start) + runtime + '\n' + modified + source.slice(end);
+};

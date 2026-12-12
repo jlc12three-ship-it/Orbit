@@ -7,9 +7,13 @@ const themes = new Map([
   ['sand', 'Sand'],
 ]);
 const preference = 'orbit-desktop-theme';
+let saveRecoveryBeforeInstall;
 
 if (typeof require === 'function') {
   const { contextBridge, ipcRenderer } = require('electron');
+  contextBridge?.exposeInMainWorld('orbitRecoveryBridge', {
+    register: handler => { if (typeof handler === 'function') saveRecoveryBeforeInstall = handler; },
+  });
   if (contextBridge) contextBridge.exposeInMainWorld('orbitEmbeddedAssets', {
     read: id => ipcRenderer.sendSync('orbit-embedded-asset', id),
   });
@@ -97,7 +101,23 @@ function setupDesktop(closeForm) {
   heading.textContent = 'Updates';
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
-  const run = channel => ipcRenderer.invoke(channel).catch(error => { status.textContent = error.message; });
+  let preparingRestart = false;
+  const run = async channel => {
+    if (channel === 'install-update' && preparingRestart) return;
+    try {
+      if (channel === 'install-update' && saveRecoveryBeforeInstall) {
+        preparingRestart = true;
+        status.textContent = 'Saving a recovery copy...';
+        const error = await saveRecoveryBeforeInstall();
+        if (error) throw Error(error);
+      }
+      await ipcRenderer.invoke(channel);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      preparingRestart = false;
+    }
+  };
   const check = button('Check for updates', () => run('check-update'));
   const download = button('Download update', () => run('download-update'));
   const restart = button('Restart and install', () => run('install-update'));
