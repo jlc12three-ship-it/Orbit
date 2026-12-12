@@ -13,7 +13,7 @@ try {
   fs.mkdirSync(generated, { recursive: true });
   fs.copyFileSync(path.join(root, 'theme.css'), path.join(generated, 'theme.css'));
   const renderer = source.includes('function sampledRigMesh(){')
-    ? require('./prepare-rig-scan.cjs')(source)
+    ? require('./prepare-scenery.cjs')(require('./prepare-rig-scan.cjs')(source))
     : source;
   const html = renderer.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi, (tag, open, contents, close) => {
     const id = /\bid="([\w-]+)"/.exec(open)?.[1];
@@ -21,6 +21,11 @@ try {
     fs.writeFileSync(path.join(dir, id + '.txt'), contents, 'latin1');
     return open.slice(0, -1) + ' data-orbit-asset>' + close;
   });
+  const scenery = path.join(root, '..', 'scenery');
+  for (const item of fs.readdirSync(scenery)) {
+    if (!/^orbit-[a-z]+\.json$/.test(item)) continue;
+    fs.copyFileSync(path.join(scenery, item), path.join(dir, item.replace(/\.json$/, '.txt')));
+  }
   const hook = '<script>for(const asset of document.querySelectorAll("script[data-orbit-asset]")){Object.defineProperty(asset,"textContent",{get(){return window.orbitEmbeddedAssets.read(asset.id)}})}</script>';
   // All inert payloads precede the renderer bundle in the standalone HTML.
   const lastAsset = html.lastIndexOf('data-orbit-asset>');

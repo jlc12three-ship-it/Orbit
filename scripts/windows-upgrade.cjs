@@ -181,7 +181,7 @@ async function runPublishedUpgrade(root) {
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
   const dist = path.resolve('dist');
-  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.7.exe');
+  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.8.exe');
   const installDir = path.join(root, 'installed');
   const server = http.createServer(async (request, response) => {
     const filename = path.basename(new URL(request.url, 'http://localhost').pathname);
@@ -265,6 +265,26 @@ async function runCandidateUpgrade(root) {
       });
       assert(assetSizes.forest > 0 && assetSizes.wood > 0 && assetSizes.caustic > 128 * 1024 && assetSizes.photo > 128 * 1024);
       console.log('Verified lazy asset delivery, decoded scene textures and loaded the Forest environment.');
+      const sceneryErrors = [];
+      viewer.on('pageerror', error => sceneryErrors.push(error.message));
+      for (const scene of ['Reef', 'Abyss', 'Kelp', 'Lava', 'Ice', 'Tavern', 'Town', 'Road', 'Ruins', 'Sahara', 'Wastes']) {
+        await viewer.locator('#env122').evaluate(async (select, name) => {
+          if (![...select.options].some(option => option.value === name)) throw Error('Missing scene ' + name);
+          select.value = name;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }, scene);
+        assert.deepEqual(sceneryErrors, [], 'Renderer error while loading ' + scene);
+      }
+      const packagedScenery = await viewer.evaluate(() => [
+        'orbit-basalt', 'orbit-brain', 'orbit-crate', 'orbit-desert', 'orbit-kelp',
+        'orbit-moss', 'orbit-seagrass', 'orbit-staghorn', 'orbit-stool', 'orbit-table',
+      ].every(id => {
+        const asset = JSON.parse(window.orbitEmbeddedAssets.read(id));
+        return asset.models.length && asset.diff.startsWith('data:image/webp;base64,');
+      }));
+      assert(packagedScenery, 'Scene model package was incomplete.');
+      console.log('Switched through the refreshed scenes and verified their packaged geometry.');
     } finally {
       await app.close().catch(() => {});
     }
