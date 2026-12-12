@@ -221,6 +221,20 @@ async function runCandidateUpgrade(root) {
       await viewer.getByText('Orbit second.obj', { exact: true }).waitFor();
       assert.equal((await exited)[0], 0);
       console.log('Verified the Windows open command and file activation on cold and warm launches.');
+      await viewer.getByRole('button', { name: 'Close Orbit', exact: true }).waitFor();
+      assert.equal(await viewer.getByRole('button', { name: 'Exit', exact: true }).count(), 0);
+      await viewer.getByRole('button', { name: 'Maximise window' }).click();
+      await viewer.getByRole('button', { name: 'Restore window' }).click();
+      await viewer.locator('#settings9').click();
+      await viewer.getByRole('button', { name: 'Check for updates' }).waitFor();
+      await viewer.locator('header small').filter({ hasText: targetVersion }).waitFor();
+      const themes = viewer.getByRole('combobox', { name: /Theme/ });
+      assert.equal(await themes.locator('option').count(), 6);
+      await themes.selectOption('forest');
+      assert.equal(await viewer.locator('html').getAttribute('data-orbit-theme'), 'forest');
+      await viewer.getByRole('button', { name: 'Choose Windows file defaults' }).waitFor();
+      console.log('Verified integrated window controls and theme and update settings.');
+      await viewer.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
       viewer.on('pageerror', error => console.error('Orbit renderer:', error.message));
       await viewer.locator('#env122').evaluate(select => {
         select.value = 'Forest';
@@ -251,19 +265,6 @@ async function runCandidateUpgrade(root) {
       });
       assert(assetSizes.forest > 0 && assetSizes.wood > 0 && assetSizes.caustic > 128 * 1024 && assetSizes.photo > 128 * 1024);
       console.log('Verified lazy asset delivery, decoded scene textures and loaded the Forest environment.');
-      await viewer.getByRole('button', { name: 'Close Orbit', exact: true }).waitFor();
-      assert.equal(await viewer.getByRole('button', { name: 'Exit', exact: true }).count(), 0);
-      await viewer.getByRole('button', { name: 'Maximise window' }).click();
-      await viewer.getByRole('button', { name: 'Restore window' }).click();
-      await viewer.locator('#settings9').click();
-      await viewer.getByRole('button', { name: 'Check for updates' }).waitFor();
-      await viewer.locator('header small').filter({ hasText: targetVersion }).waitFor();
-      const themes = viewer.getByRole('combobox', { name: /Theme/ });
-      assert.equal(await themes.locator('option').count(), 6);
-      await themes.selectOption('forest');
-      assert.equal(await viewer.locator('html').getAttribute('data-orbit-theme'), 'forest');
-      await viewer.getByRole('button', { name: 'Choose Windows file defaults' }).waitFor();
-      console.log('Verified integrated window controls and theme and update settings.');
     } finally {
       await app.close().catch(() => {});
     }
