@@ -41,7 +41,7 @@ async function waitForRelaunch(executable, previousPid, targetVersion) {
   throw new Error(`Orbit ${targetVersion} did not relaunch after the update. On disk: ${installed ?? 'unavailable'}.`);
 }
 
-async function exerciseUpdateScreen(options, process, executable, targetVersion) {
+async function exerciseUpdateScreen(options, process, executable, targetVersion, beforeRestart) {
   try {
     await options.getByText(`Orbit ${targetVersion} is available.`, { exact: true }).waitFor();
   } catch (error) {
@@ -51,6 +51,7 @@ async function exerciseUpdateScreen(options, process, executable, targetVersion)
   console.log(`Orbit found version ${targetVersion} in the update feed.`);
   await options.getByRole('button', { name: 'Download update' }).click();
   await options.getByText(`Orbit ${targetVersion} is ready.`, { exact: false }).waitFor({ timeout: 120000 });
+  await beforeRestart?.();
   console.log('The installer downloaded. Restarting Orbit to install it.');
   const exited = once(process, 'exit', { signal: AbortSignal.timeout(60000) });
   await options.getByRole('button', { name: 'Restart and install' }).click();
@@ -121,8 +122,19 @@ async function exercisePublishedUpgrade(installDir, firstInstaller, targetVersio
     await viewer.waitForURL('**/renderer/index.html');
     assert((await viewer.title()).includes('Orbit'));
     if (feed) {
+      await viewer.locator('#input').setInputFiles({
+        name: 'Recover across update.obj',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('v 0 0 0\nv 10 0 0\nv 0 10 0\nf 1 2 3\n'),
+      });
+      await viewer.getByText('Recover across update.obj', { exact: true }).waitFor();
       await viewer.locator('#settings9').click();
-      await exerciseUpdateScreen(viewer.locator('dialog[open]'), child, executable, targetVersion);
+      await exerciseUpdateScreen(viewer.locator('dialog[open]'), child, executable, targetVersion, () =>
+        viewer.evaluate(() => {
+          // Write a value without a change event so the restart hook has to capture it.
+          document.getElementById('terrain122').value = '3.4';
+        }));
+
       return;
     }
     const inspector = new WebSocket(endpoints.inspector);
@@ -181,7 +193,7 @@ async function runPublishedUpgrade(root) {
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
   const dist = path.resolve('dist');
-  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.17.exe');
+  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.18.exe');
   const installDir = path.join(root, 'installed');
   const server = http.createServer(async (request, response) => {
     const filename = path.basename(new URL(request.url, 'http://localhost').pathname);
@@ -216,6 +228,13 @@ async function runCandidateUpgrade(root) {
       const viewer = await app.firstWindow();
       await viewer.waitForURL('**/renderer/index.html');
       await viewer.getByText('Orbit model.stl', { exact: true }).waitFor();
+      await viewer.locator('#settings9').click();
+      await viewer.getByRole('button', { name: 'Restore last session', exact: true }).click();
+      await viewer.getByText('Recover across update.obj', { exact: true }).waitFor();
+      await viewer.getByText('Project opened.', { exact: true }).waitFor();
+      assert.equal(await viewer.locator('#terrain122').inputValue(), '3.4');
+      console.log('Verified that the pre-restart recovery copy survives the Windows update.');
+      await viewer.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
       const parsing = viewer.waitForEvent('worker', { timeout: 30000 });
       const subsequent = spawn(executable, [obj], { stdio: 'ignore' });
       assert.match((await parsing).url(), /^blob:/);

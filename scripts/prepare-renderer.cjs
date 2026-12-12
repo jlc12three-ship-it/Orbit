@@ -28,6 +28,7 @@ try {
       require('./prepare-rig-scan.cjs'),
       require('./prepare-scenery.cjs'),
       require('./prepare-paint.cjs'),
+      require('./prepare-paint-history.cjs'),
       require('./prepare-performance.cjs'),
       require('./prepare-model-worker.cjs'),
       require('./prepare-project.cjs'),
