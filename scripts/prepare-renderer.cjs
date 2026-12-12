@@ -12,7 +12,10 @@ try {
   fs.mkdirSync(dir, { recursive: true });
   fs.mkdirSync(generated, { recursive: true });
   fs.copyFileSync(path.join(root, 'theme.css'), path.join(generated, 'theme.css'));
-  const html = source.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi, (tag, open, contents, close) => {
+  const renderer = source.includes('function sampledRigMesh(){')
+    ? require('./prepare-rig-scan.cjs')(source)
+    : source;
+  const html = renderer.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi, (tag, open, contents, close) => {
     const id = /\bid="([\w-]+)"/.exec(open)?.[1];
     if (!id || contents.length < 128 * 1024 || !/\btype="application\/(?:json|octet-stream)"/.test(open)) return tag;
     fs.writeFileSync(path.join(dir, id + '.txt'), contents, 'latin1');
