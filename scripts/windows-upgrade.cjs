@@ -181,7 +181,7 @@ async function runPublishedUpgrade(root) {
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
   const dist = path.resolve('dist');
-  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.12.exe');
+  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.13.exe');
   const installDir = path.join(root, 'installed');
   const server = http.createServer(async (request, response) => {
     const filename = path.basename(new URL(request.url, 'http://localhost').pathname);
@@ -268,7 +268,9 @@ async function runCandidateUpgrade(root) {
       const sceneryErrors = [];
       viewer.on('pageerror', error => sceneryErrors.push(error.message));
       for (const scene of ['Reef', 'Abyss', 'Kelp', 'Lava', 'Ice', 'Tavern', 'Town', 'Road', 'Ruins', 'Sahara', 'Wastes']) {
-        await viewer.locator('#env122').evaluate((select, name) => {
+        console.log('Checking scene ' + scene);
+        await viewer.evaluate(name => {
+          const select = document.getElementById('env122');
           if (![...select.options].some(option => option.value === name)) throw Error('Missing scene ' + name);
           select.value = name;
           select.dispatchEvent(new Event('change', { bubbles: true }));

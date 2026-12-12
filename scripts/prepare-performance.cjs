@@ -1,0 +1,39 @@
+module.exports = function preparePerformance(source) {
+  function edit(before, after) {
+    const start = source.indexOf(before);
+    if (start < 0 || source.indexOf(before, start + before.length) >= 0) {
+      throw new Error('Could not locate Orbit performance section: ' + before);
+    }
+    source = source.slice(0, start) + after + source.slice(start + before.length);
+  }
+
+  // Validate the replacement before touching the displayed model or its rig.
+  edit('function Dh(i){clear175();', 'function Dh(i){const meshOffset=orbitValidatedCenter(i);clear175();');
+  edit('let t=i.getAttribute("position");if(!t?.count||t.count%3||!t.array.every(Number.isFinite))throw Error("Invalid mesh");i.computeBoundingBox();let e=i.boundingBox.getSize(new N),n=Math.max(...e.toArray());if(!(n>0))throw Error("Empty mesh");resetPoseProject(),i.center(),i.computeBoundingSphere()',
+    'const t=i.getAttribute("position"),e=i.boundingBox.getSize(new N),n=Math.max(e.x,e.y,e.z);resetPoseProject(),i.translate(meshOffset.x,meshOffset.y,meshOffset.z),i.computeBoundingSphere()');
+  edit('function Dh(i){const meshOffset', `function orbitValidatedCenter(geometry){
+  const positions=geometry.getAttribute("position");
+  if(!positions?.count||positions.count%3||!positions.array.every(Number.isFinite)){
+    geometry.dispose();
+    throw Error("Invalid mesh");
+  }
+  geometry.computeBoundingBox();
+  const size=geometry.boundingBox.getSize(new N);
+  if(!(Math.max(size.x,size.y,size.z)>0)){
+    geometry.dispose();
+    throw Error("Empty mesh");
+  }
+  return geometry.boundingBox.getCenter(new N).negate();
+}
+function Dh(i){const meshOffset`);
+  edit('let t=++Rh;loadedRigMesh=null;loadedRigSource=null;pl("");', 'let t=++Rh;pl("");');
+  edit('textContent="Reading mesh\\u2026",pi.visible=false,gi=true;', 'textContent="Reading mesh\\u2026",gi=true;');
+  edit('catch(error){console.error("Orbit model load failed",error);', 'catch(error){if(t!==Rh)return;console.error("Orbit model load failed",error);');
+  // Reposition the current scene when replacing the model. Its terrain and textures are unchanged.
+  edit('add(Yi.target),Yi.update(),material(),environment(),orbit75Init()', 'add(Yi.target),Yi.update(),material(),floor.position.y=gl.position.y-.003,clearSight(),orbit75Init()');
+  edit('Nh();Lh();environment();lighting();material();', 'Nh();Lh();environment();material();');
+
+  // Only ASCII STL requires a header decode. OBJ and normal binary STL can skip it.
+  edit(String.raw`let n=new TextDecoder().decode(e.slice(0,512));if(!/\.obj$/i.test(i.name)&&(e.byteLength<84||84+50*new DataView(e).getUint32(80,!0)!==e.byteLength)&&(!/^\s*solid/i.test(n)||n.includes("\0")))throw Error();Dh(/\.obj$/i.test(i.name)?parseOrbitOBJ(e):new ka().parse(e))`, String.raw`const isObj=/\.obj$/i.test(i.name);if(!isObj&&(e.byteLength<84||84+50*new DataView(e).getUint32(80,!0)!==e.byteLength)){const header=new TextDecoder().decode(new Uint8Array(e,0,Math.min(e.byteLength,512)));if(!/^\s*solid/i.test(header)||header.includes("\0"))throw Error();}Dh(isObj?parseOrbitOBJ(e):new ka().parse(e))`);
+  return source;
+};

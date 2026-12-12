@@ -1,8 +1,7 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell } = require('electron');
-const { autoUpdater } = require('electron-updater');
 const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
-const { readFile } = require('node:fs/promises');
+const { open } = require('node:fs/promises');
 const { createUpdates } = require('./updates.cjs');
 
 const launcherPath = path.join(__dirname, 'launcher.html');
@@ -13,6 +12,8 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
   return;
 }
+const { autoUpdater } = require('electron-updater');
+const maxModelBytes = 150 * 1024 * 1024;
 const models = [];
 
 function enqueueModels(args, workingDirectory) {
@@ -162,10 +163,20 @@ ipcMain.on('orbit-embedded-asset', (event, id) => {
 handleOrbit('orbit-next-model', async () => {
   const file = models.shift();
   if (!file) return null;
+  const name = path.basename(file);
   try {
-    return { name: path.basename(file), data: await readFile(file) };
+    const handle = await open(file, 'r');
+    try {
+      const info = await handle.stat();
+      if (!info.isFile()) throw new Error('The selected path is not a file.');
+      const { size } = info;
+      if (size < 15 || size > maxModelBytes) throw new Error('File must be between 15 bytes and 150 MB.');
+      return { name, data: await handle.readFile() };
+    } finally {
+      await handle.close();
+    }
   } catch (error) {
-    return { error: `Could not open ${path.basename(file)}: ${error.message}` };
+    return { error: `Could not open ${name}: ${error.message}` };
   }
 });
 handleOrbit('orbit-defaults-available', () => installedOnWindows);
