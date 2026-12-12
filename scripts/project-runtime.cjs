@@ -24,7 +24,6 @@ function captureOrbitProject() {
   let paint = null;
   const buffers = [];
   if (paintGeo90 === pi.geometry) {
-    cancelPreview99();
     buffers.push(base93);
     const layers = layers93.map(({ name, visible, opacity, locked, a, finish }) => {
       buffers.push(a, finish);

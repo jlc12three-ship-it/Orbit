@@ -114,6 +114,8 @@ function setupDesktop(closeForm) {
       await ipcRenderer.invoke(channel);
     } catch (error) {
       status.textContent = error.message;
+      const message = document.querySelector('.orbit-update-prompt:not([hidden]) [role="status"]');
+      if (message) message.textContent = error.message;
     } finally {
       preparingRestart = false;
     }
