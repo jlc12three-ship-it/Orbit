@@ -66,9 +66,9 @@ jobs:
       - name: Download and verify the previous installer for the upgrade test
         shell: pwsh
         run: |
-          $installer = "release-baseline/Orbit-Setup-0.36.10.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.10/Orbit-Setup-0.36.10.exe" -OutFile $installer
-          if ((Get-FileHash $installer).Hash -ne "f0136b13c4c1985d545c7479c73f4d9d83dd39a4e50f007a9addf489e457fe97") {
+          $installer = "release-baseline/Orbit-Setup-0.36.11.exe"
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.11/Orbit-Setup-0.36.11.exe" -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne "5d06e8d16955f41d7afc50a5a0bffb3f71d0485dac85f7100de0ecfef33b0ef8") {
             throw "Upgrade test installer checksum mismatch."
           }
       - run: npm run dist
@@ -76,15 +76,15 @@ jobs:
         run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.11-Windows-candidate
+          name: Orbit-0.36.12-Windows-candidate
           path: |
-            dist/Orbit-Setup-0.36.11.exe
-            dist/Orbit-Setup-0.36.11.exe.blockmap
+            dist/Orbit-Setup-0.36.12.exe
+            dist/Orbit-Setup-0.36.12.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
   build:
-    if: github.event_name != 'pull_request' && github.ref != 'refs/tags/v0.36.11'
+    if: github.event_name != 'pull_request' && github.ref != 'refs/tags/v0.36.12'
     needs: [test, windows-upgrade-test]
     permissions:
       contents: write

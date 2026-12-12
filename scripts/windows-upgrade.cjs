@@ -181,7 +181,7 @@ async function runPublishedUpgrade(root) {
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
   const dist = path.resolve('dist');
-  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.10.exe');
+  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.11.exe');
   const installDir = path.join(root, 'installed');
   const server = http.createServer(async (request, response) => {
     const filename = path.basename(new URL(request.url, 'http://localhost').pathname);
