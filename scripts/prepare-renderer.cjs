@@ -13,7 +13,7 @@ try {
   fs.mkdirSync(generated, { recursive: true });
   fs.copyFileSync(path.join(root, 'theme.css'), path.join(generated, 'theme.css'));
   const renderer = source.includes('function sampledRigMesh(){')
-    ? require('./prepare-scenery.cjs')(require('./prepare-rig-scan.cjs')(source))
+    ? require('./prepare-paint.cjs')(require('./prepare-scenery.cjs')(require('./prepare-rig-scan.cjs')(source)))
     : source;
   const html = renderer.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi, (tag, open, contents, close) => {
     const id = /\bid="([\w-]+)"/.exec(open)?.[1];

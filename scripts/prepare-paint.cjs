@@ -1,0 +1,199 @@
+const fs = require('node:fs');
+module.exports = function preparePaint(source) {
+  function edit(before, after) {
+    const start = source.indexOf(before);
+    if (start < 0 || source.indexOf(before, start + before.length) !== -1) {
+      throw new Error('Could not locate Orbit painting section: ' + before);
+    }
+    source = source.slice(0, start) + after + source.slice(start + before.length);
+  }
+  function section(start, end, replacement) {
+    const offset = source.indexOf(start);
+    const finish = source.indexOf(end, offset + start.length);
+    if (offset < 0 || finish < 0) throw new Error('Could not locate Orbit painting section: ' + start);
+    edit(source.slice(offset, finish), replacement);
+  }
+
+  const topology = fs.readFileSync(require.resolve('./paint-topology.cjs'), 'ascii').split('if (typeof module')[0];
+  edit('function layer93(name){', topology + 'function layer93(name){');
+  edit('result={point:h.clone(),ids:[ia,ib,ic]}', 'result={point:h.clone(),ids:[ia,ib,ic],face:i/3}');
+  edit('let regionMode105=false,region105=null,regionMesh105=null;', `let regionMode105=false,region105=null,regionMesh105=null;
+let paintTopology=null, paintTopologyGeometry=null, paintTopologyIndex=null, paintTopologyVersion=-1;
+function cachedPaintTopology(g){
+ const index=g.index;
+ if(g!==paintTopologyGeometry||index!==paintTopologyIndex||(index?.version??-1)!==paintTopologyVersion){
+  paintTopologyGeometry=g;paintTopologyIndex=index;paintTopologyVersion=index?.version??-1;
+  paintTopology=buildPaintTopology(g.getAttribute('position'),index,Math.max(1e-9,g.boundingSphere.radius*1e-6));
+ }
+ return paintTopology;
+}
+function paintLayerWritable(){
+ const layer=layers93[active93];
+ if(layer?.visible&&layer.opacity>0&&!layer.locked)return true;
+ paintNote90('Choose a visible, unlocked layer with opacity above zero.');
+ return false;
+}
+function canAddPaintLayer(){
+ return layers93.length<8&&base93.length/3*28*(layers93.length+1)<=192*1024*1024;
+}`);
+  section('function selectRegion105(', 'function dab90(', `function showPaintRegion(g,topology,seen,seed){
+ clearRegion105();
+ const p=g.getAttribute('position'),vertices=topology.vertices;
+ const points=new Uint8Array(p.count);
+ let count=0;
+ for(let i=0;i<seen.length;i++)count+=seen[i];
+ if(!count){Qt('regionNote105').textContent='Selection cleared.';return;}
+ const overlay=new Float32Array(count*9);
+ let write=0;
+ for(let i=0;i<seen.length;i++)if(seen[i]){
+  for(let corner=i*3;corner<i*3+3;corner++){
+   const vertex=vertices[corner];points[vertex]=1;
+   overlay[write++]=p.getX(vertex);overlay[write++]=p.getY(vertex);overlay[write++]=p.getZ(vertex);
+  }
+ }
+ region105={geo:g,topology,seen,points,seed};
+ const geometry=new Ce();geometry.setAttribute('position',new le(overlay,3));
+ regionMesh105=new Qe(geometry,new Er({color:0x39e9cf,transparent:true,opacity:.45,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:tn}));
+ pi.add(regionMesh105);Qt('regionApply105').disabled=false;Qt('regionCancel105').disabled=false;
+ Qt('regionNote105').textContent=count.toLocaleString()+' faces selected. Shift-click to add or remove, then Apply.';
+ gi=true;
+}
+function selectRegion105(hit,add=false){
+ const g=pi.geometry,topology=cachedPaintTopology(g);
+ if(!topology){paintNote90('Smart fill supports meshes up to 600,000 triangles. Use a brush on larger models.');return;}
+ const prior=add&&region105?.geo===g&&region105.topology===topology?region105.seen:null;
+ const seen=growPaintRegion(topology,hit.face,Number(Qt('fillTolerance100').value));
+ if(prior){
+  const remove=prior[hit.face];
+  for(let i=0;i<seen.length;i++)seen[i]=remove?prior[i]&&!seen[i]:prior[i]||seen[i];
+ }
+ showPaintRegion(g,topology,seen,prior?null:hit.face);
+ paintNote90('Selection preview. Use Apply to paint it.');
+}
+Qt('fillTolerance100').addEventListener('change',()=>{
+ if(region105?.geo===pi.geometry&&region105.seed!==null)selectRegion105({face:region105.seed});
+});
+Qt('regionApply105').onclick=()=>{
+ if(!region105||region105.geo!==pi.geometry||!ready90()||!paintLayerWritable())return;
+ const {points}=region105;
+ const colour=new Ft(Qt('color90').value),alpha=+Qt('strength90').value/100;
+ if(!alpha){paintNote90('Increase Strength to paint the selection.');return;}
+ push90();
+ for(let i=0;i<points.length;i++)if(points[i])paintVertex93(i,colour,alpha);
+ clearRegion105();composite93();Qt('regionNote105').textContent='Region painted.';
+};
+`);
+  edit("if(regionMode105){selectRegion105(hit,ev.shiftKey);return}", "if(regionMode105||Qt('tool90').value==='Smart fill'){selectRegion105(hit,ev.shiftKey);return}");
+  section("if(tool==='Smart fill'){let a=adjacency93(p);", 'let hits=[],rr=0,gg=0,bb=0,w=0;', '{');
+  edit("if(regionMode105){dab90(e);return}if(Qt('tool90').value!=='Pick colour')push90();", "if(regionMode105||Qt('tool90').value==='Smart fill'){dab90(e);return}if(Qt('tool90').value!=='Pick colour'){if(!paintLayerWritable())return;push90();}");
+  edit("Qt('fill90').onclick=()=>{if(!ready90())return;", "Qt('fill90').onclick=()=>{if(!ready90()||!paintLayerWritable())return;");
+  edit("Qt('clear90').onclick=()=>{if(!ready90())return;", "Qt('clear90').onclick=()=>{if(!ready90()||!paintLayerWritable())return;");
+  edit("opacity:1,a:new Float32Array", "opacity:1,locked:false,a:new Float32Array");
+  edit(' row.append(visibility,name,opacity);', ` const lock=document.createElement('button');lock.type='button';
+ lock.textContent=layer.locked?'Unlock':'Lock';lock.setAttribute('aria-pressed',String(!!layer.locked));
+ lock.setAttribute('aria-label',(layer.locked?'Unlock ':'Lock ')+layer.name);
+ lock.onclick=()=>{push90();layer.locked=!layer.locked;drawLayers93();};
+ row.append(visibility,name,opacity,lock);`);
+  edit('21px 21px;gap:3px;align-items:center}', '42px 21px 21px;gap:3px;align-items:center}');
+  edit('const list=Qt(\'layers93\');list.replaceChildren();', "const list=Qt('layers93');list.replaceChildren();Qt('rename94').value=layers93[active93]?.name??'';");
+  section("const layerTypes98=Qt('layerType98')", 'const animationGroups98=', `const layerTypes98=Qt('layerType98');
+layerTypes98.hidden=false;layerTypes98.setAttribute('aria-label','New layer type');
+const duplicatePaintLayer=document.createElement('button');
+duplicatePaintLayer.type='button';duplicatePaintLayer.textContent='Duplicate layer';
+Qt('add93').after(duplicatePaintLayer);
+duplicatePaintLayer.onclick=()=>{
+ if(!ready90())return;
+ if(!canAddPaintLayer()){paintNote90('Layer memory limit reached.');return;}
+ push90();
+ const layer=layers93[active93];
+ layers93.splice(++active93,0,{...layer,name:layer.name+' copy',locked:false,a:layer.a.slice(),finish:layer.finish.slice()});
+ drawLayers93();composite93();
+};
+Qt('opacity93').previousElementSibling.hidden=true;Qt('opacity93').hidden=true;
+Qt('previewNote99').hidden=false;
+Qt('previewNote99').setAttribute('role','status');
+`);
+  edit("function paintVertex93(i,v,a,erase=false)", "function paintVertex93(i,v,a,erase=false,finishValues=null)");
+  edit("values=finish105();for(let h=0;h<3;h++)", "values=finishValues??finish105();for(let h=0;h<3;h++)");
+  edit("let affected=0;for(let i=0;i<p.count;i++){let a=mask[i]*power;if(a>.001){paintVertex93(i,v,a);affected++;}}return affected;",
+    "let affected=0;const finish=finish105();for(let i=0;i<p.count;i++){let a=mask[i]*power;if(a>.001&&(!selection||selection[i])){paintVertex93(i,v,a,false,finish);affected++;}}return affected;");
+  edit("function effectRun99(){", "function effectRun99(selection){");
+  edit("function cancelPreview99(){clearTimeout(timer99);", "function cancelPreview99(){clearTimeout(timer99);if(regionMesh105)regionMesh105.visible=true;");
+  edit("Qt('delete93').onclick=()=>{if(!ready90()||layers93.length===1)return;",
+    "Qt('delete93').onclick=()=>{if(!ready90()||layers93.length===1)return;if(layers93[active93].locked){paintNote90('Unlock this layer to delete it.');return;}");
+  section('function previewEffect99(){', "Qt('cancel99').onclick", `function previewEffect99(){
+ clearTimeout(timer99);
+ if(!ready90())return;
+ const owner=active93, original=layers93[owner];
+ const newLayer=Qt('fxOwnLayer').checked;
+ const selection=Qt('fxSelection').checked&&region105?.geo===pi.geometry?region105.points:null;
+ if(newLayer&&!canAddPaintLayer()){
+  cancelPreview99();Qt('previewNote99').textContent='Layer limit reached. Turn off New layer to use the active layer.';return;
+ }
+ if(!newLayer&&!paintLayerWritable()){
+  cancelPreview99();Qt('previewNote99').textContent='Choose a visible, unlocked layer or turn on New layer.';return;
+ }
+ const effectName=Qt('effect93').value;
+ let name=effectName, suffix=2;
+ while(layers93.some(layer=>layer.name===name))name=effectName+' '+suffix++;
+ const temp=newLayer?layer93(name):{...original,a:original.a.slice(),finish:original.finish.slice()};
+ if(newLayer)active93=layers93.length;
+ layers93[active93]=temp;
+ preview99=null;
+ try{
+  const affected=effectRun99(selection);
+  if(affected){
+   if(regionMesh105)regionMesh105.visible=false;
+   dirty96=null;composite93();
+   preview99={temp,newLayer};
+  }
+  Qt('previewNote99').textContent=affected
+   ?(selection?'Selection preview':'Effect preview')+' on '+temp.name+'. Apply to keep.'
+   :'No matching surface points. Check the strength or selection.';
+ }catch(error){
+  Qt('previewNote99').textContent='Effect error: '+error.message;
+ }finally{
+  if(newLayer)layers93.pop();else layers93[owner]=original;
+  active93=owner;
+  if(!preview99){if(regionMesh105)regionMesh105.visible=true;composite93();}
+ }
+}
+function queueEffect99(){
+ Qt('previewNote99').textContent='Calculating preview...';
+ clearTimeout(timer99);timer99=setTimeout(previewEffect99,120);
+}
+Qt('apply93').onclick=()=>{
+ previewEffect99();if(!preview99)return;
+ const {temp,newLayer}=preview99;preview99=null;push90();
+ if(newLayer){active93=layers93.length;layers93.push(temp);}else layers93[active93]=temp;
+ if(regionMesh105)regionMesh105.visible=true;
+ drawLayers93();composite93();Qt('previewNote99').textContent='Applied to '+temp.name;
+};
+`);
+  edit("for(let id of ['effectColor99','detail94','effectPower93'])", "for(let id of ['effectColor99','detail94','effectPower93','fxOwnLayer','fxSelection'])");
+  edit("Qt('cancel99').onclick=cancelPreview99;", `Qt('cancel99').onclick=cancelPreview99;
+const fxOptions=document.createElement('div');
+fxOptions.innerHTML='<label><input id="fxOwnLayer" type="checkbox" checked> New layer</label> <label><input id="fxSelection" type="checkbox" checked> Use selection when active</label>';
+Qt('previewNote99').before(fxOptions);`);
+  edit("for(let i=0;i<points.length;i++)if(points[i])paintVertex93(i,colour,alpha);",
+    "const finish=finish105();for(let i=0;i<points.length;i++)if(points[i])paintVertex93(i,colour,alpha,false,finish);");
+  edit("if(prior){\n  const remove=prior[hit.face];", "if(preview99)cancelPreview99();\n if(prior){\n  const remove=prior[hit.face];");
+  edit("result={point:h.clone(),ids:[ia,ib,ic],face:i/3}",
+    "result={point:h.clone(),ids:[ia,ib,ic],face:i/3,normal:new N().subVectors(b,a).cross(new N().subVectors(c,a)).normalize()}");
+  edit('Mirror X</label>', 'Mirror X</label><label><input id="paintSurfaceOnly" type="checkbox" checked> Surface only</label>');
+  edit("let hits=[],rr=0,gg=0,bb=0,w=0;for(let i=0;i<p.count;i++){", `let hits=[],rr=0,gg=0,bb=0,w=0;
+ const normal=pi.geometry.getAttribute('normal'), surfaceOnly=Qt('paintSurfaceOnly').checked&&normal;
+ for(let i=0;i<p.count;i++){`);
+  edit("if(mirror)d=Math.min(d,(p.getX(i)+local.x)**2+dy*dy+dz*dz);if(d<r2){", `const mirroredDistance=mirror?(p.getX(i)+local.x)**2+dy*dy+dz*dz:Infinity;
+ if(surfaceOnly&&Math.min(d,mirroredDistance)<r2){
+  const {x,y,z}=hit.normal;
+  const tangent=normal.getY(i)*y+normal.getZ(i)*z, nx=normal.getX(i)*x;
+  if(tangent+nx<.08)d=Infinity;
+  d=Math.min(d,tangent-nx>=.08?mirroredDistance:Infinity);
+ }else d=Math.min(d,mirroredDistance);
+ if(d<r2){`);
+  edit("for(let [i,a] of hits)paintVertex93(i,v,a*alpha*(tool==='Airbrush'?.18:tool==='Blend'?.22:1),tool==='Erase')",
+    "const finish=finish105();for(let [i,a] of hits)paintVertex93(i,v,a*alpha*(tool==='Airbrush'?.18:tool==='Blend'?.22:1),tool==='Erase',finish)");
+  edit('performance.now()-last90>40', 'performance.now()-last90>(base93.length>1200000?40:26)');
+  return source;
+};
