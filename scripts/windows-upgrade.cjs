@@ -268,11 +268,10 @@ async function runCandidateUpgrade(root) {
       const sceneryErrors = [];
       viewer.on('pageerror', error => sceneryErrors.push(error.message));
       for (const scene of ['Reef', 'Abyss', 'Kelp', 'Lava', 'Ice', 'Tavern', 'Town', 'Road', 'Ruins', 'Sahara', 'Wastes']) {
-        await viewer.locator('#env122').evaluate(async (select, name) => {
+        await viewer.locator('#env122').evaluate((select, name) => {
           if (![...select.options].some(option => option.value === name)) throw Error('Missing scene ' + name);
           select.value = name;
           select.dispatchEvent(new Event('change', { bubbles: true }));
-          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         }, scene);
         assert.deepEqual(sceneryErrors, [], 'Renderer error while loading ' + scene);
       }
