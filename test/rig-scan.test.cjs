@@ -57,3 +57,33 @@ test('a continuous narrow extension adds three tail joints while broad or broken
   assert.deepEqual(scan(samples.filter((_, i) => i < 8 || i >= 12)), []);
   assert.deepEqual(scan(samples.map(([x, y, z]) => [(x - 0.5) * 5 + 0.5, y, z])), []);
 });
+
+const { rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight } = require('../scripts/rig-scan.cjs');
+
+test('the bat screenshot scores resolve to humanoid when extra islands are transient', () => {
+  const scores = [['arachnid', 68], ['humanoid', 66], ['creature', 38], ['chain', 20], ['ooze', 14]];
+  const feet = [-0.18, 0.18].map(x => ({ x, z: 0, w: 0.09, l: 0.12 }));
+  const clutter = [0.19, 0.35, 0.51, 0.67, 0.83, 0.99].map(x => ({ x, z: 0.2, w: 0.02, l: 0.02 }));
+  const rows = Array.from({ length: 11 }, (_, row) => row === 4 ? [...feet, ...clutter] : feet);
+  const ground = rigGroundEvidence(rows, 1);
+  assert.equal(ground.two, 1);
+  assert.equal(rigAnatomyChoice(scores, ground, 1.2).ranked[0][0], 'humanoid');
+
+  const legs = [-0.3, 0.3].flatMap(sign => [-0.3, 0, 0.3].map(z =>
+    ({ x: sign, z, w: 0.04, l: 0.04 })));
+  const many = rigGroundEvidence(rows.map(() => legs), 1);
+  assert.equal(rigAnatomyChoice(scores, many, 0.7).ranked[0][0], 'arachnid');
+});
+
+test('four sustained hoof tracks favor Creature and antlers do not raise the torso fit', () => {
+  const feet = [-0.2, 0.2].flatMap(x => [-0.3, 0.3].map(z => ({ x, z, w: 0.08, l: 0.10 })));
+  const rows = Array.from({ length: 31 }, (_, row) => {
+    if (row < 14) return feet;
+    if (row <= 20) return [{ row, w: 0.22, l: 0.65, area: 0.143 }];
+    return [{ row, w: 0.02, l: 0.54, area: 0.0108 }];
+  });
+  const ground = rigGroundEvidence(rows, 1);
+  assert.equal(ground.four, 1);
+  assert.equal(rigAnatomyChoice([['chain', 68], ['creature', 64]], ground, 1.2).preferred, 'creature');
+  assert(quadrupedFitHeight(rows, 1) < 0.7);
+});

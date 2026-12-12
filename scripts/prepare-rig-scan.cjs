@@ -77,5 +77,27 @@ function sampledRigMesh(){
   edit("  if(data.bound===true){", "  populateJointSelect();\n  if(data.bound===true){");
   edit("  joints:poseJoints.map(joint=>", "  joints:poseJoints.slice(0,poseJoints[23].point||poseJoints[24].point||poseJoints[25].point?poseJoints.length:23).map(joint=>");
   edit("poseStatus(rigProfiles[kind].label+", "poseStatus(rigProfiles[kind].label+(kind==='humanoid'&&poseJoints[25].point?' with tail':'')+");
+  edit('const sections=creatureSections(mesh,axis,side);', `const sections=creatureSections(mesh,axis,side);
+ mesh.rigSections=sections;
+ const ground=rigGroundEvidence(sections,h);
+ mesh.rigGround=ground;`);
+  edit('const [kind,points]=candidates[0],margin=points-candidates[1][1];', `const {ranked,preferred}=rigAnatomyChoice(candidates,ground,h/l);
+ const [kind,points]=ranked[0],margin=points-ranked[1][1];`);
+  edit("const report=candidates.map", "const report=ranked.map");
+  edit('mesh.rigRanking={candidates,margin,features:', 'mesh.rigRanking={candidates:ranked,margin,ground,features:');
+  edit("if(kind==='arachnid')return", "if(preferred)return [preferred,'Four grounded leg tracks · '+report];\n if(kind==='arachnid')return");
+  edit('provisionalRig(candidates,mesh.rigRanking.features)', 'provisionalRig(ranked,mesh.rigRanking.features)');
+  edit(' const low=[0,0],count=[0,0];', ` const sections=mesh.rigSections??creatureSections(mesh,direction,side);
+ const ground=mesh.rigGround??rigGroundEvidence(sections,size.y);
+ const fitHeight=ground.four>=0.42?quadrupedFitHeight(sections,size.y):size.y;
+ const low=[0,0],count=[0,0];`);
+  edit('if(point.y<bounds.min.y+size.y*.78)', 'if(point.y<bounds.min.y+fitHeight*.78)');
+  edit('.setY(bounds.min.y+h*size.y);', '.setY(bounds.min.y+h*fitHeight);');
+  edit('&&Math.abs(d.y)<size.y*.15;', '&&Math.abs(d.y)<fitHeight*.15&&p.y<=bounds.min.y+fitHeight;');
+  edit('const body=ordered.find(part=>!part.elongated&&!isSheet(part)&&!outlyingShapes.has(shape(part))&&part.size.length()>overall*.35)', `const floor=geometry.boundingBox.min.z;
+ const height=geometry.boundingBox.max.z-floor;
+ const substantial=part=>!part.elongated&&!isSheet(part)&&!outlyingShapes.has(shape(part))&&part.size.length()>overall*.35;
+ const body=ordered.find(part=>substantial(part)&&part.bounds.min.z<floor+height*.36&&part.size.z>height*.35)
+  ??ordered.find(substantial)`);
   return source;
 };

@@ -79,6 +79,49 @@ function scanBipedTail(samples, pelvis, coreDepth, scale) {
   return found.length === 1 ? found[0] : [];
 }
 
+// Count supports that survive into neighboring slices. A raised prop or a
+// split contour can create an extra island for a single slice.
+function rigGroundEvidence(sections, height) {
+  const rows = sections.slice(1, 10);
+  const reach = height * 0.06;
+  const compact = rows.map(row => row.filter(part =>
+    part.w < height * 0.26 && part.l < height * 0.31
+  ));
+  const supports = compact.slice(1, -1).map((row, index) => row.filter(part =>
+    [compact[index], compact[index + 2]].every(neighbors => neighbors.some(other =>
+      Math.hypot(part.x - other.x, part.z - other.z) <= reach
+    ))
+  ));
+  const fraction = predicate => supports.filter(predicate).length / Math.max(1, supports.length);
+  return {
+    two: fraction(row => row.length === 2),
+    four: fraction(row => row.length === 4 &&
+      new Set(row.map(part => Number(part.x >= 0) + 2 * Number(part.z >= 0))).size === 4),
+    many: fraction(row => row.length >= 6 &&
+      row.filter(part => part.x < 0).length >= 3 &&
+      row.filter(part => part.x > 0).length >= 3)
+  };
+}
+
+function rigAnatomyChoice(candidates, ground, heightToLength) {
+  const arachnid = ground.many >= 0.57 && heightToLength <= 0.85;
+  const ranked = candidates.filter(([kind]) => kind !== 'arachnid' || arachnid);
+  const quadruped = ground.four >= 0.42 && ground.four > ground.two;
+  return {
+    ranked,
+    preferred: quadruped && ranked[0][0] !== 'arachnid' ? 'creature' : null
+  };
+}
+
+function quadrupedFitHeight(sections, height) {
+  const torsoRows = sections.slice(10).flat().filter(part =>
+    part.l >= height * 0.34 && part.w >= height * 0.16 && part.area >= height * height * 0.085
+  );
+  if (!torsoRows.length) return height;
+  const deck = Math.max(...torsoRows.map(part => part.row)) / 36;
+  return height * Math.min(1, Math.max(0.65, deck + 0.13));
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail };
+  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight };
 }
