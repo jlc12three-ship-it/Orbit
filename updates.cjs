@@ -6,6 +6,7 @@ function createUpdates(updater, { version, supported, onChange }) {
   let candidate;
 
   function set(status, message) {
+    if (state.status === status && state.message === message) return state;
     state = { status, message };
     onChange(state);
     return state;
@@ -21,8 +22,9 @@ function createUpdates(updater, { version, supported, onChange }) {
     }
   });
   updater.on('download-progress', ({ percent }) => {
-    if (state.status === 'downloading') {
-      set('downloading', `Downloading Orbit ${candidate}… ${Math.floor(percent)}%`);
+    if (state.status === 'downloading' && Number.isFinite(percent)) {
+      const progress = Math.max(0, Math.min(100, Math.floor(percent)));
+      set('downloading', `Downloading Orbit ${candidate}… ${progress}%`);
     }
   });
 

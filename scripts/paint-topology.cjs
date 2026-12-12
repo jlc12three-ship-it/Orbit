@@ -7,8 +7,12 @@ function buildPaintTopology(position, index, tolerance) {
   for (let i = 0; i < welded.length; i++) {
     const key = Math.round(position.getX(i) / tolerance) + ',' +
       Math.round(position.getY(i) / tolerance) + ',' + Math.round(position.getZ(i) / tolerance);
-    if (!cells.has(key)) cells.set(key, cells.size);
-    welded[i] = cells.get(key);
+    let vertex = cells.get(key);
+    if (vertex === undefined) {
+      vertex = cells.size;
+      cells.set(key, vertex);
+    }
+    welded[i] = vertex;
   }
   const uniqueCount = cells.size;
   cells.clear();
@@ -74,6 +78,10 @@ function buildPaintTopology(position, index, tolerance) {
   return { normal, neighbors, vertices };
 }
 
+// A topology can be queried repeatedly while the cursor moves. Reuse traversal
+// storage while letting each caller keep its own selection mask.
+const paintRegionQueues = new WeakMap();
+
 function growPaintRegion(topology, seed, tolerance) {
   const { normal, neighbors } = topology;
   const count = normal.length / 3;
@@ -85,7 +93,11 @@ function growPaintRegion(topology, seed, tolerance) {
   const seedLimit = Math.cos((17 + openness * 1.24) * Math.PI / 180);
   const dot = (a, b) => normal[a] * normal[b] +
     normal[a + 1] * normal[b + 1] + normal[a + 2] * normal[b + 2];
-  const queue = new Uint32Array(count);
+  let queue = paintRegionQueues.get(topology);
+  if (!queue) {
+    queue = new Uint32Array(count);
+    paintRegionQueues.set(topology, queue);
+  }
   queue[0] = seed;
   selected[seed] = 1;
   let tail = 1;

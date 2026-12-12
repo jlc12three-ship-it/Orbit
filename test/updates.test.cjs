@@ -14,6 +14,8 @@ function setup(supported = true) {
   updater.downloadUpdate = async () => {
     calls.push('download');
     updater.emit('download-progress', { percent: 53.2 });
+    updater.emit('download-progress', { percent: 53.8 });
+    updater.emit('download-progress', { percent: NaN });
   };
   updater.quitAndInstall = () => calls.push('install');
   const updates = createUpdates(updater, { supported, version: '0.36.1', onChange: state => states.push(state) });
@@ -28,7 +30,8 @@ test('checks, downloads and installs only at the appropriate stages', async () =
   await Promise.all([updates.check(), updates.check()]);
   assert.equal(updates.getState().status, 'available');
   await Promise.all([updates.download(), updates.download()]);
-  assert(states.some(state => state.message.includes('53%')));
+  assert.equal(states.filter(state => state.message.includes('53%')).length, 1);
+  assert(states.every(state => !state.message.includes('NaN')));
   assert.equal(updates.getState().status, 'ready');
   updates.install();
   updates.install();
