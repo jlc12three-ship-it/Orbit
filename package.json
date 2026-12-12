@@ -1,15 +1,16 @@
 {
   "name": "orbit-desktop",
-  "version": "0.36.0",
+  "version": "0.36.12",
   "description": "Orbit 3D Viewer and Rigging Studio",
   "main": "main.cjs",
   "scripts": {
-    "start": "electron .",
-    "dist": "electron-builder --win nsis"
+    "start": "node scripts/prepare-renderer.cjs && electron .",
+    "dist": "node scripts/prepare-renderer.cjs && electron-builder --win nsis --publish never",
+    "test": "node --test"
   },
   "devDependencies": {
     "electron": "^35.0.0",
-    "electron-builder": "^26.0.0"
+    "electron-builder": "26.18.0"
   },
   "dependencies": {
     "electron-updater": "^6.3.9"
@@ -21,14 +22,30 @@
       "main.cjs",
       "preload.cjs",
       "launcher.html",
-      "package.json"
+      "package.json",
+      "updates.cjs",
+      "renderer/theme.cjs",
+      "renderer/theme.css",
+      "renderer/orbit.ico",
+      {
+        "from": "renderer/generated",
+        "to": "renderer",
+        "filter": [
+          "index.html"
+        ]
+      },
+      "renderer/assets/*.txt"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "artifactName": "Orbit-Setup-${version}.${ext}",
+      "icon": "renderer/orbit.ico"
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "differentialPackage": "store-asar",
+      "include": "build/installer.nsh"
     },
     "publish": {
       "provider": "github",

@@ -1,0 +1,358 @@
+// Run only on a disposable Windows CI runner.
+const assert = require('node:assert/strict');
+const { spawn, spawnSync, execFileSync } = require('node:child_process');
+const fs = require('node:fs/promises');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { setTimeout: sleep } = require('node:timers/promises');
+const { once } = require('node:events');
+const { chromium, _electron: electron } = require('playwright-core');
+
+async function waitForRelaunch(executable, previousPid, targetVersion) {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const processes = execFileSync('tasklist.exe', ['/FI', 'IMAGENAME eq Orbit.exe', '/FO', 'CSV'], {
+      encoding: 'utf8',
+    });
+    const relaunch = processes.split(/\r?\n/).some(line => {
+      const pid = /^"Orbit\.exe","(\d+)"/i.exec(line)?.[1];
+      return pid !== undefined && Number(pid) !== previousPid;
+    });
+    if (relaunch) {
+      try {
+        const { extractFile } = require('@electron/asar');
+        const manifest = extractFile(path.join(path.dirname(executable), 'resources', 'app.asar'), 'package.json');
+        if (JSON.parse(manifest).version === targetVersion) return;
+      } catch {
+        // The installer can still be replacing the archive.
+      }
+    }
+    await sleep(1000);
+  }
+  const { extractFile } = require('@electron/asar');
+  let installed;
+  try {
+    installed = JSON.parse(extractFile(path.join(path.dirname(executable), 'resources', 'app.asar'), 'package.json')).version;
+  } catch {}
+  console.error('Installer processes:', execFileSync('tasklist.exe', ['/FI', 'IMAGENAME eq Orbit-Setup*', '/FO', 'CSV'], {
+    encoding: 'utf8',
+  }).trim());
+  throw new Error(`Orbit ${targetVersion} did not relaunch after the update. On disk: ${installed ?? 'unavailable'}.`);
+}
+
+async function exerciseUpdateScreen(options, process, executable, targetVersion) {
+  try {
+    await options.getByText(`Orbit ${targetVersion} is available.`, { exact: true }).waitFor();
+  } catch (error) {
+    console.error('Update panel:', await options.getByRole('status').allTextContents().catch(() => ['unavailable']));
+    throw error;
+  }
+  console.log(`Orbit found version ${targetVersion} in the update feed.`);
+  await options.getByRole('button', { name: 'Download update' }).click();
+  await options.getByText(`Orbit ${targetVersion} is ready.`, { exact: false }).waitFor({ timeout: 120000 });
+  console.log('The installer downloaded. Restarting Orbit to install it.');
+  const exited = once(process, 'exit', { signal: AbortSignal.timeout(60000) });
+  await options.getByRole('button', { name: 'Restart and install' }).click();
+  await exited;
+  await waitForRelaunch(executable, process.pid, targetVersion);
+  console.log(`Installed Orbit downloaded the update, installed it and relaunched as ${targetVersion}.`);
+}
+
+function install(installDir, installer) {
+  console.log('Installing the older Orbit version.');
+  const result = spawnSync(installer, ['/S', `/D=${installDir}`], { stdio: 'inherit', timeout: 120000 });
+  assert.equal(result.status, 0, result.error?.message);
+  return path.join(installDir, 'Orbit.exe');
+}
+
+async function exerciseUpgrade(installDir, firstInstaller, targetVersion, viewerTitle) {
+  const executable = install(installDir, firstInstaller);
+  const app = await electron.launch({ executablePath: executable, timeout: 60000 });
+  try {
+    app.process().stdout?.on('data', data => process.stdout.write(data));
+    app.process().stderr?.on('data', data => process.stderr.write(data));
+    const viewer = await app.firstWindow();
+    await viewer.waitForURL('**/renderer/index.html');
+    assert((await viewer.title()).includes(viewerTitle));
+    await viewer.locator('#settings9').click();
+    await exerciseUpdateScreen(viewer.locator('dialog[open]'), app.process(), executable, targetVersion);
+  } finally {
+    await app.close().catch(() => {});
+  }
+}
+
+async function exercisePublishedUpgrade(installDir, firstInstaller, targetVersion, feed) {
+  const executable = install(installDir, firstInstaller);
+  const tempDir = path.join(process.env.LOCALAPPDATA, 'Temp');
+  await fs.mkdir(tempDir, { recursive: true });
+  if (feed) {
+    await fs.writeFile(path.join(installDir, 'resources', 'app-update.yml'),
+      `provider: generic\nurl: ${feed}\nupdaterCacheDirName: orbit-ci-updater\n`);
+    console.log(`Install volume ${path.parse(installDir).root}, temp volume ${path.parse(tempDir).root}`);
+  }
+  const args = ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1'];
+  if (!feed) args.push('--inspect=0');
+  const child = spawn(executable, args, {
+    env: { ...process.env, ELECTRON_ENABLE_LOGGING: '1', ...(feed && { TEMP: tempDir, TMP: tempDir }) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.pipe(process.stdout);
+  child.stderr.pipe(process.stderr);
+  let browser;
+  try {
+    const endpoints = await new Promise((resolve, reject) => {
+      let output = '';
+      const timer = setTimeout(() => reject(new Error('Orbit did not expose test connections.')), 60000);
+      child.once('error', error => { clearTimeout(timer); reject(error); });
+      child.stderr.on('data', data => {
+        output += data;
+        const inspector = /Debugger listening on (ws:\/\/[^\s]+)/.exec(output)?.[1];
+        const chromium = /DevTools listening on (ws:\/\/[^\s]+)/.exec(output)?.[1];
+        if ((inspector || feed) && chromium) {
+          clearTimeout(timer);
+          resolve({ inspector, chromium });
+        }
+      });
+    });
+    browser = await chromium.connectOverCDP(endpoints.chromium);
+    const context = browser.contexts()[0];
+    const viewer = context.pages()[0] ?? await context.waitForEvent('page');
+    await viewer.waitForURL('**/renderer/index.html');
+    assert((await viewer.title()).includes('Orbit'));
+    if (feed) {
+      await viewer.locator('#settings9').click();
+      await exerciseUpdateScreen(viewer.locator('dialog[open]'), child, executable, targetVersion);
+      return;
+    }
+    const inspector = new WebSocket(endpoints.inspector);
+    await once(inspector, 'open', { signal: AbortSignal.timeout(10000) });
+    const optionsPromise = context.waitForEvent('page');
+    const resultPromise = once(inspector, 'message', { signal: AbortSignal.timeout(10000) });
+    inspector.send(JSON.stringify({
+      id: 1,
+      method: 'Runtime.evaluate',
+      params: {
+        expression: "require('electron').Menu.getApplicationMenu().items[0].submenu.items[0].click(); void 0",
+        includeCommandLineAPI: true,
+      },
+    }));
+    const [result] = await resultPromise;
+    const message = JSON.parse(result.data);
+    assert(!message.error && !message.result?.exceptionDetails, JSON.stringify(message));
+    const disconnected = once(inspector, 'close', { signal: AbortSignal.timeout(10000) });
+    inspector.close();
+    await disconnected;
+    const options = await optionsPromise;
+    await options.waitForURL('**/launcher.html');
+    await exerciseUpdateScreen(options, child, executable, targetVersion);
+  } finally {
+    child.kill();
+    await browser?.close().catch(() => {});
+  }
+}
+
+async function runPublishedUpgrade(root) {
+  const targetVersion = require('../package.json').version;
+  assert.equal(targetVersion, '0.36.2');
+  const releases = 'https://github.com/jlc12three-ship-it/Orbit/releases';
+  let liveMetadata;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const feed = await fetch(`${releases}/latest/download/latest.yml`, { signal: AbortSignal.timeout(15000) });
+    if (feed.ok && (await feed.text()).includes(`version: ${targetVersion}\n`)) {
+      liveMetadata = true;
+      break;
+    }
+    await sleep(2000);
+  }
+  assert(liveMetadata, `Orbit ${targetVersion} is missing from the public update feed.`);
+  const name = 'Orbit-Setup-0.36.1.exe';
+  console.log(`Found published Orbit ${targetVersion}. Downloading the older installer.`);
+  const response = await fetch(`${releases}/download/v0.36.1/${name}`, { signal: AbortSignal.timeout(120000) });
+  assert(response.ok, `Could not download Orbit 0.36.1 (HTTP ${response.status}).`);
+  const installer = Buffer.from(await response.arrayBuffer());
+  assert.equal(createHash('sha256').update(installer).digest('hex'),
+    'd38571fb29c82f01b712eba226b8c8e6326647aad8d6e3536c3798fdf25372c8');
+  const firstInstaller = path.join(root, name);
+  await fs.writeFile(firstInstaller, installer);
+  await exercisePublishedUpgrade(path.join(root, 'installed'), firstInstaller, targetVersion);
+}
+
+async function runCandidateUpgrade(root) {
+  const targetVersion = require('../package.json').version;
+  const dist = path.resolve('dist');
+  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.11.exe');
+  const installDir = path.join(root, 'installed');
+  const server = http.createServer(async (request, response) => {
+    const filename = path.basename(new URL(request.url, 'http://localhost').pathname);
+    try {
+      const file = path.join(dist, filename);
+      const info = await fs.stat(file);
+      response.writeHead(200, { 'Content-Length': info.size });
+      if (request.method === 'HEAD') response.end();
+      else require('node:fs').createReadStream(file).pipe(response);
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    await exercisePublishedUpgrade(installDir, firstInstaller, targetVersion,
+      `http://127.0.0.1:${server.address().port}/`);
+    spawnSync('taskkill.exe', ['/IM', 'Orbit.exe', '/T', '/F'], { stdio: 'ignore' });
+    const executable = path.join(installDir, 'Orbit.exe');
+    const stl = path.join(root, 'Orbit model.stl');
+    const obj = path.join(root, 'Orbit second.obj');
+    await fs.writeFile(stl, 'solid triangle\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid triangle\n');
+    await fs.writeFile(obj, 'v 0 0 0\nv 10 0 0\nv 0 10 0\nf 1 2 3\n');
+    const association = execFileSync('reg.exe', ['query',
+      'HKCU\\Software\\Classes\\Orbit.Desktop.Model\\shell\\open\\command', '/ve'], { encoding: 'utf8' });
+    assert(association.includes(`"${executable}" "%1"`));
+    const app = await electron.launch({
+      executablePath: executable,
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', stl],
+    });
+    try {
+      const viewer = await app.firstWindow();
+      await viewer.waitForURL('**/renderer/index.html');
+      await viewer.getByText('Orbit model.stl', { exact: true }).waitFor();
+      const subsequent = spawn(executable, [obj], { stdio: 'ignore' });
+      const exited = once(subsequent, 'exit', { signal: AbortSignal.timeout(10000) });
+      await viewer.getByText('Orbit second.obj', { exact: true }).waitFor();
+      assert.equal((await exited)[0], 0);
+      console.log('Verified the Windows open command and file activation on cold and warm launches.');
+      await viewer.getByRole('button', { name: 'Close Orbit', exact: true }).waitFor();
+      assert.equal(await viewer.getByRole('button', { name: 'Exit', exact: true }).count(), 0);
+      await viewer.getByRole('button', { name: 'Maximise window' }).click();
+      await viewer.getByRole('button', { name: 'Restore window' }).click();
+      await viewer.locator('#settings9').click();
+      await viewer.getByRole('button', { name: 'Check for updates' }).waitFor();
+      await viewer.locator('header small').filter({ hasText: targetVersion }).waitFor();
+      const themes = viewer.getByRole('combobox', { name: /Theme/ });
+      assert.equal(await themes.locator('option').count(), 6);
+      await themes.selectOption('forest');
+      assert.equal(await viewer.locator('html').getAttribute('data-orbit-theme'), 'forest');
+      await viewer.getByRole('button', { name: 'Choose Windows file defaults' }).waitFor();
+      console.log('Verified integrated window controls and theme and update settings.');
+      await viewer.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
+      viewer.on('pageerror', error => console.error('Orbit renderer:', error.message));
+      await viewer.locator('#env122').evaluate(select => {
+        select.value = 'Forest';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      const sceneStatus = viewer.locator('#envStatus122');
+      try {
+        await sceneStatus.filter({ hasText: 'Forest · Ready' }).waitFor({ state: 'attached', timeout: 90000 });
+      } catch (error) {
+        console.error('Forest scene status:', await sceneStatus.textContent());
+        throw error;
+      }
+      const assetSizes = await viewer.evaluate(async () => {
+        const forest = JSON.parse(document.getElementById('envAsset-Forest').textContent);
+        const wood = JSON.parse(document.getElementById('wood13').textContent);
+        const caustic = document.getElementById('asset24-caustic').textContent;
+        const photo = document.querySelector('script[data-orbit-asset][id^="ph-"]').textContent;
+        const texture = new Image();
+        texture.src = forest.diff;
+        await texture.decode();
+        const photoTexture = new Image();
+        photoTexture.src = 'data:image/webp;base64,' + photo;
+        await photoTexture.decode();
+        return {
+          forest: texture.naturalWidth, wood: Object.keys(wood).length,
+          caustic: caustic.length, photo: photo.length,
+        };
+      });
+      assert(assetSizes.forest > 0 && assetSizes.wood > 0 && assetSizes.caustic > 128 * 1024 && assetSizes.photo > 128 * 1024);
+      console.log('Verified lazy asset delivery, decoded scene textures and loaded the Forest environment.');
+      const sceneryErrors = [];
+      viewer.on('pageerror', error => sceneryErrors.push(error.message));
+      for (const scene of ['Reef', 'Abyss', 'Kelp', 'Lava', 'Ice', 'Tavern', 'Town', 'Road', 'Ruins', 'Sahara', 'Wastes']) {
+        await viewer.locator('#env122').evaluate((select, name) => {
+          if (![...select.options].some(option => option.value === name)) throw Error('Missing scene ' + name);
+          select.value = name;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }, scene);
+        assert.deepEqual(sceneryErrors, [], 'Renderer error while loading ' + scene);
+      }
+      const packagedScenery = await viewer.evaluate(() => [
+        'orbit-basalt', 'orbit-brain', 'orbit-crate', 'orbit-desert', 'orbit-kelp',
+        'orbit-moss', 'orbit-seagrass', 'orbit-staghorn', 'orbit-stool', 'orbit-table',
+      ].every(id => {
+        const asset = JSON.parse(window.orbitEmbeddedAssets.read(id));
+        return asset.models.length && asset.diff.startsWith('data:image/webp;base64,');
+      }));
+      assert(packagedScenery, 'Scene model package was incomplete.');
+      console.log('Switched through the refreshed scenes and verified their packaged geometry.');
+    } finally {
+      await app.close().catch(() => {});
+    }
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    spawnSync('taskkill.exe', ['/IM', 'Orbit.exe', '/T', '/F'], { stdio: 'ignore' });
+  }
+}
+
+async function run() {
+  assert.equal(process.platform, 'win32');
+  assert.equal(process.env.GITHUB_ACTIONS, 'true', 'Run the install test on a disposable GitHub Actions runner.');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orbit-upgrade-'));
+  if (process.argv.includes('--candidate')) {
+    const candidateRoot = await fs.mkdtemp(path.join(process.env.RUNNER_TEMP, 'orbit-candidate-'));
+    await runCandidateUpgrade(candidateRoot);
+    return;
+  }
+  if (process.argv.includes('--published')) {
+    try {
+      await runPublishedUpgrade(root);
+    } finally {
+      spawnSync('taskkill.exe', ['/IM', 'Orbit.exe', '/T', '/F'], { stdio: 'ignore' });
+    }
+    return;
+  }
+  const installDir = path.join(root, 'installed');
+  const manifestPath = path.resolve('package.json');
+  const originalManifest = await fs.readFile(manifestPath);
+  const newBuild = path.join(root, '0.0.2');
+  const server = http.createServer(async (request, response) => {
+    const filename = path.basename(new URL(request.url, 'http://localhost').pathname);
+    try {
+      const content = await fs.readFile(path.join(newBuild, filename));
+      response.writeHead(200, { 'Content-Length': content.length });
+      response.end(request.method === 'HEAD' ? undefined : content);
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    execFileSync(process.execPath, ['scripts/prepare-renderer.cjs'], { stdio: 'inherit' });
+    // Exercise the actual installer and updater without needing release assets or credentials.
+    // The local feed serves the full installer when differential downloads are unavailable.
+    const manifest = JSON.parse(originalManifest);
+    manifest.build.publish = { provider: 'generic', url: `http://127.0.0.1:${server.address().port}/` };
+    for (const version of ['0.0.1', '0.0.2']) {
+      manifest.version = version;
+      manifest.build.directories = { ...manifest.build.directories, output: path.join(root, version) };
+      await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+      execFileSync(process.execPath, [require.resolve('electron-builder/out/cli/cli.js'), '--win', 'nsis', '--publish', 'never'], {
+        stdio: 'inherit',
+        env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' },
+      });
+    }
+
+    const firstInstaller = path.join(root, '0.0.1', 'Orbit-Setup-0.0.1.exe');
+    await exerciseUpgrade(installDir, firstInstaller, '0.0.2', 'Orbit update test');
+  } finally {
+    server.close();
+    await fs.writeFile(manifestPath, originalManifest);
+    spawnSync('taskkill.exe', ['/IM', 'Orbit.exe', '/T', '/F'], { stdio: 'ignore' });
+  }
+}
+
+run().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

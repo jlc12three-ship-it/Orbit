@@ -1,0 +1,103 @@
+const fs = require('node:fs');
+
+function replaceSection(source, start, end, replacement) {
+  const first = source.indexOf(start);
+  const last = source.indexOf(end, first + start.length);
+  if (first < 0 || last < 0 || source.indexOf(start, first + start.length) !== -1) {
+    throw new Error('Could not locate the Orbit rig scan section: ' + start);
+  }
+  return source.slice(0, first) + replacement + source.slice(last);
+}
+
+module.exports = function prepareRigScan(source) {
+  const helpers = fs.readFileSync(require.resolve('./rig-scan.cjs'), 'ascii')
+    .split("if (typeof module")[0];
+
+  source = replaceSection(source, 'function sampledRigMesh(){', ' for(let i=0;i<position.count;i+=stride){', helpers + `
+function sampledRigMesh(){
+ pi.updateWorldMatrix(true,false);
+ const position=pi.geometry.attributes.position, stride=Math.max(1,Math.ceil(position.count/16000));
+ const samples=[], bounds=new Vn(), probe=new N();
+ const layers=ensurePoseLayers();
+ if(layers){
+  for(const {part,count} of rigSamplePlan(layers.ordered)){
+   for(let i=0;i<count;i++){
+    const face=Math.floor((i+.5)*part.count/count);
+    for(let corner=face*3;corner<face*3+3;corner++){
+     probe.fromBufferAttribute(position,part.indices[corner]).applyMatrix4(pi.matrixWorld);
+     bounds.expandByPoint(probe);samples.push(probe.clone());
+    }
+   }
+  }
+  if(samples.length)return {samples,bounds,size:bounds.getSize(new N()),center:bounds.getCenter(new N())};
+ }
+`);
+  source = replaceSection(source, '  part.fit=part===body||', '\n });\n const groups=labelMeshParts', '  part.tier=rigPartTier(part,body,accessory);\n  part.fit=part.tier<3;');
+  source = replaceSection(source, "  const count=document.createElement('small');count.textContent=part.count", '\n  row.append(box,select,count,fit);', `
+  const count=document.createElement('small');
+  const tiers=[...new Set(pieces.map(piece=>piece.tier))].sort();
+  const tierNames=['','Core','Structural','Detail'];
+  count.textContent=tiers.length===1?'T'+tiers[0]:'Mixed';
+  count.title=tiers.map(tier=>'Tier '+tier+' '+tierNames[tier]).join(', ')+' | '+part.count.toLocaleString()+' triangles'+(group?' each':'');`);
+  const edit = (before, after) => {
+    const index = source.indexOf(before);
+    if (index < 0 || source.indexOf(before, index + before.length) !== -1) {
+      throw new Error('Could not locate Orbit rig integration: ' + before);
+    }
+    source = source.slice(0, index) + after + source.slice(index + before.length);
+  };
+  edit("if(points<65||margin<8)return", `if(points<65||margin<8){
+   const provisional=provisionalRig(candidates,mesh.rigRanking.features);
+   if(provisional && document.body.dataset.workspace==='pose') {
+    mesh.comparisonRig=provisional==='humanoid'?'creature':'humanoid';
+    return [provisional,'Provisional guide ('+report+'). Compare the other layout before posing'];
+   }
+  }
+  if(points<65||margin<8)return`);
+  edit('<button data-action="manual">Place Joints</button>', '<button data-action="manual">Place Joints</button><button data-action="compareRig" hidden>Compare rig</button>');
+  edit('function startPoseGuide(suggest,keepAnchors=false){', 'function startPoseGuide(suggest,keepAnchors=false,compare=null){');
+  edit(" const [kind,reason]=choice==='auto'?detectRig(mesh):[choice,'manual selection'];", ` const [detected,report]=choice==='auto'?detectRig(mesh):[choice,'manual selection'];
+ const kind=compare??detected,reason=compare?'Comparison guide. Check the joints before posing':report;
+ const alternate=compare?detected:mesh.comparisonRig;
+ const compareButton=poseButton('compareRig');
+ compareButton.hidden=!suggest||!alternate;
+ compareButton.textContent='Try '+(alternate==='humanoid'?'Humanoid':'Creature');
+ compareButton.onclick=()=>runRigTask('Fitting the comparison layout...',()=>startPoseGuide(true,true,alternate));`);
+  edit('function resetPoseProject(restore=false,keepParts=false){', "function resetPoseProject(restore=false,keepParts=false){\n poseButton('compareRig').hidden=true;");
+  edit(" ['Left Toes',10],['Right Toes',12]", " ['Left Toes',10],['Right Toes',12],['Tail Base',0],['Tail Middle',23],['Tail Tip',24]");
+  edit("const rigDetail=()=>rigProfiles[activeRig].detail||poseDefs.slice(mainPoseJoints).map((_,i)=>mainPoseJoints+i);",
+    "const rigDetail=()=>rigProfiles[activeRig].detail||poseDefs.slice(mainPoseJoints).map((_,i)=>mainPoseJoints+i).filter(i=>i<23||poseJoints[i].point);");
+  edit(' points.forEach((point,i)=>{\n  probe.set', ` const tail=scanBipedTail(samples,points[0],coreDepth,range.toArray());
+ points.push(...tail);
+ points.forEach((point,i)=>{
+  probe.set`);
+  edit("activeRig==='creature'?[21,20,22].filter(i=>poseJoints[i].point):[]", "(activeRig==='creature'?[21,20,22]:activeRig==='humanoid'?[23,24,25]:[]).filter(i=>poseJoints[i].point)");
+  edit('   !Array.isArray(data.joints)||data.joints.length!==poseJoints.length||', '   !Array.isArray(data.joints)||![23,poseJoints.length].includes(data.joints.length)||');
+  edit("  // Pilot binds its own fallback rig after auto detection.", "  populateJointSelect();\n  // Pilot binds its own fallback rig after auto detection.");
+  edit("  if(data.bound===true){", "  populateJointSelect();\n  if(data.bound===true){");
+  edit("  joints:poseJoints.map(joint=>", "  joints:poseJoints.slice(0,poseJoints[23].point||poseJoints[24].point||poseJoints[25].point?poseJoints.length:23).map(joint=>");
+  edit("poseStatus(rigProfiles[kind].label+", "poseStatus(rigProfiles[kind].label+(kind==='humanoid'&&poseJoints[25].point?' with tail':'')+");
+  edit('const sections=creatureSections(mesh,axis,side);', `const sections=creatureSections(mesh,axis,side);
+ mesh.rigSections=sections;
+ const ground=rigGroundEvidence(sections,h);
+ mesh.rigGround=ground;`);
+  edit('const [kind,points]=candidates[0],margin=points-candidates[1][1];', `const {ranked,preferred}=rigAnatomyChoice(candidates,ground,h/l);
+ const [kind,points]=ranked[0],margin=points-ranked[1][1];`);
+  edit("const report=candidates.map", "const report=ranked.map");
+  edit('mesh.rigRanking={candidates,margin,features:', 'mesh.rigRanking={candidates:ranked,margin,ground,features:');
+  edit("if(kind==='arachnid')return", "if(preferred)return [preferred,'Four grounded leg tracks · '+report];\n if(kind==='arachnid')return");
+  edit('provisionalRig(candidates,mesh.rigRanking.features)', 'provisionalRig(ranked,mesh.rigRanking.features)');
+  edit(' const low=[0,0],count=[0,0];', ` const sections=mesh.rigSections??creatureSections(mesh,direction,side);
+ const ground=mesh.rigGround??rigGroundEvidence(sections,size.y);
+ const fitHeight=ground.four>=0.42?quadrupedFitHeight(sections,size.y):size.y;
+ const low=[0,0],count=[0,0];`);
+  edit('if(point.y<bounds.min.y+size.y*.78)', 'if(point.y<bounds.min.y+fitHeight*.78)');
+  edit('.setY(bounds.min.y+h*size.y);', '.setY(bounds.min.y+h*fitHeight);');
+  edit('&&Math.abs(d.y)<size.y*.15;', '&&Math.abs(d.y)<fitHeight*.15&&p.y<=bounds.min.y+fitHeight;');
+  edit('const body=ordered.find(part=>!part.elongated&&!isSheet(part)&&!outlyingShapes.has(shape(part))&&part.size.length()>overall*.35)', `const floor=geometry.boundingBox.min.z;
+ const height=geometry.boundingBox.max.z-floor;
+ const substantial=part=>!part.elongated&&!isSheet(part)&&!outlyingShapes.has(shape(part))&&part.size.length()>overall*.35;
+ const body=ordered.find(part=>substantial(part)&&part.bounds.min.z<floor+height*.36&&part.size.z>height*.35)
+  ??ordered.find(substantial)`);
+  return source;
+};

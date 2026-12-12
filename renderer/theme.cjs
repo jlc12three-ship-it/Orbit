@@ -1,0 +1,187 @@
+const themes = new Map([
+  ['slate', 'Slate'],
+  ['midnight', 'Midnight'],
+  ['light', 'Light'],
+  ['forest', 'Forest'],
+  ['aubergine', 'Aubergine'],
+  ['sand', 'Sand'],
+]);
+const preference = 'orbit-desktop-theme';
+
+if (typeof require === 'function') {
+  const { contextBridge, ipcRenderer } = require('electron');
+  if (contextBridge) contextBridge.exposeInMainWorld('orbitEmbeddedAssets', {
+    read: id => ipcRenderer.sendSync('orbit-embedded-asset', id),
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const settings = [...document.querySelectorAll('dialog.dialog194')]
+    .find(dialog => dialog.querySelector('h3')?.textContent === 'Settings');
+  const closeForm = settings?.querySelector('form[method="dialog"]');
+  if (!closeForm) return;
+
+  const stylesheet = document.createElement('link');
+  stylesheet.rel = 'stylesheet';
+  stylesheet.href = new URL('theme.css', document.URL).href;
+  document.head.append(stylesheet);
+
+  const label = document.createElement('label');
+  label.className = 'orbit-theme-setting';
+  label.append('Theme');
+
+  const select = document.createElement('select');
+  for (const [value, title] of themes) select.add(new Option(title, value));
+  label.append(select);
+  closeForm.before(label);
+
+  let saved;
+  try {
+    saved = localStorage.getItem(preference);
+  } catch {
+    // Orbit can change the theme for this session when storage is unavailable.
+  }
+
+  select.value = themes.has(saved) ? saved : 'slate';
+  document.documentElement.dataset.orbitTheme = select.value;
+  if (typeof require === 'function') setupDesktop(closeForm);
+  select.addEventListener('change', () => {
+    document.documentElement.dataset.orbitTheme = select.value;
+    try {
+      localStorage.setItem(preference, select.value);
+    } catch {
+      // Keep the selected theme active for the current window.
+    }
+  });
+});
+
+function setupDesktop(closeForm) {
+  const { ipcRenderer } = require('electron');
+  const header = document.querySelector('body > header');
+  document.documentElement.classList.add('orbit-desktop');
+  const legacyExit = [...document.querySelectorAll('button')]
+    .find(button => button.textContent.trim() === 'Exit');
+  legacyExit?.remove();
+
+  function button(label, action, symbol = label) {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.textContent = symbol;
+    control.setAttribute('aria-label', label);
+    control.title = label;
+    control.addEventListener('click', action);
+    return control;
+  }
+
+  if (header) {
+    const windowControls = document.createElement('div');
+    windowControls.className = 'orbit-window-controls';
+    const minimize = button('Minimise window', () => ipcRenderer.invoke('orbit-window-minimize'), '−');
+    const maximize = button('Maximise window', () => ipcRenderer.invoke('orbit-window-toggle-maximize'), '□');
+    const close = button('Close Orbit', () => ipcRenderer.invoke('orbit-window-close'), '×');
+    close.className = 'orbit-window-close';
+    windowControls.append(minimize, maximize, close);
+    header.append(windowControls);
+    header.querySelector('small')?.classList.add('orbit-version');
+    ipcRenderer.on('orbit-window-maximized', (_event, maximized) => {
+      const label = maximized ? 'Restore window' : 'Maximise window';
+      maximize.textContent = maximized ? '❐' : '□';
+      maximize.title = label;
+      maximize.setAttribute('aria-label', label);
+    });
+  }
+
+  const updates = document.createElement('section');
+  updates.className = 'orbit-settings-updates';
+  const heading = document.createElement('h4');
+  heading.textContent = 'Updates';
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  const run = channel => ipcRenderer.invoke(channel).catch(error => { status.textContent = error.message; });
+  const check = button('Check for updates', () => run('check-update'));
+  const download = button('Download update', () => run('download-update'));
+  const restart = button('Restart and install', () => run('install-update'));
+  const actions = document.createElement('div');
+  actions.className = 'orbit-update-actions';
+  actions.append(check, download, restart);
+  updates.append(heading, status, actions);
+  closeForm.before(updates);
+
+  const defaults = button('Choose Windows file defaults', () => run('orbit-open-defaults'));
+  void ipcRenderer.invoke('orbit-defaults-available').then(available => {
+    if (available) closeForm.before(defaults);
+  }).catch(console.error);
+
+  const input = document.querySelector('input#input[type="file"]');
+  if (input) {
+    let opening = false;
+    let requested = false;
+    async function openPendingModels() {
+      requested = true;
+      if (opening) return;
+      opening = true;
+      try {
+        while (requested) {
+          requested = false;
+          let model;
+          while ((model = await ipcRenderer.invoke('orbit-next-model'))) {
+            if (model.error) {
+              window.alert(model.error);
+              continue;
+            }
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([model.data], model.name));
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        }
+      } catch (error) {
+        window.alert(error.message);
+      } finally {
+        opening = false;
+      }
+    }
+    ipcRenderer.on('orbit-model-queued', openPendingModels);
+    void openPendingModels();
+  }
+
+  const prompt = document.createElement('aside');
+  prompt.className = 'orbit-update-prompt';
+  prompt.hidden = true;
+  const promptMessage = document.createElement('span');
+  promptMessage.setAttribute('role', 'status');
+  let promptAction;
+  const primary = button('Download update', () => run(promptAction));
+  const dismissed = new Set();
+  let activeStatus;
+  const dismiss = button('Later', () => {
+    dismissed.add(activeStatus);
+    prompt.hidden = true;
+  });
+  prompt.append(promptMessage, primary, dismiss);
+  document.body.append(prompt);
+
+  function render(state) {
+    activeStatus = state.status;
+    status.textContent = state.message;
+    check.disabled = !['idle', 'current', 'check-failed', 'available'].includes(state.status);
+    download.hidden = state.status !== 'available';
+    restart.hidden = state.status !== 'ready';
+    prompt.hidden = !['available', 'ready'].includes(state.status) || dismissed.has(state.status);
+    if (!prompt.hidden) {
+      promptMessage.textContent = state.message;
+      promptAction = state.status === 'available' ? 'download-update' : 'install-update';
+      const label = state.status === 'available' ? 'Download update' : 'Restart and install';
+      primary.textContent = label;
+      primary.title = label;
+      primary.setAttribute('aria-label', label);
+    }
+    if (state.version) {
+      const badge = header?.querySelector('small');
+      if (badge) badge.textContent = state.version;
+    }
+  }
+
+  ipcRenderer.on('update-state', (_event, state) => render(state));
+  void ipcRenderer.invoke('get-update-state').then(render).catch(error => { status.textContent = error.message; });
+}
