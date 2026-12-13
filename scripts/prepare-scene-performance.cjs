@@ -1,3 +1,5 @@
+const fs = require('node:fs');
+
 module.exports = function prepareScenePerformance(source) {
   function edit(before, after) {
     const index = source.indexOf(before);
@@ -31,10 +33,22 @@ async function applyPhotoAssets(name,token){`);
       floor.material.emissiveIntensity=2.6;floor.material.needsUpdate=true;world134();gi=true;
     }).catch(error=>{if(token===envToken122)Qt('envStatus122').textContent=error.message;});`);
 
-  edit("const count=id==='grass_medium_02'?210:600;",
-    "const standardCount=id==='grass_medium_02'?210:600;\n const count=scenePerformance?Math.round(standardCount*.45):standardCount;");
-  edit('const [u,y,v]=part.p.subarray(j,j+3),nx=part.n[j],ny=part.n[j+1],nz=part.n[j+2];',
-    'const u=part.p[j],y=part.p[j+1],v=part.p[j+2],nx=part.n[j],ny=part.n[j+1],nz=part.n[j+2];');
+  const grass = fs.readFileSync(require.resolve('./scene-grass.cjs'), 'ascii').split("if (typeof module")[0];
+  const grassStart = source.indexOf('function grassPatch24(name,rand){');
+  const grassMaterial = source.indexOf(' const mat=new xs({map:assetTexture24(id,false)', grassStart);
+  if (grassStart < 0 || grassMaterial < 0) throw Error('Could not locate Orbit grass builder.');
+  edit(source.slice(grassStart, grassMaterial), grass + `function grassPatch24(name,rand){
+ const id=({Road:'grass_bermuda_01',Swamp:'grass_medium_02',Forest:'grass_medium_01',Meadow:'grass_medium_01'})[name];
+ const standardCount=id==='grass_medium_02'?210:600;
+ const count=scenePerformance?Math.round(standardCount*.45):standardCount;
+ const {positions,normals,uvs,heights,indices,patches}=buildSceneGrass(meshes24(id),name,rand,count);
+ const g=new Ce();
+ g.setAttribute('position',new Oe(positions,3));
+ g.setAttribute('normal',new Oe(normals,3));
+ g.setAttribute('uv',new Oe(uvs,2));
+ g.setAttribute('bladeHeight',new Oe(heights,1));
+ g.setIndex(new Oe(indices,1));
+`);
   edit('world134();gi=true;if(worlds15[name]){', `Qt('envStatus122').dataset.grassTriangles=String(set123.children.reduce(
   (total,mesh)=>total+(mesh.userData.grass24?mesh.geometry.index.count/3:0),0));
 world134();gi=true;if(worlds15[name]){`);
