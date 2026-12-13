@@ -43,6 +43,7 @@ jobs:
       - name: Download and verify the previous installer for the upgrade test
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Path release-baseline -Force | Out-Null
           $installer = "release-baseline/Orbit-Setup-0.36.24.exe"
           Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.24/Orbit-Setup-0.36.24.exe" -OutFile $installer
           if ((Get-FileHash $installer).Hash -ne "97d2ee0815a23ecd65bfd2ada01a7184d9fa6c191352af67e0b557c74b0f1195") {
