@@ -65,5 +65,41 @@ let item=pack[key],v=item.models`);
     "ring(17,3.3,6.5,(x,z,a)=>stone16(x,z,.55+rand()*1.2,a,0xe3deca,.84,'orbit-moss'));");
   edit("ring(55,2.4,8,(x,z,a,i)=>", "ring(32,2.8,8,(x,z,a,i)=>");
   edit("ring(38,2.5,9,(x,z,a,i)=>", "ring(22,2.9,9,(x,z,a,i)=>");
+  edit(`function clearSight(){set123.position.y=floor.position.y;set123.visible=pi.visible&&Qt("ground").checked&&!Qt("env122").value.startsWith("Studio");floor.visible=!air17(setName123)&&pi.visible&&Qt('ground').checked;}`,
+    `function frameOrbitScene(){
+ const scale=Math.max(.6,Math.min(1.6,+Qt('terrain122').value/2));
+ Yi.target.set(0,.6*scale,0);
+ mi.position.set(4.2,2.8,6.3).multiplyScalar(scale);
+ Yi.update();
+ gi=true;
+}
+function clearSight(){
+ const hasScenery=Boolean(setName123&&!setName123.startsWith('Studio'));
+ set123.position.y=floor.position.y;
+ set123.visible=hasScenery;
+ floor.visible=(hasScenery||pi.visible)&&!air17(setName123)&&Qt('ground').checked;
+}`);
+  edit('function _l(){let i=', 'function _l(){if(!pi.visible&&setName123&&!setName123.startsWith("Studio")){frameOrbitScene();return;}let i=');
+  edit('if(setName123!==name){buildSet123(name);}blockers23=new Map();',
+    `if(setName123!==name){
+ try{buildSet123(name);}
+ catch(error){
+  setName123='';
+  clearSight();
+  const status=Qt('envStatus122');
+  status.dataset.sceneAssets='0';
+  status.textContent='Could not build '+name+' scenery: '+error.message;
+  console.error('Orbit scenery build failed',name,error);
+  gi=true;
+  return;
+ }
+}
+if(!pi.visible&&!name.startsWith('Studio')&&mi.position.distanceTo(Yi.target)<1)frameOrbitScene();
+blockers23=new Map();`);
+  edit('clearSight();world134();gi=true;if(worlds15[name]){', `clearSight();
+Qt('envStatus122').dataset.sceneAssets=String(set123.visible
+ ?set123.children.filter(mesh=>mesh.visible&&mesh.isMesh&&!mesh.userData.sky183).length
+ :0);
+world134();gi=true;if(worlds15[name]){`);
   return source;
 };

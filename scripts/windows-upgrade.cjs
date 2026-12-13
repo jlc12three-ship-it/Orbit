@@ -251,7 +251,7 @@ async function exerciseEditing(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.31';
+  const baselineVersion = '0.36.32';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -344,6 +344,20 @@ async function runCandidateUpgrade(root) {
     try {
       const viewer = await differentialApp.firstWindow();
       await viewer.waitForURL('**/renderer/index.html');
+      await viewer.getByText('No model loaded', { exact: true }).waitFor();
+      await viewer.evaluate(() => {
+        const ground = document.getElementById('ground');
+        ground.checked = false;
+        ground.dispatchEvent(new Event('change', { bubbles: true }));
+        const scene = document.getElementById('env122');
+        scene.value = 'Forest';
+        scene.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      const scenery = viewer.locator('#envStatus122');
+      await scenery.filter({ hasText: 'Forest · Ready' }).waitFor({ state: 'attached', timeout: 90000 });
+      assert(Number(await scenery.getAttribute('data-scene-assets')) > 0);
+      console.log('Verified Forest scenery is visible before opening a model with ground disabled.');
+      await selectStudio(viewer);
       await verifyRecovery(viewer, '3.6');
     } finally {
       await differentialApp.close();
@@ -432,6 +446,8 @@ async function runCandidateUpgrade(root) {
           select.value = name;
           select.dispatchEvent(new Event('change', { bubbles: true }));
         }, scene);
+        assert(Number(await sceneStatus.getAttribute('data-scene-assets')) > 0,
+          `No visible scenery meshes for ${scene}`);
         assert.deepEqual(sceneryErrors, [], 'Renderer error while loading ' + scene);
       }
       const packagedScenery = await viewer.evaluate(() => [
