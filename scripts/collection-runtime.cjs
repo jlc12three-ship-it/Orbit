@@ -1,0 +1,381 @@
+const collectionView = document.createElement('section');
+collectionView.id = 'collectionView';
+collectionView.hidden = true;
+collectionView.innerHTML = `
+  <div class="collection-toolbar">
+    <button id="collectionClose">Back to viewer</button>
+    <button id="collectionPick">Choose folder</button>
+    <button id="collectionUp" disabled>Up</button>
+    <button id="collectionOpen" disabled>Open model</button>
+    <input id="collectionInput" type="file" webkitdirectory multiple hidden>
+    <input id="collectionSearch" type="search" placeholder="Search this folder" aria-label="Search this folder">
+    <select id="collectionFormat" aria-label="Format">
+      <option value="">All formats</option><option>STL</option><option>OBJ</option>
+    </select>
+    <select id="collectionSort" aria-label="Sort models">
+      <option value="name">Name</option><option value="format">Format</option>
+      <option value="size">Largest first</option><option value="date">Newest first</option>
+    </select>
+    <select id="collectionLayout" aria-label="Collection view">
+      <option value="large">Large</option><option value="small">Small</option>
+      <option value="list">List</option><option value="details">Details</option>
+    </select>
+  </div>
+  <nav id="collectionPath" aria-label="Folder path"></nav>
+  <p id="collectionStatus" role="status">Choose a folder to browse your models.</p>
+  <div id="collectionGrid"></div>`;
+$n.append(collectionView);
+const orbit55cv = collectionView;
+const collectionGrid = Qt('collectionGrid');
+const collectionLayout = Qt('collectionLayout');
+const collectionCache = new Map();
+const collectionMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const collectionNameSort = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+let collectionFolders = new Map();
+let collectionPath = '';
+let collectionSelected = null;
+let collectionWork;
+let collectionHover;
+let collectionDirty = false;
+
+function collectionFormat(file) {
+  return file.name.split('.').pop().toUpperCase();
+}
+
+function collectionIndex(files) {
+  const folders = new Map();
+  function folder(path) {
+    if (!folders.has(path)) folders.set(path, { dirs: new Set(), files: [] });
+    return folders.get(path);
+  }
+  for (const file of files) {
+    const segments = file.webkitRelativePath.split('/');
+    if (segments.length < 2) continue;
+    let path = segments[0];
+    folder(path);
+    for (const name of segments.slice(1, -1)) {
+      folder(path).dirs.add(name);
+      path += '/' + name;
+    }
+    if (/\.(obj|stl)$/i.test(file.name)) folder(path).files.push(file);
+  }
+  return folders;
+}
+
+function collectionOpen(file) {
+  if (!file) return;
+  collectionCancelWork();
+  orbit56Workspace('viewer');
+  Uh(file);
+}
+
+function collectionCancelHover() {
+  collectionHover?.abort();
+  collectionHover = null;
+}
+
+function collectionCancelWork() {
+  collectionCancelHover();
+  if (collectionWork) {
+    collectionDirty ||= collectionWork.pending > 0;
+    collectionWork.controller.abort();
+    collectionWork = null;
+  }
+}
+
+function collectionGo(path) {
+  collectionPath = path;
+  collectionSelected = null;
+  collectionView.scrollTop = 0;
+  collectionDraw();
+}
+
+function collectionButton(label, action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.onclick = action;
+  return button;
+}
+
+function collectionDraw() {
+  collectionCancelWork();
+  collectionDirty = false;
+  const layout = collectionLayout.value;
+  const folder = collectionFolders.get(collectionPath);
+  const pathBar = Qt('collectionPath');
+  pathBar.replaceChildren();
+  const segments = collectionPath ? collectionPath.split('/') : [];
+  for (const [index, name] of segments.entries()) {
+    const button = collectionButton(name, () => collectionGo(segments.slice(0, index + 1).join('/')));
+    if (index === segments.length - 1) button.setAttribute('aria-current', 'location');
+    pathBar.append(button);
+  }
+  Qt('collectionUp').disabled = segments.length < 2;
+  Qt('collectionOpen').disabled = !collectionSelected;
+
+  const fragment = document.createDocumentFragment();
+  const jobs = [];
+  const query = Qt('collectionSearch').value.trim().toLowerCase();
+  const format = Qt('collectionFormat').value;
+  const sort = Qt('collectionSort').value;
+  const dirs = [...(folder?.dirs ?? [])].sort(collectionNameSort.compare);
+  for (const name of dirs) {
+    const button = collectionButton(name, () => collectionGo(collectionPath + '/' + name));
+    button.className = 'collection-folder';
+    fragment.append(button);
+  }
+
+  const files = (folder?.files ?? []).filter(file =>
+    file.name.toLowerCase().includes(query) && (!format || collectionFormat(file) === format));
+  files.sort((a, b) => (
+    sort === 'size' ? b.size - a.size :
+    sort === 'date' ? b.lastModified - a.lastModified :
+    sort === 'format' ? collectionNameSort.compare(collectionFormat(a), collectionFormat(b)) : 0
+  ) || collectionNameSort.compare(a.name, b.name));
+
+  function select(file, card) {
+    collectionGrid.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+    collectionSelected = file;
+    card.setAttribute('aria-pressed', 'true');
+    Qt('collectionOpen').disabled = false;
+  }
+
+  for (const file of files) {
+    const card = collectionButton('', () => select(file, card));
+    card.className = 'collection-model';
+    card.setAttribute('aria-pressed', String(collectionSelected === file));
+    card.ondblclick = () => collectionOpen(file);
+    card.onkeydown = event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        collectionOpen(file);
+      }
+    };
+
+    if (layout !== 'list') {
+      const preview = document.createElement('span');
+      preview.className = 'collection-preview';
+      const img = document.createElement('img');
+      img.alt = '';
+      img.hidden = true;
+      preview.append(img);
+      card.append(preview);
+      jobs.push({ file, card, img });
+      card.onpointerenter = event => {
+        if (event.pointerType === 'mouse' && !collectionMotion.matches) collectionStartHover(file, preview);
+      };
+      card.onpointerleave = collectionCancelHover;
+    }
+
+    const name = document.createElement('span');
+    name.textContent = file.name;
+    card.append(name);
+    if (layout === 'details' || layout === 'list') {
+      const metadata = document.createElement('span');
+      metadata.className = 'collection-metadata';
+      const size = file.size >= 1048576 ? (file.size / 1048576).toFixed(1) + ' MB' : Math.ceil(file.size / 1024) + ' KB';
+      metadata.textContent = [collectionFormat(file), size, new Date(file.lastModified).toLocaleDateString()].join(' / ');
+      card.append(metadata);
+    }
+    fragment.append(card);
+  }
+
+  Qt('collectionStatus').textContent = folder
+    ? `${dirs.length} folders / ${files.length} of ${folder.files.length} models`
+    : 'Choose a folder to browse your models.';
+  collectionGrid.dataset.layout = layout;
+  collectionGrid.replaceChildren(fragment);
+  if (!collectionView.hidden && jobs.length) collectionQueueThumbnails(jobs);
+  else collectionDirty = jobs.length > 0;
+}
+
+function collectionQueueThumbnails(jobs) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  collectionWork = { controller, pending: jobs.length };
+  const work = collectionWork;
+  const watched = new Map(jobs.map(job => [job.card, job]));
+  const visible = new Set();
+  let running = false;
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const job = watched.get(entry.target);
+      if (!job) continue;
+      if (entry.isIntersecting) visible.add(job);
+      else visible.delete(job);
+    }
+    processVisible();
+  }, { root: collectionView, rootMargin: '100px' });
+  signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+  for (const card of watched.keys()) observer.observe(card);
+
+  async function processVisible() {
+    if (running) return;
+    running = true;
+    while (!signal.aborted && visible.size) {
+      const job = visible.values().next().value;
+      visible.delete(job);
+      watched.delete(job.card);
+      observer.unobserve(job.card);
+      await collectionThumbnail(job, signal);
+      work.pending--;
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    running = false;
+  }
+}
+
+const collectionPreviewSize = 160;
+const collectionPreviewLimit = 150 * 1024 * 1024;
+
+async function collectionModelScene(file, signal) {
+  const buffer = await file.arrayBuffer();
+  if (signal.aborted) return;
+  const { geometry } = await parseOrbitModel(buffer, collectionFormat(file) === 'OBJ', signal);
+  let material;
+  let target;
+  function dispose() {
+    target?.dispose();
+    material?.dispose();
+    geometry.dispose();
+  }
+  try {
+    if (signal.aborted) { dispose(); return; }
+    geometry.computeBoundingBox();
+    const size = geometry.boundingBox.getSize(new N);
+    const span = Math.max(size.x, size.y, size.z);
+    if (!(span > 0 && Number.isFinite(span))) { dispose(); return; }
+    geometry.center();
+    if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
+    const scene = new cs();
+    const camera = new De(35, 1, .01, 100);
+    material = new xs({ color: 0xc9c5bd, roughness: .6 });
+    const mesh = new Qe(geometry, material);
+    mesh.scale.setScalar(2 / span);
+    mesh.rotation.x = -Math.PI / 2;
+    scene.background = new Ft(0x30363e);
+    scene.add(mesh, new Ms(0xffffff, 0x777777, 1.5));
+    const light = new Es(0xffffff, 3);
+    light.position.set(4, 6, 3);
+    scene.add(light);
+    const startingCamera = new N(3, 2.5, 4).setLength(5.8);
+    const up = new N(0, 1, 0);
+
+    const canvas = document.createElement('canvas');
+    const edge = collectionPreviewSize;
+    canvas.width = canvas.height = edge;
+    const context = canvas.getContext('2d');
+    const frame = context.createImageData(edge, edge);
+    const pixels = new Uint8Array(edge * edge * 4);
+    target = new Xe(edge, edge);
+    function draw(angle) {
+      camera.position.copy(startingCamera).applyAxisAngle(up, angle);
+      camera.lookAt(0, 0, 0);
+      const previous = Dn.getRenderTarget();
+      try {
+        Dn.setRenderTarget(target);
+        Dn.render(scene, camera);
+        Dn.readRenderTargetPixels(target, 0, 0, edge, edge, pixels);
+      } finally {
+        Dn.setRenderTarget(previous);
+      }
+      const stride = edge * 4;
+      for (let row = 0; row < edge; row++) {
+        frame.data.set(pixels.subarray((edge - row - 1) * stride, (edge - row) * stride), row * stride);
+      }
+      context.putImageData(frame, 0, 0);
+    }
+    return { canvas, draw, dispose };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+}
+
+async function collectionThumbnail({ file, img }, signal) {
+  if (file.size > collectionPreviewLimit) return;
+  const key = JSON.stringify([file.webkitRelativePath, file.lastModified, file.size]);
+  let model;
+  try {
+    let thumbnail = collectionCache.get(key);
+    if (!thumbnail) {
+      model = await collectionModelScene(file, signal);
+      if (!model || signal.aborted) return;
+      model.draw(0);
+      thumbnail = model.canvas.toDataURL();
+    }
+    collectionCache.delete(key);
+    collectionCache.set(key, thumbnail);
+    if (collectionCache.size > 128) collectionCache.delete(collectionCache.keys().next().value);
+    img.src = thumbnail;
+    img.hidden = false;
+  } catch {
+    if (!signal.aborted) img.parentElement.title = 'Preview unavailable';
+  } finally {
+    model?.dispose();
+  }
+}
+
+function collectionStartHover(file, preview) {
+  collectionCancelHover();
+  if (file.size > collectionPreviewLimit) return;
+  const controller = new AbortController();
+  const { signal } = controller;
+  collectionHover = controller;
+  let model;
+  let frameTimer;
+  const delay = setTimeout(async () => {
+    try {
+      model = await collectionModelScene(file, signal);
+      if (!model || signal.aborted) { model?.dispose(); return; }
+      preview.append(model.canvas);
+      const start = performance.now();
+      const spin = () => {
+        try {
+          model.draw((performance.now() - start) / 2200);
+        } catch {
+          controller.abort();
+        }
+      };
+      spin();
+      if (!signal.aborted) frameTimer = setInterval(spin, 80);
+    } catch {
+      controller.abort();
+    }
+  }, 350);
+  signal.addEventListener('abort', () => {
+    clearTimeout(delay);
+    clearInterval(frameTimer);
+    model?.canvas.remove();
+    model?.dispose();
+  }, { once: true });
+}
+
+try {
+  const saved = localStorage.getItem('orbit-collection-layout');
+  if ([...collectionLayout.options].some(option => option.value === saved)) collectionLayout.value = saved;
+} catch {}
+collectionLayout.onchange = () => {
+  try { localStorage.setItem('orbit-collection-layout', collectionLayout.value); } catch {}
+  collectionDraw();
+};
+Qt('collectionPick').onclick = () => Qt('collectionInput').click();
+Qt('collectionInput').onchange = event => {
+  if (!event.target.files.length) return;
+  collectionFolders = collectionIndex(event.target.files);
+  collectionCache.clear();
+  event.target.value = '';
+  collectionGo(collectionFolders.keys().next().value ?? '');
+};
+Qt('collectionUp').onclick = () => collectionGo(collectionPath.slice(0, collectionPath.lastIndexOf('/')));
+Qt('collectionOpen').onclick = () => collectionOpen(collectionSelected);
+Qt('collectionSearch').oninput = collectionDraw;
+Qt('collectionFormat').onchange = collectionDraw;
+Qt('collectionSort').onchange = collectionDraw;
+collectionView.addEventListener('scroll', collectionCancelHover, { passive: true });
+collectionMotion.addEventListener('change', collectionCancelHover);
+new MutationObserver(() => {
+  if (collectionView.hidden) collectionCancelWork();
+  else if (collectionDirty) collectionDraw();
+}).observe(collectionView, { attributes: true, attributeFilter: ['hidden'] });

@@ -4,7 +4,8 @@ function cancelOrbitModelParse() {
   activeOrbitModelParse?.();
 }
 
-function parseOrbitModel(buffer, isObj) {
+function parseOrbitModel(buffer, isObj, signal) {
+  if (signal?.aborted) return Promise.reject(new Error("Model load cancelled."));
   let worker;
   const url = URL.createObjectURL(new Blob([orbitModelWorkerProgram], { type: 'text/javascript' }));
   try {
@@ -18,12 +19,15 @@ function parseOrbitModel(buffer, isObj) {
   return new Promise((resolve, reject) => {
     function finish() {
       worker.terminate();
-      activeOrbitModelParse = null;
+      signal?.removeEventListener('abort', cancel);
+      if (activeOrbitModelParse === cancel) activeOrbitModelParse = null;
     }
-    activeOrbitModelParse = () => {
+    function cancel() {
       finish();
       reject(new Error('Model load replaced by a newer request.'));
-    };
+    }
+    if (signal) signal.addEventListener('abort', cancel, { once: true });
+    else activeOrbitModelParse = cancel;
     worker.onerror = event => {
       event.preventDefault();
       finish();

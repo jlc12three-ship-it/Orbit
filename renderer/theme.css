@@ -271,3 +271,33 @@
     margin-left: auto !important;
   }
 }
+
+#collectionView .collection-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#collectionPath { display: flex; flex-wrap: wrap; align-items: center; }
+#collectionPath button[aria-current] { font-weight: 700; }
+#collectionStatus { color: var(--muted); }
+#collectionGrid[data-layout="large"] { grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
+#collectionGrid[data-layout="small"] { grid-template-columns: repeat(auto-fill, minmax(min(115px, 100%), 1fr)); }
+#collectionGrid:is([data-layout="list"], [data-layout="details"]) { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+#collectionGrid .collection-model[aria-pressed="true"] { outline: 2px solid #80dace; outline-offset: -2px; }
+#collectionGrid .collection-model:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+#collectionGrid .collection-preview {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #30363e;
+}
+#collectionGrid .collection-preview img { display: block; }
+#collectionGrid .collection-preview img[hidden] { display: none; }
+#collectionGrid .collection-preview canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#collectionGrid:is([data-layout="list"], [data-layout="details"]) button { flex-direction: row; text-align: left; }
+#collectionGrid[data-layout="details"] .collection-preview { width: 62px; flex: 0 0 62px; }
+#collectionGrid .collection-metadata { margin-inline-start: auto; color: var(--muted); text-align: right; }

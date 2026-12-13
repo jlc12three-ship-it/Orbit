@@ -72,7 +72,12 @@ async function prepareRenderer() {
 
   // Latin-1 preserves the original UTF-8 bytes through the existing source transforms.
   const markup = fs.readFileSync(path.join(root, 'viewer.html'), 'latin1');
-  const runtime = fs.readFileSync(path.join(root, 'viewer-runtime.js'), 'latin1');
+  const collection = fs.readFileSync(require.resolve('./collection-runtime.cjs'), 'latin1');
+  const baseline = fs.readFileSync(path.join(root, 'viewer-runtime.js'), 'latin1');
+  const collectionStart = baseline.indexOf("const orbit55cv=document.createElement('section')");
+  const collectionEnd = baseline.indexOf("Qt('photo').onclick=", collectionStart);
+  if (collectionStart < 0 || collectionEnd < 0) throw new Error('Could not locate Collection runtime');
+  const runtime = baseline.slice(0, collectionStart) + collection + baseline.slice(collectionEnd);
   if (!markup.includes(runtimeTag)) throw new Error('Viewer runtime script is missing from the markup');
   let html = markup.replace(runtimeTag, () => '<script>' + runtime + '</script>');
   for (const prepare of [
