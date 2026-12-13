@@ -276,7 +276,7 @@ async function exerciseCollection(viewer, root) {
   await viewer.locator('#collectionPath [aria-current]').filter({ hasText: 'Nested' }).waitFor();
   await viewer.getByRole('button', { name: 'Up', exact: true }).click();
   await card.dblclick();
-  await viewer.getByText('Collection creature.obj', { exact: true }).waitFor();
+  await viewer.locator('#fileName').filter({ hasText: 'Collection creature.obj' }).waitFor();
   console.log('Verified Collection folders, all four layouts, filtering, hover preview and opening models.');
 }
 
