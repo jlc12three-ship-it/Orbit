@@ -34,6 +34,7 @@ try {
       require('./prepare-project.cjs'),
       require('./prepare-inspect-cache.cjs'),
       require('./prepare-scene-performance.cjs'),
+      require('./prepare-cinema-export.cjs'),
     ]) html = prepare(html);
   }
   const scenery = path.join(root, '..', 'scenery');
