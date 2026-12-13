@@ -242,8 +242,25 @@
 }
 
 @media (max-width: 1200px) {
-  .orbit-desktop header {
+  .orbit-desktop body:has(> #stage) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+  .orbit-desktop body > #stage {
+    height: auto;
+    min-height: 0;
+    flex: 1;
+  }
+  .orbit-desktop body > header {
     flex-wrap: wrap !important;
+    flex-shrink: 0;
+    height: auto;
+    min-height: 66px;
+    padding-block: 6px;
+  }
+  .orbit-desktop body > footer {
+    flex-shrink: 0;
   }
   .orbit-desktop header #workspaces {
     order: 10;
