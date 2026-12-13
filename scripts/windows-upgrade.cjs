@@ -476,6 +476,7 @@ async function runCandidateUpgrade(root) {
       await viewer.getByText('Orbit second.obj', { exact: true }).waitFor();
       assert.equal(await viewer.locator('#terrain122').inputValue(), '3.2');
       console.log('Verified local project recovery restores the model and scene after reopening the viewer.');
+      await viewer.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
       await exerciseEditing(viewer);
 
     } finally {
