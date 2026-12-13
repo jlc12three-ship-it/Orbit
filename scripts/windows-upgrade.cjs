@@ -249,14 +249,17 @@ async function exerciseEditing(viewer) {
   console.log('Verified creature rig binding, idle freeze and paint effect cancellation and application.');
 }
 
-async function exerciseCollection(viewer, root) {
+async function exerciseCollection(app, viewer, root) {
   const folder = path.join(root, 'Collection fixtures');
   const child = path.join(folder, 'Nested');
   await fs.mkdir(child, { recursive: true });
   await fs.writeFile(path.join(folder, 'Collection creature.obj'), creatureFixture());
   await fs.writeFile(path.join(child, 'Notes.txt'), 'Non-model files keep the folder visible.');
   await viewer.getByRole('tab', { name: 'Collection', exact: true }).click();
-  await viewer.locator('#collectionInput').setInputFiles(folder);
+  await app.evaluate(({ dialog }, selectedFolder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selectedFolder] });
+  }, folder);
+  await viewer.getByRole('button', { name: 'Choose folder', exact: true }).click();
   const layout = viewer.getByRole('combobox', { name: 'Collection view' });
   const card = viewer.getByRole('button', { name: /Collection creature.obj/ });
   await card.locator('img:not([hidden])').waitFor();
@@ -273,16 +276,30 @@ async function exerciseCollection(viewer, root) {
   await card.waitFor({ state: 'detached' });
   await viewer.getByRole('combobox', { name: 'Format', exact: true }).selectOption('OBJ');
   await viewer.getByRole('button', { name: 'Nested', exact: true }).click();
-  await viewer.locator('#collectionPath [aria-current]').filter({ hasText: 'Nested' }).waitFor();
+  const currentFolder = viewer.locator('#collectionPath [aria-current]').filter({ hasText: 'Nested' });
+  await currentFolder.waitFor();
+  await viewer.getByRole('button', { name: 'Pin folder', exact: true }).click();
+  await viewer.getByRole('button', { name: 'Unpin folder', exact: true }).waitFor();
+  await viewer.reload({ waitUntil: 'domcontentloaded' });
+  await viewer.getByRole('tab', { name: 'Collection', exact: true }).click();
+  await currentFolder.waitFor();
+  const pins = viewer.getByRole('combobox', { name: 'Pinned folders', exact: true });
+  assert.equal(await pins.locator('option').count(), 2);
   await viewer.getByRole('button', { name: 'Up', exact: true }).click();
+  await card.waitFor();
+  await pins.selectOption({ label: child });
+  await currentFolder.waitFor();
+  await viewer.getByRole('button', { name: 'Unpin folder', exact: true }).click();
+  await viewer.getByRole('button', { name: 'Pin folder', exact: true }).waitFor();
+  await viewer.getByRole('button', { name: 'Choose folder', exact: true }).click();
   await card.dblclick();
   await viewer.locator('#fileName').filter({ hasText: 'Collection creature.obj' }).waitFor();
-  console.log('Verified Collection folders, all four layouts, filtering, hover preview and opening models.');
+  console.log('Verified Collection folders, all four layouts, filtering, hover preview, pinned folders, last location and opening models.');
 }
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.36';
+  const baselineVersion = '0.36.37';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -543,7 +560,7 @@ async function runCandidateUpgrade(root) {
       assert.equal(await viewer.locator('#terrain122').inputValue(), '3.2');
       console.log('Verified local project recovery restores the model and scene after reopening the viewer.');
       await viewer.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
-      await exerciseCollection(viewer, root);
+      await exerciseCollection(app, viewer, root);
       await exerciseEditing(viewer);
 
     } finally {

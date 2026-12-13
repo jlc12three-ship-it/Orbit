@@ -5,6 +5,9 @@ collectionView.innerHTML = `
   <div class="collection-toolbar">
     <button id="collectionClose">Back to viewer</button>
     <button id="collectionPick">Choose folder</button>
+    <select id="collectionPins" aria-label="Pinned folders" hidden></select>
+    <button id="collectionPin" disabled hidden>Pin folder</button>
+    <button id="collectionUnpin" disabled hidden>Remove pin</button>
     <button id="collectionUp" disabled>Up</button>
     <button id="collectionOpen" disabled>Open model</button>
     <input id="collectionInput" type="file" webkitdirectory multiple hidden>
@@ -27,6 +30,13 @@ collectionView.innerHTML = `
 $n.append(collectionView);
 const orbit55cv = collectionView;
 const collectionGrid = Qt('collectionGrid');
+const collectionDesktop = window.orbitCollection;
+const collectionPins = Qt('collectionPins');
+let collectionRootLabel = '';
+let collectionDesktopReady = false;
+let collectionPinned = false;
+let collectionLoading = false;
+let collectionError = '';
 const collectionLayout = Qt('collectionLayout');
 const collectionCache = new Map();
 const collectionMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -84,6 +94,14 @@ function collectionCancelWork() {
 }
 
 function collectionGo(path) {
+  if (collectionDesktop) {
+    void collectionBrowse(() => collectionDesktop.browse('last', path.split('/').slice(1)));
+    return;
+  }
+  collectionSetPath(path);
+}
+
+function collectionSetPath(path) {
   collectionPath = path;
   collectionSelected = null;
   collectionView.scrollTop = 0;
@@ -107,7 +125,7 @@ function collectionDraw() {
   pathBar.replaceChildren();
   const segments = collectionPath ? collectionPath.split('/') : [];
   for (const [index, name] of segments.entries()) {
-    const button = collectionButton(name, () => collectionGo(segments.slice(0, index + 1).join('/')));
+    const button = collectionButton(index === 0 && collectionRootLabel ? collectionRootLabel : name, () => collectionGo(segments.slice(0, index + 1).join('/')));
     if (index === segments.length - 1) button.setAttribute('aria-current', 'location');
     pathBar.append(button);
   }
@@ -181,9 +199,9 @@ function collectionDraw() {
     fragment.append(card);
   }
 
-  Qt('collectionStatus').textContent = folder
+  Qt('collectionStatus').textContent = collectionError || (folder
     ? `${dirs.length} folders / ${files.length} of ${folder.files.length} models`
-    : 'Choose a folder to browse your models.';
+    : 'Choose a folder to browse your models.');
   collectionGrid.dataset.layout = layout;
   collectionGrid.replaceChildren(fragment);
   if (!collectionView.hidden && jobs.length) collectionQueueThumbnails(jobs);
@@ -360,7 +378,72 @@ collectionLayout.onchange = () => {
   try { localStorage.setItem('orbit-collection-layout', collectionLayout.value); } catch {}
   collectionDraw();
 };
-Qt('collectionPick').onclick = () => Qt('collectionInput').click();
+function collectionRenderPins(pins) {
+  collectionPins.replaceChildren(new Option('Pinned folders', ''));
+  for (const pin of pins) collectionPins.add(new Option(pin.path, pin.id));
+  Qt('collectionUnpin').disabled = true;
+  Qt('collectionPin').disabled = !collectionPath;
+  Qt('collectionPin').textContent = collectionPinned ? 'Unpin folder' : 'Pin folder';
+}
+
+async function collectionBrowse(action) {
+  if (collectionLoading) return;
+  collectionLoading = true;
+  collectionCancelWork();
+  Qt('collectionStatus').textContent = 'Reading folder...';
+  try {
+    const result = await action();
+    if (!result) return;
+    collectionError = '';
+    collectionRootLabel = result.last.label;
+    const path = ['root', ...result.last.trail].join('/');
+    const files = result.files.map(file => ({
+      ...file,
+      webkitRelativePath: JSON.stringify([collectionRootLabel, path, file.name]),
+      arrayBuffer: () => collectionDesktop.read(file.id),
+    }));
+    collectionFolders = new Map([[path, { dirs: result.dirs, files }]]);
+    collectionPinned = result.pinned;
+    collectionPath = path;
+    collectionSelected = null;
+    collectionView.scrollTop = 0;
+    collectionRenderPins(result.pins);
+  } catch {
+    collectionError = 'This folder is unavailable. Reconnect the drive or choose another folder.';
+  } finally {
+    collectionLoading = false;
+    collectionDraw();
+  }
+}
+
+async function collectionChangePin(enabled, id) {
+  if (collectionLoading) return;
+  collectionLoading = true;
+  try {
+    const state = await collectionDesktop.pin(enabled, id);
+    collectionPinned = state.pinned;
+    collectionRenderPins(state.pins);
+  } catch {
+    Qt('collectionStatus').textContent = 'Could not save your pinned folders.';
+  } finally {
+    collectionLoading = false;
+  }
+}
+
+Qt('collectionPick').onclick = () => {
+  if (collectionDesktop) void collectionBrowse(collectionDesktop.choose);
+  else Qt('collectionInput').click();
+};
+if (collectionDesktop) {
+  collectionPins.hidden = Qt('collectionPin').hidden = Qt('collectionUnpin').hidden = false;
+  collectionPins.onchange = () => {
+    if (!collectionPins.value) return;
+    Qt('collectionUnpin').disabled = false;
+    void collectionBrowse(() => collectionDesktop.browse(collectionPins.value));
+  };
+  Qt('collectionPin').onclick = () => collectionChangePin(!collectionPinned);
+  Qt('collectionUnpin').onclick = () => collectionChangePin(false, collectionPins.value);
+}
 Qt('collectionInput').onchange = event => {
   if (!event.target.files.length) return;
   collectionFolders = collectionIndex(event.target.files);
@@ -377,5 +460,12 @@ collectionView.addEventListener('scroll', collectionCancelHover, { passive: true
 collectionMotion.addEventListener('change', collectionCancelHover);
 new MutationObserver(() => {
   if (collectionView.hidden) collectionCancelWork();
-  else if (collectionDirty) collectionDraw();
+  else if (collectionDesktop && !collectionDesktopReady) {
+    collectionDesktopReady = true;
+    void collectionBrowse(async () => {
+      const state = await collectionDesktop.state();
+      collectionRenderPins(state.pins);
+      return state.last ? collectionDesktop.browse('last') : null;
+    });
+  } else if (collectionDirty) collectionDraw();
 }).observe(collectionView, { attributes: true, attributeFilter: ['hidden'] });

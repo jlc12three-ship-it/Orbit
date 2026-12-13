@@ -139,6 +139,22 @@ function handleOrbit(channel, handler) {
   });
 }
 
+let collectionFolders;
+for (const name of ['state', 'choose', 'browse', 'pin', 'read']) {
+  ipcMain.handle('orbit-collection-' + name, async (event, ...args) => {
+    if (!fromOrbit(event) || event.sender !== desktopWindow?.webContents) throw Error('Collection is unavailable.');
+    if (!collectionFolders) {
+      const { createCollectionFolders } = require('./collection-folders.cjs');
+      collectionFolders = createCollectionFolders(path.join(app.getPath('userData'), 'collection-folders.json'), maxModelBytes);
+    }
+    if (name === 'choose') {
+      const result = await dialog.showOpenDialog(desktopWindow, { properties: ['openDirectory'] });
+      return result.canceled ? null : collectionFolders.choose(result.filePaths[0]);
+    }
+    return collectionFolders[name](...args);
+  });
+}
+
 app.on('second-instance', (_event, args, workingDirectory) => {
   enqueueModels(args.slice(process.defaultApp ? 2 : 1), workingDirectory);
   if (desktopWindow && !desktopWindow.isDestroyed()) {

@@ -14,6 +14,16 @@ if (typeof require === 'function') {
   contextBridge?.exposeInMainWorld('orbitRecoveryBridge', {
     register: handler => { if (typeof handler === 'function') saveRecoveryBeforeInstall = handler; },
   });
+  contextBridge?.exposeInMainWorld('orbitCollection', {
+    state: () => ipcRenderer.invoke('orbit-collection-state'),
+    choose: () => ipcRenderer.invoke('orbit-collection-choose'),
+    browse: (id, trail) => ipcRenderer.invoke('orbit-collection-browse', id, trail),
+    pin: (enabled, id) => ipcRenderer.invoke('orbit-collection-pin', enabled, id),
+    async read(id) {
+      const bytes = await ipcRenderer.invoke('orbit-collection-read', id);
+      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    },
+  });
   if (contextBridge) contextBridge.exposeInMainWorld('orbitEmbeddedAssets', {
     read: id => ipcRenderer.sendSync('orbit-embedded-asset', id),
     readTexture: id => ipcRenderer.invoke('orbit-scene-texture', id),
