@@ -231,12 +231,12 @@ async function exerciseEditing(viewer) {
   await viewer.getByText('Idle frame held as a static pose.', { exact: true }).waitFor();
 
   await viewer.getByRole('tab', { name: 'Paint', exact: true }).click();
-  const gradient = viewer.locator('#effects94').getByRole('button', { name: /Gradient/ });
+  const presets = viewer.getByRole('combobox', { name: 'Effect preset' });
   const status = viewer.locator('#previewNote99');
-  await gradient.click();
+  await presets.selectOption({ label: 'Diagnostic red gradient' });
   await viewer.locator('#cancel99').click();
   await status.filter({ hasText: 'Preview cancelled' }).waitFor();
-  await gradient.click();
+  await presets.selectOption({ label: 'Warm gradient' });
   await status.filter({ hasText: 'Effect preview' }).waitFor();
   await viewer.locator('#apply93').click();
   await status.filter({ hasText: 'Applied to Gradient' }).waitFor();
