@@ -229,23 +229,46 @@ Qt('previewNote99').setAttribute('role','status');
   edit("values=finish105();for(let h=0;h<3;h++)", "values=finishValues??finish105();for(let h=0;h<3;h++)");
   edit("let affected=0;for(let i=0;i<p.count;i++){let a=mask[i]*power;if(a>.001){paintVertex93(i,v,a);affected++;}}return affected;",
     "let affected=0;const finish=finish105();for(let i=0;i<p.count;i++){let a=mask[i]*power;if(a>.001&&(!selection||selection[i])){paintVertex93(i,v,a,false,finish);affected++;}}return affected;");
-  edit("function effectRun99(){", "function effectRun99(selection){");
-  edit("function cancelPreview99(){clearTimeout(timer99);", "function cancelPreview99(){clearTimeout(timer99);if(regionMesh105)regionMesh105.visible=true;");
+  edit("function effectRun99(){", "async function prepareEffectMask99(current){");
+  edit('for(let g=0;g<adj.groups.length;g++){let i=adj.groups[g][0],normal=normals[g]',
+    'for(let g=0;g<adj.groups.length;g++){if(g>0&&g%4096===0){await new Promise(resolve=>setTimeout(resolve,0));if(!current())return null;}let i=adj.groups[g][0],normal=normals[g]');
+  edit('for(let i=0;i<p.count;i++){let up=Math.max(0,n.getZ(i))',
+    'for(let i=0;i<p.count;i++){if(i>0&&i%4096===0){await new Promise(resolve=>setTimeout(resolve,0));if(!current())return null;}let up=Math.max(0,n.getZ(i))');
+  edit('effectCache99={key:cacheKey,mask};}let affected=0;const finish=finish105();for(let i=0;i<p.count;i++)',
+    `effectCache99={key:cacheKey,mask};}return {mask,power,colour:v};}
+function effectRun99(selection,{mask,power,colour:v}){
+ let affected=0;const finish=finish105();for(let i=0;i<mask.length;i++)`);
+  edit("function cancelPreview99(){clearTimeout(timer99);", `let effectRequest99=0,effectPending99=false;
+function cancelPreview99(){effectRequest99++;effectPending99=false;clearTimeout(timer99);if(regionMesh105)regionMesh105.visible=true;`);
   edit("Qt('delete93').onclick=()=>{if(!ready90()||layers93.length===1)return;",
     "Qt('delete93').onclick=()=>{if(!ready90()||layers93.length===1)return;if(layers93[active93].locked){paintNote90('Unlock this layer to delete it.');return;}");
-  section('function previewEffect99(){', "Qt('cancel99').onclick", `function previewEffect99(){
+  section('function previewEffect99(){', "Qt('cancel99').onclick", `async function previewEffect99(){
  clearTimeout(timer99);
+ effectPending99=false;
  if(!ready90())return;
  const owner=active93, original=layers93[owner];
  const newLayer=Qt('fxOwnLayer').checked;
  if(fillSelection?.geo===pi.geometry)clearFillHover();
- const selection=Qt('fxSelection').checked&&region105?.geo===pi.geometry?region105.points:null;
  if(newLayer&&!canAddPaintLayer()){
   cancelPreview99();Qt('previewNote99').textContent='Layer limit reached. Turn off New layer to use the active layer.';return;
  }
  if(!newLayer&&!paintLayerWritable()){
   cancelPreview99();Qt('previewNote99').textContent='Choose a visible, unlocked layer or turn on New layer.';return;
  }
+ const request=++effectRequest99,geometry=pi.geometry;
+ const current=()=>request===effectRequest99&&pi.geometry===geometry&&active93===owner&&layers93[owner]===original;
+ effectPending99=true;
+ Qt('previewNote99').textContent='Calculating preview...';
+ let effect;
+ try{effect=await prepareEffectMask99(current);}
+ catch(error){
+  if(current()){cancelPreview99();Qt('previewNote99').textContent='Effect error: '+error.message;}
+  return;
+ }finally{
+  if(request===effectRequest99)effectPending99=false;
+ }
+ if(!effect||!current())return;
+ const selection=Qt('fxSelection').checked&&region105?.geo===geometry?region105.points:null;
  const effectName=Qt('effect93').value;
  let name=effectName, suffix=2;
  while(layers93.some(layer=>layer.name===name))name=effectName+' '+suffix++;
@@ -254,7 +277,7 @@ Qt('previewNote99').setAttribute('role','status');
  layers93[active93]=temp;
  preview99=null;
  try{
-  const affected=effectRun99(selection);
+  const affected=effectRun99(selection,effect);
   if(affected){
    if(regionMesh105)regionMesh105.visible=false;
    dirty96=null;composite93();
@@ -273,10 +296,12 @@ Qt('previewNote99').setAttribute('role','status');
 }
 function queueEffect99(){
  Qt('previewNote99').textContent='Calculating preview...';
+ effectRequest99++;effectPending99=true;
  clearTimeout(timer99);timer99=setTimeout(previewEffect99,120);
 }
-Qt('apply93').onclick=()=>{
- previewEffect99();if(!preview99)return;
+Qt('apply93').onclick=async()=>{
+ const appliedRequest=effectRequest99+1;
+ await previewEffect99();if(effectRequest99!==appliedRequest||!preview99)return;
  const {temp,newLayer}=preview99;preview99=null;push90();
  if(newLayer){active93=layers93.length;layers93.push(temp);}else layers93[active93]=temp;
  if(regionMesh105)regionMesh105.visible=true;

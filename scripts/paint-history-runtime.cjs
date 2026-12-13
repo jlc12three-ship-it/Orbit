@@ -41,13 +41,13 @@ function paintEntryBytes(entry) {
 
 function push90(activeLayerOnly = false) {
   finishPaintEdit();
-  if (preview99) cancelPreview99();
+  if (preview99 || effectPending99) cancelPreview99();
   addPaintHistory(activeLayerOnly ? { layer: active93, active: active93, patch: copyPaintLayer(layers93[active93]) } : snapshot90());
 }
 
 function startPaintEdit() {
   finishPaintEdit();
-  if (preview99) cancelPreview99();
+  if (preview99 || effectPending99) cancelPreview99();
   ongoingPaintPatch = { layer: active93, geometry: pi.geometry, target: layers93[active93], data: createPaintPatch() };
 }
 

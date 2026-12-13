@@ -190,9 +190,62 @@ async function runPublishedUpgrade(root) {
   await exercisePublishedUpgrade(path.join(root, 'installed'), firstInstaller, targetVersion);
 }
 
+function creatureFixture() {
+  const lines = [];
+  const faces = [[1, 4, 3, 2], [5, 6, 7, 8], [1, 2, 6, 5],
+    [2, 3, 7, 6], [3, 4, 8, 7], [4, 1, 5, 8]];
+  let offset = 0;
+  function box(x, y, z, width, depth, height) {
+    const corners = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    for (const level of [0, 1]) {
+      for (const [dx, dy] of corners) lines.push(`v ${x + dx * width} ${y + dy * depth} ${z + level * height}`);
+    }
+    for (const face of faces) lines.push('f ' + face.map(index => offset + index).join(' '));
+    offset += 8;
+  }
+  box(-2, -4, 4, 4, 8, 2);
+  for (const x of [-1.9, 0.9]) {
+    for (const y of [-3.5, 2.5]) box(x, y, 0, 1, 1, 4.3);
+  }
+  return Buffer.from(lines.join('\n') + '\n');
+}
+
+async function exerciseEditing(viewer) {
+  await viewer.locator('#env122').evaluate(select => {
+    select.value = 'Studio';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await viewer.locator('#input').setInputFiles({
+    name: 'Creature test fixture.obj',
+    mimeType: 'text/plain',
+    buffer: creatureFixture(),
+  });
+  await viewer.getByText('Creature test fixture.obj', { exact: true }).waitFor();
+  await viewer.getByRole('tab', { name: 'Pose & Animate' }).click();
+  await viewer.getByRole('combobox', { name: 'Rig type' }).selectOption('creature');
+  await viewer.getByRole('button', { name: 'Auto Rig', exact: true }).click();
+  await viewer.locator('.poseStatus').filter({ hasText: /Refine with Edit/ }).waitFor({ timeout: 30000 });
+  await viewer.getByRole('button', { name: 'Preview Idle', exact: true }).click();
+  await viewer.getByRole('button', { name: 'Stop Idle', exact: true }).waitFor();
+  await viewer.getByRole('button', { name: 'Freeze Frame', exact: true }).click();
+  await viewer.getByText('Idle frame held as a static pose.', { exact: true }).waitFor();
+
+  await viewer.getByRole('tab', { name: 'Paint', exact: true }).click();
+  const gradient = viewer.locator('#effects94').getByRole('button', { name: /Gradient/ });
+  const status = viewer.locator('#previewNote99');
+  await gradient.click();
+  await viewer.locator('#cancel99').click();
+  await status.filter({ hasText: 'Preview cancelled' }).waitFor();
+  await gradient.click();
+  await status.filter({ hasText: 'Effect preview' }).waitFor();
+  await viewer.locator('#apply93').click();
+  await status.filter({ hasText: 'Applied to Gradient' }).waitFor();
+  console.log('Verified creature rig binding, idle freeze and paint effect cancellation and application.');
+}
+
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.27';
+  const baselineVersion = '0.36.28';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -423,6 +476,7 @@ async function runCandidateUpgrade(root) {
       await viewer.getByText('Orbit second.obj', { exact: true }).waitFor();
       assert.equal(await viewer.locator('#terrain122').inputValue(), '3.2');
       console.log('Verified local project recovery restores the model and scene after reopening the viewer.');
+      await exerciseEditing(viewer);
 
     } finally {
       await app.close().catch(() => {});
