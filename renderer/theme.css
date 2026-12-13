@@ -301,3 +301,14 @@
 #collectionGrid:is([data-layout="list"], [data-layout="details"]) button { flex-direction: row; text-align: left; }
 #collectionGrid[data-layout="details"] .collection-preview { width: 62px; flex: 0 0 62px; }
 #collectionGrid .collection-metadata { margin-inline-start: auto; color: var(--muted); text-align: right; }
+
+#collectionGrid .collection-result-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+#collectionGrid .collection-result-folder {
+  color: var(--muted);
+  font-size: .85em;
+  overflow-wrap: anywhere;
+}

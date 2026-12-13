@@ -16,6 +16,8 @@ if (typeof require === 'function') {
   });
   contextBridge?.exposeInMainWorld('orbitCollection', {
     state: () => ipcRenderer.invoke('orbit-collection-state'),
+    search: (query, format) => ipcRenderer.invoke('orbit-collection-search', query, format),
+    cancelSearch: () => ipcRenderer.invoke('orbit-collection-cancelSearch'),
     choose: () => ipcRenderer.invoke('orbit-collection-choose'),
     browse: (id, trail) => ipcRenderer.invoke('orbit-collection-browse', id, trail),
     pin: (enabled, id) => ipcRenderer.invoke('orbit-collection-pin', enabled, id),

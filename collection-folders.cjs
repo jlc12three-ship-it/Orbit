@@ -6,6 +6,13 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
   let state;
   let pending = Promise.resolve();
   let visibleModels = new Map();
+  let searchModels = new Map();
+  let searchRevision = 0;
+
+  function cancelSearch() {
+    searchRevision++;
+    searchModels = new Map();
+  }
 
   function queue(action) {
     const operation = pending.then(async () => {
@@ -47,7 +54,7 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
     return typeof name === 'string' && name !== '' && name !== '.' && name !== '..' && !/[/\\:\0]/.test(name);
   }
 
-  async function list(root, trail) {
+  async function resolveFolder(root, trail) {
     if (!Array.isArray(trail) || !trail.every(isSegment)) throw Error('Invalid folder path.');
     const realRoot = await realpath(root);
     if (path.relative(root, realRoot)) throw Error('The selected folder has moved.');
@@ -58,6 +65,12 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
       if (!isWithin(realRoot, actual) || path.relative(child, actual)) throw Error('Linked folders are unavailable.');
       directory = actual;
     }
+    return directory;
+  }
+
+  async function list(root, trail) {
+    cancelSearch();
+    const directory = await resolveFolder(root, trail);
     const entries = await readdir(directory, { withFileTypes: true });
     const dirs = [];
     const files = [];
@@ -66,13 +79,8 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
       if (!isSegment(entry.name)) continue;
       if (entry.isDirectory()) dirs.push(entry.name);
       if (!entry.isFile() || !/\.(stl|obj)$/i.test(entry.name)) continue;
-      const location = path.join(directory, entry.name);
-      let info;
-      try { info = await lstat(location); } catch { continue; }
-      if (!info.isFile()) continue;
-      const id = randomUUID();
-      files.push({ id, name: entry.name, size: info.size, lastModified: info.mtimeMs });
-      models.set(id, { location, root: realRoot });
+      const file = await describeModel(models, root, directory, entry.name);
+      if (file) files.push(file);
     }
     if (state.last?.root !== root || state.last.trail.join('/') !== trail.join('/')) {
       await save({ ...state, last: { root, trail } });
@@ -81,8 +89,65 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
     return { ...publicState(), dirs, files };
   }
 
+  async function describeModel(models, root, directory, name) {
+    const location = path.join(directory, name);
+    let info;
+    try { info = await lstat(location); } catch { return null; }
+    if (!info.isFile()) return null;
+    const id = randomUUID();
+    models.set(id, { location, root });
+    return { id, name, size: info.size, lastModified: info.mtimeMs };
+  }
+
+  async function search(query, format) {
+    if (typeof query !== 'string' || query.length > 500 || !['', 'OBJ', 'STL'].includes(format)) {
+      throw Error('Invalid Collection search.');
+    }
+    cancelSearch();
+    const revision = searchRevision;
+    const last = await queue(() => state.last);
+    const matches = [];
+    const models = new Map();
+    let skipped = 0;
+    if (!last || !query.trim() || revision !== searchRevision) return null;
+    const start = await resolveFolder(last.root, last.trail);
+    const pendingFolders = [start];
+    const needle = query.trim().toLowerCase();
+
+    while (pendingFolders.length && revision === searchRevision) {
+      const folder = pendingFolders.pop();
+      let entries;
+      try {
+        const actual = await realpath(folder);
+        if (!isWithin(start, actual) || path.relative(folder, actual)) continue;
+        entries = await readdir(folder, { withFileTypes: true });
+      } catch (error) {
+        if (folder === start) throw error;
+        skipped++;
+        continue;
+      }
+      const relativeFolder = path.relative(start, folder).split(path.sep).join('/');
+      for (const entry of entries) {
+        if (revision !== searchRevision) return null;
+        if (!isSegment(entry.name)) continue;
+        if (entry.isDirectory()) pendingFolders.push(path.join(folder, entry.name));
+        if (!entry.isFile() || !entry.name.toLowerCase().includes(needle)) continue;
+        const extension = /\.(stl|obj)$/i.exec(entry.name)?.[1].toUpperCase();
+        if (!extension || (format && format !== extension)) continue;
+        const file = await describeModel(models, last.root, folder, entry.name);
+        if (file) matches.push({ ...file, relativeFolder });
+      }
+    }
+
+    if (revision !== searchRevision) return null;
+    searchModels = models;
+    return { files: matches, skipped };
+  }
+
   return {
     state: () => queue(publicState),
+    search,
+    cancelSearch,
     choose: folder => queue(async () => list(await realpath(folder), [])),
     browse: (id, trail) => queue(() => {
       const pin = state.pins.find(entry => entry.id === id);
@@ -104,7 +169,7 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
       return publicState();
     }),
     async read(id) {
-      const model = visibleModels.get(id);
+      const model = visibleModels.get(id) ?? searchModels.get(id);
       if (!model) throw Error('This model is no longer in the current folder.');
       const actual = await realpath(model.location);
       if (!isWithin(model.root, actual) || path.relative(model.location, actual)) throw Error('Linked models are unavailable.');

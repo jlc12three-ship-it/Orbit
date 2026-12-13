@@ -11,7 +11,8 @@ collectionView.innerHTML = `
     <button id="collectionUp" disabled>Up</button>
     <button id="collectionOpen" disabled>Open model</button>
     <input id="collectionInput" type="file" webkitdirectory multiple hidden>
-    <input id="collectionSearch" type="search" placeholder="Search this folder" aria-label="Search this folder">
+    <input id="collectionSearch" type="search" placeholder="Search this folder" aria-label="Search models" maxlength="500">
+    <label><input id="collectionRecursive" type="checkbox"> Include subfolders</label>
     <select id="collectionFormat" aria-label="Format">
       <option value="">All formats</option><option>STL</option><option>OBJ</option>
     </select>
@@ -38,6 +39,12 @@ let collectionPinned = false;
 let collectionLoading = false;
 let collectionError = '';
 const collectionLayout = Qt('collectionLayout');
+const collectionSearchInput = Qt('collectionSearch');
+const collectionRecursive = Qt('collectionRecursive');
+let collectionSearchTimer;
+let collectionSearchRequest = 0;
+let collectionSearchResults;
+let collectionSearchNotice = '';
 const collectionCache = new Map();
 const collectionMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const collectionNameSort = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -105,7 +112,7 @@ function collectionSetPath(path) {
   collectionPath = path;
   collectionSelected = null;
   collectionView.scrollTop = 0;
-  collectionDraw();
+  collectionUpdateSearch();
 }
 
 function collectionButton(label, action) {
@@ -134,17 +141,18 @@ function collectionDraw() {
 
   const fragment = document.createDocumentFragment();
   const jobs = [];
-  const query = Qt('collectionSearch').value.trim().toLowerCase();
+  const query = collectionSearchInput.value.trim().toLowerCase();
+  const recursive = collectionRecursive.checked && !!query && !!folder;
   const format = Qt('collectionFormat').value;
   const sort = Qt('collectionSort').value;
-  const dirs = [...(folder?.dirs ?? [])].sort(collectionNameSort.compare);
+  const dirs = [...(recursive ? [] : folder?.dirs ?? [])].sort(collectionNameSort.compare);
   for (const name of dirs) {
     const button = collectionButton(name, () => collectionGo(collectionPath + '/' + name));
     button.className = 'collection-folder';
     fragment.append(button);
   }
 
-  const files = (folder?.files ?? []).filter(file =>
+  const files = (recursive ? collectionSearchResults ?? [] : folder?.files ?? []).filter(file =>
     file.name.toLowerCase().includes(query) && (!format || collectionFormat(file) === format));
   files.sort((a, b) => (
     sort === 'size' ? b.size - a.size :
@@ -188,7 +196,16 @@ function collectionDraw() {
 
     const name = document.createElement('span');
     name.textContent = file.name;
-    card.append(name);
+    if (recursive) {
+      const relative = document.createElement('span');
+      relative.className = 'collection-result-folder';
+      relative.textContent = file.relativeFolder || 'Current folder';
+      relative.title = relative.textContent;
+      const description = document.createElement('span');
+      description.className = 'collection-result-name';
+      description.append(name, relative);
+      card.append(description);
+    } else card.append(name);
     if (layout === 'details' || layout === 'list') {
       const metadata = document.createElement('span');
       metadata.className = 'collection-metadata';
@@ -199,7 +216,9 @@ function collectionDraw() {
     fragment.append(card);
   }
 
-  Qt('collectionStatus').textContent = collectionError || (folder
+  Qt('collectionStatus').textContent = collectionError || (recursive
+    ? collectionSearchNotice || `${files.length} matching models`
+    : folder
     ? `${dirs.length} folders / ${files.length} of ${folder.files.length} models`
     : 'Choose a folder to browse your models.');
   collectionGrid.dataset.layout = layout;
@@ -389,6 +408,7 @@ function collectionRenderPins(pins) {
 async function collectionBrowse(action) {
   if (collectionLoading) return;
   collectionLoading = true;
+  collectionCancelSearch();
   collectionCancelWork();
   Qt('collectionStatus').textContent = 'Reading folder...';
   try {
@@ -397,11 +417,7 @@ async function collectionBrowse(action) {
     collectionError = '';
     collectionRootLabel = result.last.label;
     const path = ['root', ...result.last.trail].join('/');
-    const files = result.files.map(file => ({
-      ...file,
-      webkitRelativePath: JSON.stringify([collectionRootLabel, path, file.name]),
-      arrayBuffer: () => collectionDesktop.read(file.id),
-    }));
+    const files = result.files.map(file => collectionNativeFile(file, path));
     collectionFolders = new Map([[path, { dirs: result.dirs, files }]]);
     collectionPinned = result.pinned;
     collectionPath = path;
@@ -412,7 +428,7 @@ async function collectionBrowse(action) {
     collectionError = 'This folder is unavailable. Reconnect the drive or choose another folder.';
   } finally {
     collectionLoading = false;
-    collectionDraw();
+    collectionUpdateSearch();
   }
 }
 
@@ -453,8 +469,71 @@ Qt('collectionInput').onchange = event => {
 };
 Qt('collectionUp').onclick = () => collectionGo(collectionPath.slice(0, collectionPath.lastIndexOf('/')));
 Qt('collectionOpen').onclick = () => collectionOpen(collectionSelected);
-Qt('collectionSearch').oninput = collectionDraw;
-Qt('collectionFormat').onchange = collectionDraw;
+function collectionNativeFile(file, path) {
+  return {
+    ...file,
+    webkitRelativePath: JSON.stringify([collectionRootLabel, path, file.relativeFolder || '', file.name]),
+    arrayBuffer: () => collectionDesktop.read(file.id),
+  };
+}
+
+function collectionCancelSearch() {
+  clearTimeout(collectionSearchTimer);
+  collectionSearchRequest++;
+  if (collectionDesktop) void collectionDesktop.cancelSearch().catch(() => {});
+  if (collectionSearchResults?.includes(collectionSelected)) collectionSelected = null;
+  collectionSearchResults = undefined;
+  collectionSearchNotice = '';
+}
+
+function collectionUpdateSearch() {
+  if (collectionLoading) return;
+  collectionCancelSearch();
+  const query = collectionSearchInput.value.trim();
+  collectionSearchInput.placeholder = collectionRecursive.checked ? 'Search this folder and subfolders' : 'Search this folder';
+  if (!collectionRecursive.checked || !query || !collectionPath || collectionError) {
+    collectionDraw();
+    return;
+  }
+  if (!collectionDesktop) {
+    collectionSearchResults = [];
+    for (const [path, folder] of collectionFolders) {
+      if (path !== collectionPath && !path.startsWith(collectionPath + '/')) continue;
+      const relativeFolder = path.slice(collectionPath.length + 1);
+      for (const file of folder.files) collectionSearchResults.push({
+        name: file.name, size: file.size, lastModified: file.lastModified, relativeFolder,
+        webkitRelativePath: file.webkitRelativePath, arrayBuffer: () => file.arrayBuffer(),
+      });
+    }
+    collectionDraw();
+    return;
+  }
+  const request = collectionSearchRequest;
+  const path = collectionPath;
+  collectionSearchNotice = 'Searching subfolders...';
+  collectionDraw();
+  collectionSearchTimer = setTimeout(async () => {
+    try {
+      const result = await collectionDesktop.search(query, Qt('collectionFormat').value);
+      if (request !== collectionSearchRequest || !result) return;
+      collectionSearchResults = result.files.map(file => collectionNativeFile(file, path));
+      collectionSearchNotice = result.skipped
+        ? `${result.files.length} matching models. Could not read ${result.skipped} folders.`
+        : '';
+    } catch {
+      if (request !== collectionSearchRequest) return;
+      collectionSearchNotice = 'Could not search this folder.';
+    }
+    collectionDraw();
+  }, 180);
+}
+
+collectionSearchInput.oninput = collectionUpdateSearch;
+collectionRecursive.onchange = collectionUpdateSearch;
+Qt('collectionFormat').onchange = () => {
+  if (collectionRecursive.checked) collectionUpdateSearch();
+  else collectionDraw();
+};
 Qt('collectionSort').onchange = collectionDraw;
 collectionView.addEventListener('scroll', collectionCancelHover, { passive: true });
 collectionMotion.addEventListener('change', collectionCancelHover);

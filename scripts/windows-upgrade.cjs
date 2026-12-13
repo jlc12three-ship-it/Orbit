@@ -254,7 +254,7 @@ async function exerciseCollection(app, viewer, root) {
   const child = path.join(folder, 'Nested');
   await fs.mkdir(child, { recursive: true });
   await fs.writeFile(path.join(folder, 'Collection creature.obj'), creatureFixture());
-  await fs.writeFile(path.join(child, 'Notes.txt'), 'Non-model files keep the folder visible.');
+  await fs.writeFile(path.join(child, 'Nested creature.obj'), creatureFixture());
   await viewer.getByRole('tab', { name: 'Collection', exact: true }).click();
   await app.evaluate(({ dialog }, selectedFolder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selectedFolder] });
@@ -292,14 +292,25 @@ async function exerciseCollection(app, viewer, root) {
   await viewer.getByRole('button', { name: 'Unpin folder', exact: true }).click();
   await viewer.getByRole('button', { name: 'Pin folder', exact: true }).waitFor();
   await viewer.getByRole('button', { name: 'Choose folder', exact: true }).click();
-  await card.dblclick();
-  await viewer.locator('#fileName').filter({ hasText: 'Collection creature.obj' }).waitFor();
-  console.log('Verified Collection folders, all four layouts, filtering, hover preview, pinned folders, last location and opening models.');
+  await card.waitFor();
+  const search = viewer.getByRole('searchbox', { name: 'Search models' });
+  const recursive = viewer.getByRole('checkbox', { name: 'Include subfolders' });
+  await search.fill('Nested creature');
+  const match = viewer.getByRole('button', { name: /Nested creature.obj/ });
+  await match.waitFor({ state: 'detached' });
+  await recursive.check();
+  await match.locator('.collection-result-folder').filter({ hasText: 'Nested' }).waitFor();
+  await recursive.uncheck();
+  await match.waitFor({ state: 'detached' });
+  await recursive.check();
+  await match.dblclick();
+  await viewer.locator('#fileName').filter({ hasText: 'Nested creature.obj' }).waitFor();
+  console.log('Verified Collection folders, layouts, filtering, hover, pins, last location and recursive search with model opening.');
 }
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.37';
+  const baselineVersion = '0.36.38';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
