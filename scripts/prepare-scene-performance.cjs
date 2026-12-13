@@ -21,9 +21,9 @@ async function applyPhotoAssets(name,token){`);
   edit('if(!envCache122[name]){const d=JSON.parse(document.getElementById("envAsset-"+name).textContent);envCache122[name]=Promise.all([load(d.diff),load(d.normal),load(d.arm)]).then(([diff,normal,arm])=>{',
     'if(!envCache122[name]){envCache122[name]=readSceneTextureAsset("envAsset-"+name).then(async payload=>{const d=JSON.parse(payload);const [diff,normal,arm]=await Promise.all([load(d.diff),load(d.normal),load(d.arm)]);');
   edit("if(name==='Lava'){let img=new Image(),t=new Be(img);t.wrapS=t.wrapT=1000;t.flipY=false;img.onload=()=>{t.needsUpdate=true;gi=true};img.src=JSON.parse(Qt('wood13').textContent).fire.diff;floor.material.emissiveMap=t;floor.material.emissive.set(0xff600d);floor.material.emissiveIntensity=2.6}",
-    `if(name==='Lava')void readSceneTextureAsset('wood13').then(async payload=>{
+    `if(name==='Lava')void window.orbitEmbeddedAssets.readTexture('scenery-fire').then(async payload=>{
       if(token!==envToken122)return;
-      const img=new Image();img.src=JSON.parse(payload).fire.diff;
+      const img=new Image();img.src=JSON.parse(payload).diff;
       await img.decode();
       if(token!==envToken122)return;
       const texture=new Be(img);texture.wrapS=texture.wrapT=1000;texture.flipY=false;texture.needsUpdate=true;

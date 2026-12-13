@@ -251,7 +251,7 @@ async function exerciseEditing(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.32';
+  const baselineVersion = '0.36.33';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -421,7 +421,12 @@ async function runCandidateUpgrade(root) {
       }
       const assetSizes = await viewer.evaluate(async () => {
         const forest = JSON.parse(await window.orbitEmbeddedAssets.readTexture('envAsset-Forest'));
-        const wood = JSON.parse(document.getElementById('wood13').textContent);
+        const index = JSON.parse(document.getElementById('wood13').textContent);
+        const fire = JSON.parse(await window.orbitEmbeddedAssets.readTexture('scenery-fire'));
+        const wood = JSON.parse(window.orbitEmbeddedAssets.read('scenery-brown_planks_04'));
+        if (!index.includes('brown_planks_04') || !wood.diff || !fire.diff) {
+          throw Error('The scene asset index or individual textures are missing.');
+        }
         const caustic = document.getElementById('asset24-caustic').textContent;
         const photo = await window.orbitEmbeddedAssets.readTexture(document.querySelector('script[data-orbit-asset][id^="ph-"]').id);
         const texture = new Image();
@@ -431,7 +436,7 @@ async function runCandidateUpgrade(root) {
         photoTexture.src = 'data:image/webp;base64,' + photo;
         await photoTexture.decode();
         return {
-          forest: texture.naturalWidth, wood: Object.keys(wood).length,
+          forest: texture.naturalWidth, wood: index.length,
           caustic: caustic.length, photo: photo.length,
         };
       });

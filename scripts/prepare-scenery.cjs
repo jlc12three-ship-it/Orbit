@@ -8,12 +8,25 @@ function replace(source, before, after) {
 
 module.exports = function prepareScenery(source) {
   const edit = (before, after) => { source = replace(source, before, after); };
-  edit('let item=pack[key],v=item.models', `if(key.startsWith('orbit-')&&!pack[key]){
-  const data=window.orbitEmbeddedAssets.read(key);
-  if(!data)throw new Error('Missing scene asset: '+key);
-  pack[key]=JSON.parse(data);
+  edit('function buildSet123(name){', "let orbitSceneryKeys;\nfunction buildSet123(name){");
+  edit("const pack=JSON.parse(Qt('wood13').textContent),raw=", `const items=new Map();
+orbitSceneryKeys??=new Set(JSON.parse(Qt('wood13').textContent));
+function sceneryItem(key){
+ if(items.has(key))return items.get(key);
+ const id=key.startsWith('orbit-')?key:orbitSceneryKeys.has(key)?'scenery-'+key:null;
+ if(!id)return null;
+ const data=window.orbitEmbeddedAssets.read(id);
+ if(!data)throw new Error('Missing scene asset: '+key);
+ const item=JSON.parse(data);
+ items.set(key,item);
+ return item;
 }
-let item=pack[key],v=item.models`);
+const raw=`);
+  edit('let item=pack[key],v=item.models', "let item=sceneryItem(key);if(!item?.models?.length)throw Error('Missing scenery mesh: '+key);let v=item.models");
+  edit('let swatch=pack[worlds15[name][0]];', 'let swatch=sceneryItem(worlds15[name][0]);');
+  edit('let src=pack[id],m=', 'let src=sceneryItem(id),m=');
+  edit('const bark=new xs({map:texture(pack.bark.diff,true),normalMap:texture(pack.bark.nor,false),',
+    "const barkAsset=sceneryItem('bark');\nconst bark=new xs({map:texture(barkAsset.diff,true),normalMap:texture(barkAsset.nor,false),");
   edit('if(![\'Tavern\',\'Sky\',\'Sunset\',\'Town\',\'Road\',\'Meadow\'].includes(name)){',
     "if(!['Tavern','Sky','Sunset','Town','Road','Meadow','Reef','Abyss','Kelp','Lava','Ice','Sahara','Wastes'].includes(name)){");
   edit("if(j%3===0)scatter('rock_moss_set_0'+(j%2+1),x,z,1+rand()*1.35);",

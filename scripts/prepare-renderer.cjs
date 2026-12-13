@@ -38,11 +38,25 @@ async function loadSceneAssets(manifest) {
   const contents = gunzipSync(fs.readFileSync(archive), { maxOutputLength: total });
   if (contents.length !== total) throw new Error('Scene asset archive size mismatch');
   let offset = 0;
+  const written = new Set();
+  function writeAsset(id, contents) {
+    if (!/^[\w-]+$/.test(id) || written.has(id + '.txt')) throw Error('Invalid or duplicate scene asset: ' + id);
+    const filename = id + '.txt';
+    fs.writeFileSync(path.join(dir, filename), contents);
+    written.add(filename);
+  }
   for (const [id, length] of entries) {
-    fs.writeFileSync(path.join(dir, id + '.txt'), contents.subarray(offset, offset + length));
+    const payload = contents.subarray(offset, offset + length);
+    if (id === 'wood13') {
+      const items = Object.entries(JSON.parse(payload.toString('utf8')));
+      for (const [key, item] of items) writeAsset('scenery-' + key, JSON.stringify(item));
+      writeAsset(id, JSON.stringify(items.map(([key]) => key)));
+    } else {
+      writeAsset(id, payload);
+    }
     offset += length;
   }
-  return new Set(entries.map(([id]) => id + '.txt'));
+  return written;
 }
 
 async function prepareRenderer() {

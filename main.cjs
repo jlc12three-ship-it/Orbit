@@ -162,7 +162,7 @@ ipcMain.on('orbit-embedded-asset', (event, id) => {
 });
 ipcMain.handle('orbit-scene-texture', async (event, id) => {
   if (!fromOrbit(event) || event.sender !== desktopWindow?.webContents ||
-      typeof id !== 'string' || !/^(?:(?:ph-|envAsset-)[\w-]+|wood13)$/.test(id)) {
+      typeof id !== 'string' || !/^(?:(?:ph-|envAsset-)[\w-]+|scenery-fire)$/.test(id)) {
     throw Error('Invalid Orbit scene texture.');
   }
   return readFile(path.join(rendererDir, 'assets', id + '.txt'), 'utf8');
