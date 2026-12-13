@@ -231,6 +231,8 @@ async function exerciseEditing(viewer) {
   await viewer.getByText('Idle frame held as a static pose.', { exact: true }).waitFor();
 
   await viewer.getByRole('tab', { name: 'Paint', exact: true }).click();
+  const effects = viewer.locator('#effectPreset97').locator('..');
+  if (await effects.getAttribute('open') === null) await effects.locator('summary').click();
   const presets = viewer.getByRole('combobox', { name: 'Effect preset' });
   const status = viewer.locator('#previewNote99');
   await presets.selectOption({ label: 'Diagnostic red gradient' });
