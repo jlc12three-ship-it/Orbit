@@ -87,6 +87,17 @@ function sampledRigMesh(){
   edit('mesh.rigRanking={candidates,margin,features:', 'mesh.rigRanking={candidates:ranked,margin,ground,features:');
   edit("if(kind==='arachnid')return", "if(preferred)return [preferred,'Four grounded leg tracks · '+report];\n if(kind==='arachnid')return");
   edit('provisionalRig(candidates,mesh.rigRanking.features)', 'provisionalRig(ranked,mesh.rigRanking.features)');
+  edit('const feet2=persistence(2),feet4=persistence(4),feet8=lower.length?lower.filter(x=>x>=6).length/lower.length:0;',
+    'const feet2=ground.two,feet4=ground.four,feet8=ground.many;');
+  edit('function traceCreatureLegs(mesh,direction,side){\n const sections=creatureSections(mesh,direction,side),height=mesh.size.y;',
+    'function traceCreatureLegs(sections,height){');
+  edit(' if(count.every(Boolean)&&low[0]/count[0]>low[1]/count[1])direction.negate();',
+    ' const reverse=count.every(Boolean)&&low[0]/count[0]>low[1]/count[1];\n if(reverse)direction.negate();');
+  edit('const legs=traceCreatureLegs(mesh,direction,side);', `const legSections=reverse
+  ?sections.map(row=>row.map(part=>({...part,x:-part.x,z:-part.z})))
+  :sections;
+ const legs=traceCreatureLegs(legSections,size.y);`);
+
   edit(' const low=[0,0],count=[0,0];', ` const sections=mesh.rigSections??creatureSections(mesh,direction,side);
  const ground=mesh.rigGround??rigGroundEvidence(sections,size.y);
  const fitHeight=ground.four>=0.42?quadrupedFitHeight(sections,size.y):size.y;

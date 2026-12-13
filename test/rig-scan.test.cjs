@@ -87,3 +87,10 @@ test('four sustained hoof tracks favor Creature and antlers do not raise the tor
   assert.equal(rigAnatomyChoice([['chain', 68], ['creature', 64]], ground, 1.2).preferred, 'creature');
   assert(quadrupedFitHeight(rows, 1) < 0.7);
 });
+
+test('several contours cannot borrow persistence from the same neighboring leg', () => {
+  const feet = [-0.22, 0.22].map(x => ({ x, z: 0, w: 0.04, l: 0.04 }));
+  const split = feet.flatMap(foot => [-0.025, 0, 0.025].map(z => ({ ...foot, z })));
+  const rows = Array.from({ length: 11 }, (_, row) => row % 2 === 0 ? split : feet);
+  assert.deepEqual(rigGroundEvidence(rows, 1), { two: 1, four: 0, many: 0 });
+});

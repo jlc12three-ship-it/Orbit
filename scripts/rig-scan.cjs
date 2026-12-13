@@ -36,7 +36,7 @@ function rigSamplePlan(parts, budget = 6000) {
 }
 
 function provisionalRig(candidates, { feet2, feet4, upright }) {
-  const [[first, score], [second, alternate]] = candidates;
+  const [[first, score] = [], [second, alternate] = []] = candidates;
   if (score < 48 || score - alternate >= 8 ||
       !['humanoid', 'creature'].includes(first) ||
       !['humanoid', 'creature'].includes(second)) return null;
@@ -87,11 +87,26 @@ function rigGroundEvidence(sections, height) {
   const compact = rows.map(row => row.filter(part =>
     part.w < height * 0.26 && part.l < height * 0.31
   ));
-  const supports = compact.slice(1, -1).map((row, index) => row.filter(part =>
-    [compact[index], compact[index + 2]].every(neighbors => neighbors.some(other =>
-      Math.hypot(part.x - other.x, part.z - other.z) <= reach
-    ))
-  ));
+  function matchRows(row, neighbor) {
+    const limit = reach ** 2;
+    const pairs = row.flatMap((part, index) => neighbor.flatMap((other, otherIndex) => {
+      const distance = (part.x - other.x) ** 2 + (part.z - other.z) ** 2;
+      return distance <= limit ? [{ index, otherIndex, distance }] : [];
+    })).sort((a, b) => a.distance - b.distance);
+    const matched = new Set();
+    const used = new Set();
+    for (const { index, otherIndex } of pairs) {
+      if (matched.has(index) || used.has(otherIndex)) continue;
+      matched.add(index);
+      used.add(otherIndex);
+    }
+    return matched;
+  }
+  const supports = compact.slice(1, -1).map((row, index) => {
+    const before = matchRows(row, compact[index]);
+    const after = matchRows(row, compact[index + 2]);
+    return row.filter((_, i) => before.has(i) && after.has(i));
+  });
   const fraction = predicate => supports.filter(predicate).length / Math.max(1, supports.length);
   return {
     two: fraction(row => row.length === 2),

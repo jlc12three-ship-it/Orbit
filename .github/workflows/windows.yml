@@ -44,13 +44,13 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path release-baseline -Force | Out-Null
-          $installer = "release-baseline/Orbit-Setup-0.36.24.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.24/Orbit-Setup-0.36.24.exe" -OutFile $installer
-          if ((Get-FileHash $installer).Hash -ne "97d2ee0815a23ecd65bfd2ada01a7184d9fa6c191352af67e0b557c74b0f1195") {
+          $installer = "release-baseline/Orbit-Setup-0.36.25.exe"
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.25/Orbit-Setup-0.36.25.exe" -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne "cfc54760c44ac7d2242b5b1017208777b4dc04abcd2a1452b595a382cbb77a67") {
             throw "Upgrade test installer checksum mismatch."
           }
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.24/Orbit-Setup-0.36.24.exe.blockmap" -OutFile "$installer.blockmap"
-          if ((Get-FileHash "$installer.blockmap").Hash -ne "5f2a0cd839d605e2d1e8ede00b5c8a583f94bd46916ea678c9aab0b5b5559030") {
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.25/Orbit-Setup-0.36.25.exe.blockmap" -OutFile "$installer.blockmap"
+          if ((Get-FileHash "$installer.blockmap").Hash -ne "393c7383c9268293b5bf4919bb202ca7c393c35a5d1bdf8bb891e18a6cc49888") {
             throw "Upgrade test blockmap checksum mismatch."
           }
       - run: npm run dist
@@ -58,15 +58,15 @@ jobs:
         run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'viewer-runtime.js')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.25-Windows-candidate
+          name: Orbit-0.36.26-Windows-candidate
           path: |
-            dist/Orbit-Setup-0.36.25.exe
-            dist/Orbit-Setup-0.36.25.exe.blockmap
+            dist/Orbit-Setup-0.36.26.exe
+            dist/Orbit-Setup-0.36.26.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
   build:
-    if: github.event_name != 'pull_request' && github.ref != 'refs/tags/v0.36.25'
+    if: github.event_name != 'pull_request' && github.ref != 'refs/tags/v0.36.26'
     needs: [test, windows-upgrade-test]
     permissions:
       contents: write
