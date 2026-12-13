@@ -193,7 +193,7 @@ async function runPublishedUpgrade(root) {
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
   const dist = path.resolve('dist');
-  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.19.exe');
+  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.20.exe');
   const installDir = path.join(root, 'installed');
   const server = http.createServer(async (request, response) => {
     const filename = path.basename(new URL(request.url, 'http://localhost').pathname);
@@ -252,6 +252,11 @@ async function runCandidateUpgrade(root) {
       const themes = viewer.getByRole('combobox', { name: /Theme/ });
       assert.equal(await themes.locator('option').count(), 6);
       await themes.selectOption('forest');
+      const quality = viewer.getByRole('combobox', { name: 'Scene quality', exact: true });
+      assert.equal(await quality.inputValue(), 'standard');
+      await quality.selectOption('performance');
+      assert.equal(await viewer.evaluate(() => localStorage.getItem('orbit-scene-quality')), 'performance');
+      await quality.selectOption('standard');
       assert.equal(await viewer.locator('html').getAttribute('data-orbit-theme'), 'forest');
       await viewer.getByRole('button', { name: 'Choose Windows file defaults' }).waitFor();
       console.log('Verified integrated window controls and theme and update settings.');
@@ -269,10 +274,10 @@ async function runCandidateUpgrade(root) {
         throw error;
       }
       const assetSizes = await viewer.evaluate(async () => {
-        const forest = JSON.parse(document.getElementById('envAsset-Forest').textContent);
+        const forest = JSON.parse(await window.orbitEmbeddedAssets.readTexture('envAsset-Forest'));
         const wood = JSON.parse(document.getElementById('wood13').textContent);
         const caustic = document.getElementById('asset24-caustic').textContent;
-        const photo = document.querySelector('script[data-orbit-asset][id^="ph-"]').textContent;
+        const photo = await window.orbitEmbeddedAssets.readTexture(document.querySelector('script[data-orbit-asset][id^="ph-"]').id);
         const texture = new Image();
         texture.src = forest.diff;
         await texture.decode();

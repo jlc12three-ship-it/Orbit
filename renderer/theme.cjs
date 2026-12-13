@@ -16,6 +16,7 @@ if (typeof require === 'function') {
   });
   if (contextBridge) contextBridge.exposeInMainWorld('orbitEmbeddedAssets', {
     read: id => ipcRenderer.sendSync('orbit-embedded-asset', id),
+    readTexture: id => ipcRenderer.invoke('orbit-scene-texture', id),
   });
 }
 

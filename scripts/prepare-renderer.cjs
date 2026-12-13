@@ -33,6 +33,7 @@ try {
       require('./prepare-model-worker.cjs'),
       require('./prepare-project.cjs'),
       require('./prepare-inspect-cache.cjs'),
+      require('./prepare-scene-performance.cjs'),
     ]) html = prepare(html);
   }
   const scenery = path.join(root, '..', 'scenery');

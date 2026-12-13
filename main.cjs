@@ -1,7 +1,7 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell } = require('electron');
 const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
-const { open } = require('node:fs/promises');
+const { open, readFile } = require('node:fs/promises');
 const { createUpdates } = require('./updates.cjs');
 
 const launcherPath = path.join(__dirname, 'launcher.html');
@@ -159,6 +159,13 @@ ipcMain.on('orbit-embedded-asset', (event, id) => {
   }
   // Assigning returnValue sends the synchronous IPC reply immediately.
   event.returnValue = contents;
+});
+ipcMain.handle('orbit-scene-texture', async (event, id) => {
+  if (!fromOrbit(event) || event.sender !== desktopWindow?.webContents ||
+      typeof id !== 'string' || !/^(?:(?:ph-|envAsset-)[\w-]+|wood13)$/.test(id)) {
+    throw Error('Invalid Orbit scene texture.');
+  }
+  return readFile(path.join(rendererDir, 'assets', id + '.txt'), 'utf8');
 });
 handleOrbit('orbit-next-model', async () => {
   const file = models.shift();
