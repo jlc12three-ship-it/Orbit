@@ -29,11 +29,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright-core
-      - name: Create minimal renderer for installer testing
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path renderer -Force | Out-Null
-          '<!doctype html><title>Orbit update test</title><header><small></small></header><button id="settings9" onclick="document.querySelector(''dialog'').showModal()">Settings</button><dialog class="dialog194"><h3>Settings</h3><form method="dialog"><button>Close</button></form></dialog>' | Set-Content renderer/index.html
       - run: node scripts/windows-upgrade.cjs
   windows-release-candidate:
     if: github.event_name == 'pull_request' && github.head_ref == 'desktop-engine'
@@ -45,57 +40,35 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright-core
-      - name: Recover the shipped renderer from the previous Windows release
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path release-baseline -Force | Out-Null
-          $installer = "release-baseline/Orbit-Setup-0.36.3.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.3/Orbit-Setup-0.36.3.exe" -OutFile $installer
-          if ((Get-FileHash $installer).Hash -ne "222437f2a84e9cd6c66b06d8dc803c9d06faa48b08ced8dce94a540125c88218") {
-            throw "Previous installer checksum mismatch."
-          }
-          $sevenZip = "$env:ProgramFiles/7-Zip/7z.exe"
-          & $sevenZip e $installer '$PLUGINSDIR/app-64.7z' '-orelease-baseline' -y
-          if ($LASTEXITCODE -ne 0) { throw "Could not unpack the previous installer." }
-          & $sevenZip e release-baseline/app-64.7z resources/app.asar '-orelease-baseline' -y
-          if ($LASTEXITCODE -ne 0) { throw "Could not recover the previous app archive." }
-          node -e "require('node:fs').writeFileSync('renderer/index.html', require('@electron/asar').extractFile('release-baseline/app.asar', 'renderer/index.html'))"
-          if ((Get-FileHash renderer/index.html).Hash -ne "065e6a150f383a9fcf71afeadc9053c1dadd7a130460c021ccac335f1a674a60") {
-            throw "Renderer checksum mismatch."
-          }
       - name: Download and verify the previous installer for the upgrade test
         shell: pwsh
         run: |
-          $installer = "release-baseline/Orbit-Setup-0.36.23.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.23/Orbit-Setup-0.36.23.exe" -OutFile $installer
-          if ((Get-FileHash $installer).Hash -ne "aae85c6126656d8b08a6ee12b30a770da20b10578daef66135210a251396f9ea") {
+          $installer = "release-baseline/Orbit-Setup-0.36.24.exe"
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.24/Orbit-Setup-0.36.24.exe" -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne "97d2ee0815a23ecd65bfd2ada01a7184d9fa6c191352af67e0b557c74b0f1195") {
             throw "Upgrade test installer checksum mismatch."
           }
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.23/Orbit-Setup-0.36.23.exe.blockmap" -OutFile "$installer.blockmap"
-          if ((Get-FileHash "$installer.blockmap").Hash -ne "2c75c430d9f471714abb534a4fc33f65db80e10cc6f0865cf6219aae294484fe") {
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.24/Orbit-Setup-0.36.24.exe.blockmap" -OutFile "$installer.blockmap"
+          if ((Get-FileHash "$installer.blockmap").Hash -ne "5f2a0cd839d605e2d1e8ede00b5c8a583f94bd46916ea678c9aab0b5b5559030") {
             throw "Upgrade test blockmap checksum mismatch."
           }
       - run: npm run dist
       - name: Verify the packaged viewer entry point
-        run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
+        run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'viewer-runtime.js')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.24-Windows-candidate
+          name: Orbit-0.36.25-Windows-candidate
           path: |
-            dist/Orbit-Setup-0.36.24.exe
-            dist/Orbit-Setup-0.36.24.exe.blockmap
+            dist/Orbit-Setup-0.36.25.exe
+            dist/Orbit-Setup-0.36.25.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
   build:
-    if: github.event_name != 'pull_request' && github.ref != 'refs/tags/v0.36.24'
+    if: github.event_name != 'pull_request' && github.ref != 'refs/tags/v0.36.25'
     needs: [test, windows-upgrade-test]
     permissions:
       contents: write
-    environment: orbit-build
-    env:
-      ORBIT_RENDERER_URL: ${{ secrets.ORBIT_RENDERER_URL }}
-      ORBIT_RENDERER_SHA256: ${{ vars.ORBIT_RENDERER_SHA256 }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -103,17 +76,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm install
-      - name: Fetch and verify the renderer
-        shell: pwsh
-        run: |
-          if (!$env:ORBIT_RENDERER_URL -or $env:ORBIT_RENDERER_SHA256 -notmatch '^[0-9a-fA-F]{64}$') {
-            throw "Configure ORBIT_RENDERER_URL and ORBIT_RENDERER_SHA256 in the orbit-build environment."
-          }
-          New-Item -ItemType Directory -Path renderer -Force | Out-Null
-          Invoke-WebRequest -Uri $env:ORBIT_RENDERER_URL -OutFile renderer/index.html
-          if ((Get-FileHash renderer/index.html -Algorithm SHA256).Hash -ne $env:ORBIT_RENDERER_SHA256) {
-            throw "Renderer checksum mismatch."
-          }
       - run: npm run dist
       - name: Verify Windows update assets
         shell: pwsh

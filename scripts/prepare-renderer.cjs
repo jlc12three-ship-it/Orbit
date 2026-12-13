@@ -1,43 +1,87 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const root = path.join(__dirname, '..', 'renderer');
-const input = path.join(root, 'index.html');
-const generated = path.join(root, 'generated');
-const output = path.join(generated, 'index.html');
-const dir = path.join(root, 'assets');
+const { createHash, randomUUID } = require('node:crypto');
+const { Readable } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
+const { gunzipSync } = require('node:zlib');
 
-try {
-  // Latin-1 round-trips every source byte, including UTF-8 markup.
-  const source = fs.readFileSync(input).toString('latin1');
+const root = path.join(__dirname, '..', 'renderer');
+const generated = path.join(root, 'generated');
+const dir = path.join(root, 'assets');
+const runtimeTag = '<script src="viewer-runtime.js"></script>';
+
+async function checksum(file) {
+  const hash = createHash('sha256');
+  for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+async function loadSceneAssets(manifest) {
+  const cache = path.join(root, '.cache');
+  const archive = path.join(cache, manifest.sha256 + '.gz');
+  if (!fs.existsSync(archive) || await checksum(archive) !== manifest.sha256) {
+    fs.mkdirSync(cache, { recursive: true });
+    const temporary = archive + '.' + randomUUID();
+    try {
+      const response = await fetch(manifest.url, { signal: AbortSignal.timeout(300000) });
+      if (!response.ok) throw new Error(`Scene asset download failed (HTTP ${response.status})`);
+      await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(temporary));
+      if (await checksum(temporary) !== manifest.sha256) throw new Error('Scene asset archive checksum mismatch');
+      fs.renameSync(temporary, archive);
+    } finally {
+      fs.rmSync(temporary, { force: true });
+    }
+  }
+
+  const entries = Object.entries(manifest.files);
+  const total = entries.reduce((sum, [, length]) => sum + length, 0);
+  const contents = gunzipSync(fs.readFileSync(archive), { maxOutputLength: total });
+  if (contents.length !== total) throw new Error('Scene asset archive size mismatch');
+  let offset = 0;
+  for (const [id, length] of entries) {
+    fs.writeFileSync(path.join(dir, id + '.txt'), contents.subarray(offset, offset + length));
+    offset += length;
+  }
+  return new Set(entries.map(([id]) => id + '.txt'));
+}
+
+async function prepareRenderer() {
   fs.mkdirSync(dir, { recursive: true });
   fs.mkdirSync(generated, { recursive: true });
   fs.copyFileSync(path.join(root, 'theme.css'), path.join(generated, 'theme.css'));
-  // Extract inert data first so renderer edits only scan the executable HTML.
-  const assetFiles = new Set();
-  let html = source.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi, (tag, open, contents, close) => {
-    const id = /\bid="([\w-]+)"/.exec(open)?.[1];
-    if (!id || contents.length < 128 * 1024 || !/\btype="application\/(?:json|octet-stream)"/.test(open)) return tag;
-    const filename = id + '.txt';
-    if (assetFiles.has(filename)) throw new Error('Duplicate renderer asset: ' + id);
-    assetFiles.add(filename);
-    fs.writeFileSync(path.join(dir, filename), contents, 'latin1');
-    return open.slice(0, -1) + ' data-orbit-asset>' + close;
-  });
-  if (html.includes('function sampledRigMesh(){')) {
-    for (const prepare of [
-      require('./prepare-rig-scan.cjs'),
-      require('./prepare-scenery.cjs'),
-      require('./prepare-paint.cjs'),
-      require('./prepare-paint-history.cjs'),
-      require('./prepare-performance.cjs'),
-      require('./prepare-model-worker.cjs'),
-      require('./prepare-project.cjs'),
-      require('./prepare-inspect-cache.cjs'),
-      require('./prepare-scene-performance.cjs'),
-      require('./prepare-cinema-export.cjs'),
-      require('./prepare-rig-worker.cjs'),
-    ]) html = prepare(html);
+  const smoke = process.argv.includes('--smoke-test');
+  if (smoke) {
+    fs.writeFileSync(path.join(generated, 'index.html'), '<!doctype html><title>Orbit update test</title><header><small></small></header><button id="settings9" onclick="document.querySelector(\'dialog\').showModal()">Settings</button><dialog class="dialog194"><h3>Settings</h3><form method="dialog"><button>Close</button></form></dialog>');
+    fs.rmSync(path.join(generated, 'viewer-runtime.js'), { force: true });
+    return;
   }
+
+  // Latin-1 preserves the original UTF-8 bytes through the existing source transforms.
+  const markup = fs.readFileSync(path.join(root, 'viewer.html'), 'latin1');
+  const runtime = fs.readFileSync(path.join(root, 'viewer-runtime.js'), 'latin1');
+  if (!markup.includes(runtimeTag)) throw new Error('Viewer runtime script is missing from the markup');
+  let html = markup.replace(runtimeTag, () => '<script>' + runtime + '</script>');
+  for (const prepare of [
+    require('./prepare-rig-scan.cjs'),
+    require('./prepare-scenery.cjs'),
+    require('./prepare-paint.cjs'),
+    require('./prepare-paint-history.cjs'),
+    require('./prepare-performance.cjs'),
+    require('./prepare-model-worker.cjs'),
+    require('./prepare-project.cjs'),
+    require('./prepare-inspect-cache.cjs'),
+    require('./prepare-scene-performance.cjs'),
+    require('./prepare-cinema-export.cjs'),
+    require('./prepare-rig-worker.cjs'),
+  ]) html = prepare(html);
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html);
+  if (!script || !script[1].startsWith('\n(()=>')) throw new Error('Could not find the prepared viewer runtime');
+  html = html.replace(script[0], runtimeTag);
+
+  const manifest = require('../renderer/scene-assets.json');
+  const markers = [...html.matchAll(/<script\b[^>]*\bid="([\w-]+)"[^>]* data-orbit-asset>/g)].map(match => match[1]);
+  if (markers.join() !== Object.keys(manifest.files).join()) throw new Error('Viewer scene asset references do not match the manifest');
+  const assetFiles = await loadSceneAssets(manifest);
   const scenery = path.join(root, '..', 'scenery');
   for (const item of fs.readdirSync(scenery)) {
     if (!/^orbit-[a-z]+\.json$/.test(item)) continue;
@@ -47,17 +91,19 @@ try {
     fs.copyFileSync(path.join(scenery, item), path.join(dir, filename));
   }
   const hook = '<script>for(const asset of document.querySelectorAll("script[data-orbit-asset]")){Object.defineProperty(asset,"textContent",{get(){return window.orbitEmbeddedAssets.read(asset.id)}})}</script>';
-  // All inert payloads precede the renderer bundle in the standalone HTML.
   const lastAsset = html.lastIndexOf('data-orbit-asset>');
-  const end = lastAsset < 0 ? 0 : html.indexOf('</script>', lastAsset) + '</script>'.length;
-  fs.writeFileSync(output, end ? html.slice(0, end) + hook + html.slice(end) : html, 'latin1');
+  const end = html.indexOf('</script>', lastAsset) + '</script>'.length;
+  fs.writeFileSync(path.join(generated, 'index.html'), html.slice(0, end) + hook + html.slice(end), 'latin1');
+  fs.writeFileSync(path.join(generated, 'viewer-runtime.js'), script[1], 'latin1');
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.isFile() && /^[\w-]+\.txt$/.test(entry.name) && !assetFiles.has(entry.name)) {
       fs.unlinkSync(path.join(dir, entry.name));
     }
   }
-  console.log(`Orbit renderer HTML: ${Buffer.byteLength(html, 'latin1')} bytes (source: ${source.length}).`);
-} catch (error) {
+  console.log(`Orbit renderer built from versioned markup and JavaScript (${assetFiles.size} external assets).`);
+}
+
+prepareRenderer().catch(error => {
   console.error(`Could not prepare the Orbit renderer: ${error.message}`);
   process.exitCode = 1;
-}
+});

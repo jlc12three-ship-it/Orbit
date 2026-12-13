@@ -192,7 +192,7 @@ async function runPublishedUpgrade(root) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.23';
+  const baselineVersion = '0.36.24';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -468,7 +468,7 @@ async function run() {
 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
-    execFileSync(process.execPath, ['scripts/prepare-renderer.cjs'], { stdio: 'inherit' });
+    execFileSync(process.execPath, ['scripts/prepare-renderer.cjs', '--smoke-test'], { stdio: 'inherit' });
     // Exercise the actual installer and updater without needing release assets or credentials.
     // The local feed serves the full installer when differential downloads are unavailable.
     const manifest = JSON.parse(originalManifest);
