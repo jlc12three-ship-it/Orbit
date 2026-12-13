@@ -31,6 +31,14 @@ async function applyPhotoAssets(name,token){`);
       floor.material.emissiveIntensity=2.6;floor.material.needsUpdate=true;world134();gi=true;
     }).catch(error=>{if(token===envToken122)Qt('envStatus122').textContent=error.message;});`);
 
+  edit("const count=id==='grass_medium_02'?210:600;",
+    "const standardCount=id==='grass_medium_02'?210:600;\n const count=scenePerformance?Math.round(standardCount*.45):standardCount;");
+  edit('const [u,y,v]=part.p.subarray(j,j+3),nx=part.n[j],ny=part.n[j+1],nz=part.n[j+2];',
+    'const u=part.p[j],y=part.p[j+1],v=part.p[j+2],nx=part.n[j],ny=part.n[j+1],nz=part.n[j+2];');
+  edit('world134();gi=true;if(worlds15[name]){', `Qt('envStatus122').dataset.grassTriangles=String(set123.children.reduce(
+  (total,mesh)=>total+(mesh.userData.grass24?mesh.geometry.index.count/3:0),0));
+world134();gi=true;if(worlds15[name]){`);
+
   edit('function Nh(){', `const sceneQualityKey='orbit-scene-quality';
 let scenePerformance=false;
 try{scenePerformance=localStorage.getItem(sceneQualityKey)==='performance';}catch{}
@@ -60,6 +68,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   scenePerformance=select.value==='performance';
   try{localStorage.setItem(sceneQualityKey,select.value);}catch{}
   applySceneQuality();
+  if(['Road','Swamp','Forest','Meadow'].includes(setName123)){setName123='';environment();}
  };
  label.append(select);close.before(label);
 });

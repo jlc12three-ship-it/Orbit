@@ -251,7 +251,7 @@ async function exerciseEditing(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.33';
+  const baselineVersion = '0.36.34';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -446,14 +446,20 @@ async function runCandidateUpgrade(root) {
       viewer.on('pageerror', error => sceneryErrors.push(error.message));
       for (const scene of ['Reef', 'Abyss', 'Kelp', 'Lava', 'Ice', 'Tavern', 'Town', 'Road', 'Ruins', 'Sahara', 'Wastes']) {
         console.log('Checking scene ' + scene);
-        const assetCount = await viewer.evaluate(name => {
+        const sceneryStats = await viewer.evaluate(name => {
           const select = document.getElementById('env122');
           if (![...select.options].some(option => option.value === name)) throw Error('Missing scene ' + name);
           select.value = name;
           select.dispatchEvent(new Event('change', { bubbles: true }));
-          return Number(document.getElementById('envStatus122').dataset.sceneAssets);
+          const status = document.getElementById('envStatus122');
+          return { assets: Number(status.dataset.sceneAssets), grass: Number(status.dataset.grassTriangles) };
         }, scene);
-        assert(assetCount > 0, `No visible scenery meshes for ${scene}`);
+        assert(sceneryStats.assets > 0, `No visible scenery meshes for ${scene}`);
+        if (scene === 'Road') {
+          assert(sceneryStats.grass > 0 && sceneryStats.grass < 50000,
+            `Unexpected Road grass budget: ${sceneryStats.grass} triangles`);
+          console.log(`Verified Road grass in Performance mode: ${sceneryStats.grass} triangles.`);
+        }
         assert.deepEqual(sceneryErrors, [], 'Renderer error while loading ' + scene);
       }
       const packagedScenery = await viewer.evaluate(() => [
