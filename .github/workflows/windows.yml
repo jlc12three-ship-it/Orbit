@@ -31,7 +31,7 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright-core
       - run: node scripts/windows-upgrade.cjs
   windows-release-candidate:
-    if: (github.event_name == 'pull_request' && github.head_ref == 'desktop-engine') || github.ref == 'refs/heads/release/v0.36.34'
+    if: github.event_name == 'pull_request' && github.head_ref == 'desktop-engine'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -67,19 +67,27 @@ jobs:
       - run: node scripts/windows-upgrade.cjs --candidate
   build:
     if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.36.34'
-    needs: [test, windows-upgrade-test, windows-release-candidate]
+    needs: [test, windows-upgrade-test]
     permissions:
       contents: write
+      actions: read
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/download-artifact@v4
-        with:
-          name: Orbit-0.36.34-Windows-candidate
-          path: dist
+      - name: Verify and download the passing Windows candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tested = gh run view 49099829006 --json headSha,conclusion | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $tested.conclusion -ne "success" -or $tested.headSha -ne "4cf3801d05db2fc05e3d3f033ed41e713d97185e") {
+            throw "Candidate workflow did not pass on the expected source commit."
+          }
+          gh run download 49099829006 --name Orbit-0.36.34-Windows-candidate --dir dist
+          if ($LASTEXITCODE -ne 0) { throw "Could not download the verified Windows candidate." }
       - name: Verify Windows update assets
         shell: pwsh
         run: |
