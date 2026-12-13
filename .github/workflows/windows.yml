@@ -66,25 +66,29 @@ jobs:
       - name: Download and verify the previous installer for the upgrade test
         shell: pwsh
         run: |
-          $installer = "release-baseline/Orbit-Setup-0.36.22.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.22/Orbit-Setup-0.36.22.exe" -OutFile $installer
-          if ((Get-FileHash $installer).Hash -ne "ee249352dbda097eefd4873a4049bba417c74abb57fa3b4166eb83eeecb04d6a") {
+          $installer = "release-baseline/Orbit-Setup-0.36.23.exe"
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.23/Orbit-Setup-0.36.23.exe" -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne "aae85c6126656d8b08a6ee12b30a770da20b10578daef66135210a251396f9ea") {
             throw "Upgrade test installer checksum mismatch."
+          }
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.23/Orbit-Setup-0.36.23.exe.blockmap" -OutFile "$installer.blockmap"
+          if ((Get-FileHash "$installer.blockmap").Hash -ne "2c75c430d9f471714abb534a4fc33f65db80e10cc6f0865cf6219aae294484fe") {
+            throw "Upgrade test blockmap checksum mismatch."
           }
       - run: npm run dist
       - name: Verify the packaged viewer entry point
         run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.23-Windows-candidate
+          name: Orbit-0.36.24-Windows-candidate
           path: |
-            dist/Orbit-Setup-0.36.23.exe
-            dist/Orbit-Setup-0.36.23.exe.blockmap
+            dist/Orbit-Setup-0.36.24.exe
+            dist/Orbit-Setup-0.36.24.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
   build:
-    if: github.event_name != 'pull_request' && github.ref != 'refs/tags/v0.36.23'
+    if: github.event_name != 'pull_request' && github.ref != 'refs/tags/v0.36.24'
     needs: [test, windows-upgrade-test]
     permissions:
       contents: write

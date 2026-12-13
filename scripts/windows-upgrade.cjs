@@ -83,13 +83,13 @@ async function exerciseUpgrade(installDir, firstInstaller, targetVersion, viewer
   }
 }
 
-async function exercisePublishedUpgrade(installDir, firstInstaller, targetVersion, feed) {
+async function exercisePublishedUpgrade(installDir, firstInstaller, targetVersion, feed, terrainValue) {
   const executable = install(installDir, firstInstaller);
   const tempDir = path.join(process.env.LOCALAPPDATA, 'Temp');
   await fs.mkdir(tempDir, { recursive: true });
   if (feed) {
     await fs.writeFile(path.join(installDir, 'resources', 'app-update.yml'),
-      `provider: generic\nurl: ${feed}\nupdaterCacheDirName: orbit-ci-updater\n`);
+      `provider: generic\nurl: ${feed.url}\nuseMultipleRangeRequest: false\nupdaterCacheDirName: ${feed.cacheName}\n`);
     console.log(`Install volume ${path.parse(installDir).root}, temp volume ${path.parse(tempDir).root}`);
   }
   const args = ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1'];
@@ -130,10 +130,10 @@ async function exercisePublishedUpgrade(installDir, firstInstaller, targetVersio
       await viewer.getByText('Recover across update.obj', { exact: true }).waitFor();
       await viewer.locator('#settings9').click();
       await exerciseUpdateScreen(viewer.locator('dialog[open]'), child, executable, targetVersion, () =>
-        viewer.evaluate(() => {
+        viewer.evaluate(value => {
           // Write a value without a change event so the restart hook has to capture it.
-          document.getElementById('terrain122').value = '3.4';
-        }));
+          document.getElementById('terrain122').value = value;
+        }, terrainValue));
 
       return;
     }
@@ -192,26 +192,104 @@ async function runPublishedUpgrade(root) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
+  const baselineVersion = '0.36.23';
+  const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
-  const firstInstaller = path.resolve('release-baseline', 'Orbit-Setup-0.36.22.exe');
+  const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
+  const candidateName = `Orbit-Setup-${targetVersion}.exe`;
   const installDir = path.join(root, 'installed');
+  const requests = [];
   const server = http.createServer(async (request, response) => {
-    const filename = path.basename(new URL(request.url, 'http://localhost').pathname);
+    const [, scenario, filename] = new URL(request.url, 'http://localhost').pathname.split('/');
+    const entry = { scenario, filename, status: 404, bytes: 0 };
+    requests.push(entry);
     try {
-      const file = path.join(dist, filename);
-      const info = await fs.stat(file);
-      response.writeHead(200, { 'Content-Length': info.size });
-      if (request.method === 'HEAD') response.end();
-      else require('node:fs').createReadStream(file).pipe(response);
+      const oldBlockmap = filename === path.basename(firstInstaller) + '.blockmap';
+      if (!oldBlockmap && !['latest.yml', candidateName, candidateName + '.blockmap'].includes(filename)) {
+        response.writeHead(entry.status).end();
+        return;
+      }
+      const file = path.join(oldBlockmap ? baseline : dist, filename);
+      const { size } = await fs.stat(file);
+      const range = request.headers.range;
+      const match = /^bytes=(\d+)-(\d+)$/.exec(range ?? '');
+      const start = match ? Number(match[1]) : 0;
+      const end = match ? Number(match[2]) : size - 1;
+      if (range && (!match || start > end || end >= size || scenario === 'fallback')) {
+        entry.status = 416;
+        response.writeHead(entry.status, { 'Content-Range': `bytes */${size}` }).end();
+        return;
+      }
+
+      entry.status = range ? 206 : 200;
+      const headers = { 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes' };
+      if (range) headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+      response.writeHead(entry.status, headers);
+      if (request.method === 'HEAD') {
+        response.end();
+        return;
+      }
+      const stream = require('node:fs').createReadStream(file, { start, end });
+      stream.on('data', chunk => { entry.bytes += chunk.length; });
+      stream.on('error', error => response.destroy(error));
+      response.on('close', () => stream.destroy());
+      stream.pipe(response);
     } catch {
-      response.writeHead(404).end();
+      response.writeHead(entry.status).end();
     }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  try {
-    await exercisePublishedUpgrade(installDir, firstInstaller, targetVersion,
-      `http://127.0.0.1:${server.address().port}/`);
+  async function verifyDownload(scenario, terrainValue) {
+    const cacheName = `orbit-ci-updater-${scenario}`;
+    const cache = path.join(process.env.LOCALAPPDATA, cacheName);
+    await fs.mkdir(cache, { recursive: true });
+    // A prior successful updater install leaves this installer in the cache.
+    await fs.copyFile(firstInstaller, path.join(cache, 'installer.exe'));
+    await exercisePublishedUpgrade(installDir, firstInstaller, targetVersion, {
+      url: `http://127.0.0.1:${server.address().port}/${scenario}/`, cacheName,
+    }, terrainValue);
     spawnSync('taskkill.exe', ['/IM', 'Orbit.exe', '/T', '/F'], { stdio: 'ignore' });
+
+    const downloads = requests.filter(entry => entry.scenario === scenario);
+    for (const blockmap of [path.basename(firstInstaller), candidateName]) {
+      assert(downloads.some(entry => entry.filename === blockmap + '.blockmap' && entry.bytes > 0),
+        `${scenario}: missing ${blockmap}.blockmap download`);
+    }
+    const installer = downloads.filter(entry => entry.filename === candidateName);
+    const size = (await fs.stat(path.join(dist, candidateName))).size;
+    if (scenario === 'differential') {
+      const bytes = installer.reduce((sum, entry) => sum + entry.bytes, 0);
+      assert(installer.length && installer.every(entry => entry.status === 206));
+      assert(bytes > 0 && bytes < size, `Differential download transferred ${bytes} of ${size} bytes`);
+      console.log(`Differential installer downloaded ${bytes} of ${size} bytes.`);
+    } else {
+      assert(installer.some(entry => entry.status === 416), 'The range request was not exercised.');
+      assert(installer.some(entry => entry.status === 200 && entry.bytes === size), 'The full installer was not downloaded.');
+      console.log(`Range failure fell back to the full ${size}-byte installer.`);
+    }
+  }
+
+  async function verifyRecovery(viewer, terrainValue) {
+    await viewer.locator('#settings9').click();
+    await viewer.getByRole('button', { name: 'Restore last session', exact: true }).click();
+    await viewer.getByText('Recover across update.obj', { exact: true }).waitFor();
+    await viewer.getByText('Project opened.', { exact: true }).waitFor();
+    assert.equal(await viewer.locator('#terrain122').inputValue(), terrainValue);
+    await viewer.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
+    console.log('Verified that the pre-restart recovery copy survives the Windows update.');
+  }
+
+  try {
+    await verifyDownload('differential', '3.6');
+    const differentialApp = await electron.launch({ executablePath: path.join(installDir, 'Orbit.exe') });
+    try {
+      const viewer = await differentialApp.firstWindow();
+      await viewer.waitForURL('**/renderer/index.html');
+      await verifyRecovery(viewer, '3.6');
+    } finally {
+      await differentialApp.close();
+    }
+    await verifyDownload('fallback', '3.4');
     const executable = path.join(installDir, 'Orbit.exe');
     const stl = path.join(root, 'Orbit model.stl');
     const obj = path.join(root, 'Orbit second.obj');
@@ -228,13 +306,7 @@ async function runCandidateUpgrade(root) {
       const viewer = await app.firstWindow();
       await viewer.waitForURL('**/renderer/index.html');
       await viewer.getByText('Orbit model.stl', { exact: true }).waitFor();
-      await viewer.locator('#settings9').click();
-      await viewer.getByRole('button', { name: 'Restore last session', exact: true }).click();
-      await viewer.getByText('Recover across update.obj', { exact: true }).waitFor();
-      await viewer.getByText('Project opened.', { exact: true }).waitFor();
-      assert.equal(await viewer.locator('#terrain122').inputValue(), '3.4');
-      console.log('Verified that the pre-restart recovery copy survives the Windows update.');
-      await viewer.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
+      await verifyRecovery(viewer, '3.4');
       const parsing = viewer.waitForEvent('worker', { timeout: 30000 });
       const subsequent = spawn(executable, [obj], { stdio: 'ignore' });
       assert.match((await parsing).url(), /^blob:/);
