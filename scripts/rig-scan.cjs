@@ -150,8 +150,11 @@ function traceCreatureLegs(sections,height){
  const legs=new Map();
  const eligible=tracks.filter(track=>track.path.length>=6&&track.path.at(-1).row>=12);
  for(const track of eligible){
-  const path=track.path,base=path[Math.min(2,path.length-1)],last=path.at(-1),mid=path[Math.floor(path.length*.6)];
-  const front=mid.z>=0,left=mid.x<0;
+  const path=track.path,base=path[2],last=path.at(-1);
+  // Classify the leg by its attachment near the body. Paw and knee positions can cross the centreline.
+  const attachment = path.slice(-3);
+  const front = attachment.filter(point => point.z >= 0).length >= 2;
+  const left = attachment.filter(point => point.x < 0).length >= 2;
   const key=(front?0:2)+(left?0:1);
   const score=path.length+(last.row-base.row)*.35-base.row*.65;
   if((legs.get(key)?.score??-Infinity)<score)legs.set(key,{path,score});

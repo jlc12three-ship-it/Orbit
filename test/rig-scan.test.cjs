@@ -110,3 +110,16 @@ test('a raised paw counts when its leg reaches the body and transient geometry d
   const shortProp = sections.map((row, index) => index >= 11 ? row.slice(0, 3) : row);
   assert.equal(classify(shortProp).preferred, null);
 });
+
+test('a creature leg that crosses the centreline keeps its body attachment side', () => {
+  const sections = Array.from({ length: 18 }, (_, row) => {
+    const leftFront = row < 12 ? 0.06 : 0.06 - (row - 11) * 0.038;
+    return [[leftFront, 0.22], [0.23, 0.25], [-0.21, -0.24], [0.21, -0.24]]
+      .map(([x, z]) => ({ row, x, z, w: 0.06, l: 0.08, area: 0.0048 }));
+  });
+  const legs = traceCreatureLegs(sections, 1);
+  assert.equal(legs.size, 4);
+  assert(legs.get(0).path[0].x > 0);
+  assert(legs.get(0).path.at(-1).x < 0);
+  assert(legs.get(1).path.every(point => point.x > 0.2));
+});
