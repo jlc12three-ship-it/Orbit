@@ -108,23 +108,67 @@ function rigGroundEvidence(sections, height) {
     return row.filter((_, i) => before.has(i) && after.has(i));
   });
   const fraction = predicate => supports.filter(predicate).length / Math.max(1, supports.length);
+  const quadrants = row => new Set(row.map(part => Number(part.x >= 0) + 2 * Number(part.z >= 0))).size;
   return {
     two: fraction(row => row.length === 2),
-    four: fraction(row => row.length === 4 &&
-      new Set(row.map(part => Number(part.x >= 0) + 2 * Number(part.z >= 0))).size === 4),
+    three: fraction(row => row.length === 3 && quadrants(row) === 3),
+    four: fraction(row => row.length === 4 && quadrants(row) === 4),
     many: fraction(row => row.length >= 6 &&
       row.filter(part => part.x < 0).length >= 3 &&
       row.filter(part => part.x > 0).length >= 3)
   };
 }
 
-function rigAnatomyChoice(candidates, ground, heightToLength) {
+function traceCreatureLegs(sections,height){
+ const tracks=[];
+ for(const [row,contours] of sections.entries()){
+  const links=[],used=new Set(),advanced=new Set();
+  for(const track of tracks){
+   const tail=track.path.at(-1),gap=row-tail.row;
+   if(gap>3)continue;
+   const prev=track.path.at(-2)??tail;
+   const predictedX=tail.x+(tail.x-prev.x)*.65;
+   const predictedZ=tail.z+(tail.z-prev.z)*.65;
+   for(const next of contours){
+    const distance=Math.hypot(predictedX-next.x,predictedZ-next.z);
+    // A merged torso contour must not pull two neighboring legs into the same joint.
+    const change=next.area/tail.area;
+    if(next.w>height*.33||next.l>height*.48||change>3.1||distance>height*(.055+gap*.027))continue;
+    links.push({track,next,cost:distance/height+.023*Math.abs(Math.log(change))});
+   }
+  }
+  links.sort((a,b)=>a.cost-b.cost);
+  for(const {track,next} of links){
+   if(used.has(next)||advanced.has(track))continue;
+   used.add(next);advanced.add(track);track.path.push(next);
+  }
+  // Allow raised paws to start above the ground, but never start tracking a torso slice.
+  if(row<10)for(const next of contours){
+   if(!used.has(next)&&next.w<height*.26&&next.l<height*.41)tracks.push({path:[next]});
+  }
+ }
+ const legs=new Map();
+ const eligible=tracks.filter(track=>track.path.length>=6&&track.path.at(-1).row>=12);
+ for(const track of eligible){
+  const path=track.path,base=path[Math.min(2,path.length-1)],last=path.at(-1),mid=path[Math.floor(path.length*.6)];
+  const front=mid.z>=0,left=mid.x<0;
+  const key=(front?0:2)+(left?0:1);
+  const score=path.length+(last.row-base.row)*.35-base.row*.65;
+  if((legs.get(key)?.score??-Infinity)<score)legs.set(key,{path,score});
+ }
+ return legs;
+}
+
+function rigAnatomyChoice(candidates, ground, heightToLength, tracedLegs = 0) {
   const arachnid = ground.many >= 0.57 && heightToLength <= 0.85;
   const ranked = candidates.filter(([kind]) => kind !== 'arachnid' || arachnid);
-  const quadruped = ground.four >= 0.42 && ground.four > ground.two;
+  const planted = ground.four >= 0.42 && ground.four > ground.two;
+  const raised = ground.three >= 0.42 && ground.three > ground.two && tracedLegs === 4;
+  const quadruped = planted || raised;
   return {
     ranked,
-    preferred: quadruped && ranked[0][0] !== 'arachnid' ? 'creature' : null
+    preferred: quadruped && ranked[0][0] !== 'arachnid' ? 'creature' : null,
+    raised: raised && !planted
   };
 }
 
@@ -138,5 +182,5 @@ function quadrupedFitHeight(sections, height) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight };
+  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs };
 }

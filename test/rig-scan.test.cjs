@@ -58,7 +58,7 @@ test('a continuous narrow extension adds three tail joints while broad or broken
   assert.deepEqual(scan(samples.map(([x, y, z]) => [(x - 0.5) * 5 + 0.5, y, z])), []);
 });
 
-const { rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight } = require('../scripts/rig-scan.cjs');
+const { rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs } = require('../scripts/rig-scan.cjs');
 
 test('the bat screenshot scores resolve to humanoid when extra islands are transient', () => {
   const scores = [['arachnid', 68], ['humanoid', 66], ['creature', 38], ['chain', 20], ['ooze', 14]];
@@ -92,5 +92,21 @@ test('several contours cannot borrow persistence from the same neighboring leg',
   const feet = [-0.22, 0.22].map(x => ({ x, z: 0, w: 0.04, l: 0.04 }));
   const split = feet.flatMap(foot => [-0.025, 0, 0.025].map(z => ({ ...foot, z })));
   const rows = Array.from({ length: 11 }, (_, row) => row % 2 === 0 ? split : feet);
-  assert.deepEqual(rigGroundEvidence(rows, 1), { two: 1, four: 0, many: 0 });
+  assert.deepEqual(rigGroundEvidence(rows, 1), { two: 1, three: 0, four: 0, many: 0 });
+});
+
+test('a raised paw counts when its leg reaches the body and transient geometry does not', () => {
+  const locations = [[-0.2, -0.3], [0.2, -0.3], [-0.2, 0.3], [0.2, 0.3]];
+  const sections = Array.from({ length: 18 }, (_, row) => locations.flatMap(([x, z], i) =>
+    i === 3 && row < 7 ? [] : [{ row, x, z, w: 0.08, l: 0.1, area: 0.008 }]));
+  const candidates = [['chain', 65], ['creature', 60], ['humanoid', 54]];
+  const ground = rigGroundEvidence(sections, 1);
+  assert(ground.three >= 0.42);
+  assert(ground.four < 0.42);
+
+  const classify = rows => rigAnatomyChoice(candidates, ground, 1, traceCreatureLegs(rows, 1).size);
+  assert.equal(classify(sections).preferred, 'creature');
+  assert.equal(classify(sections).raised, true);
+  const shortProp = sections.map((row, index) => index >= 11 ? row.slice(0, 3) : row);
+  assert.equal(classify(shortProp).preferred, null);
 });
