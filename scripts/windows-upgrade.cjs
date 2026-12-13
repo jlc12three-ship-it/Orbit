@@ -405,6 +405,7 @@ async function runCandidateUpgrade(root) {
       assert.equal(await viewer.locator('html').getAttribute('data-orbit-theme'), 'forest');
       await viewer.getByRole('button', { name: 'Choose Windows file defaults' }).waitFor();
       console.log('Verified integrated window controls and theme and update settings.');
+      await quality.selectOption('performance');
       await viewer.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
       viewer.on('pageerror', error => console.error('Orbit renderer:', error.message));
       await viewer.locator('#env122').evaluate(select => {
@@ -440,14 +441,14 @@ async function runCandidateUpgrade(root) {
       viewer.on('pageerror', error => sceneryErrors.push(error.message));
       for (const scene of ['Reef', 'Abyss', 'Kelp', 'Lava', 'Ice', 'Tavern', 'Town', 'Road', 'Ruins', 'Sahara', 'Wastes']) {
         console.log('Checking scene ' + scene);
-        await viewer.evaluate(name => {
+        const assetCount = await viewer.evaluate(name => {
           const select = document.getElementById('env122');
           if (![...select.options].some(option => option.value === name)) throw Error('Missing scene ' + name);
           select.value = name;
           select.dispatchEvent(new Event('change', { bubbles: true }));
+          return Number(document.getElementById('envStatus122').dataset.sceneAssets);
         }, scene);
-        assert(Number(await sceneStatus.getAttribute('data-scene-assets')) > 0,
-          `No visible scenery meshes for ${scene}`);
+        assert(assetCount > 0, `No visible scenery meshes for ${scene}`);
         assert.deepEqual(sceneryErrors, [], 'Renderer error while loading ' + scene);
       }
       const packagedScenery = await viewer.evaluate(() => [
