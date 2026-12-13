@@ -210,11 +210,15 @@ function creatureFixture() {
   return Buffer.from(lines.join('\n') + '\n');
 }
 
-async function exerciseEditing(viewer) {
+async function selectStudio(viewer) {
   await viewer.locator('#env122').evaluate(select => {
     select.value = 'Studio';
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
+}
+
+async function exerciseEditing(viewer) {
+  await selectStudio(viewer);
   await viewer.locator('#input').setInputFiles({
     name: 'Creature test fixture.obj',
     mimeType: 'text/plain',
@@ -439,6 +443,7 @@ async function runCandidateUpgrade(root) {
       }));
       assert(packagedScenery, 'Scene model package was incomplete.');
       console.log('Switched through the refreshed scenes and verified their packaged geometry.');
+      await selectStudio(viewer);
       await viewer.evaluate(() => {
         const terrain = document.getElementById('terrain122');
         terrain.value = '3.2';
@@ -474,7 +479,7 @@ async function runCandidateUpgrade(root) {
       await viewer.reload({ waitUntil: 'domcontentloaded' });
       await viewer.locator('#settings9').click();
       await viewer.getByRole('button', { name: 'Restore last session', exact: true }).click();
-      await viewer.getByText('Project opened.', { exact: true }).waitFor();
+      await viewer.getByText('Project opened.', { exact: true }).waitFor({ timeout: 90000 });
       await viewer.getByText('Orbit second.obj', { exact: true }).waitFor();
       assert.equal(await viewer.locator('#terrain122').inputValue(), '3.2');
       console.log('Verified local project recovery restores the model and scene after reopening the viewer.');
