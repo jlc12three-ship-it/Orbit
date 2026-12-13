@@ -22,6 +22,10 @@ function pilotLateralLanding(offset, pairWidth) {
   return Math.max(-width * 0.32, Math.min(width * 0.9, offset * outward)) * outward;
 }
 
+function settlePilotPawHeight(height, restHeight, dt) {
+  return restHeight + (height - restHeight) * Math.exp(-18 * dt);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { advancePilotStride, pilotLegPhase, pilotLateralLanding };
+  module.exports = { advancePilotStride, pilotLegPhase, pilotLateralLanding, settlePilotPawHeight };
 }

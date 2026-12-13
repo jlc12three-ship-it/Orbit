@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { advancePilotStride, pilotLegPhase, pilotLateralLanding } = require('../scripts/pilot-gait.cjs');
+const { advancePilotStride, pilotLegPhase, pilotLateralLanding, settlePilotPawHeight } = require('../scripts/pilot-gait.cjs');
 
 const creatureOffsets = [0, 0.5, 0.75, 0.25];
 
@@ -39,4 +39,17 @@ test('sideways landings allow a wider outward step while keeping paired feet apa
   assert.equal(pilotLateralLanding(-2, -1), -0.9);
   assert.equal(pilotLateralLanding(2, -1), 0.32);
   assert.equal(pilotLateralLanding(0.2, 1), 0.2);
+});
+
+test('an airborne paw settles to the floor without overshooting or depending on frame rate', () => {
+  const start = 0.24;
+  const ground = 0.05;
+  let settled = start;
+  for (let frame = 0; frame < 30; frame++) {
+    const next = settlePilotPawHeight(settled, ground, 1 / 60);
+    assert(next < settled && next > ground);
+    settled = next;
+  }
+  assert(Math.abs(settled - settlePilotPawHeight(start, ground, 0.5)) < 1e-12);
+  assert.equal(settlePilotPawHeight(ground, ground, 0.5), ground);
 });
