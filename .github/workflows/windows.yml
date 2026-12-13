@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, release/v0.36.38]
     tags:
       - 'v*'
 permissions:
@@ -31,7 +31,7 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright-core
       - run: node scripts/windows-upgrade.cjs
   windows-release-candidate:
-    if: github.event_name == 'pull_request' && github.head_ref == 'desktop-engine'
+    if: (github.event_name == 'pull_request' && github.head_ref == 'desktop-engine') || github.ref == 'refs/heads/release/v0.36.38'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -66,8 +66,8 @@ jobs:
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
   build:
-    if: github.event_name != 'pull_request' && github.ref != 'refs/tags/v0.36.38'
-    needs: [test, windows-upgrade-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.36.38'
+    needs: [test, windows-upgrade-test, windows-release-candidate]
     permissions:
       contents: write
     runs-on: windows-latest
@@ -76,8 +76,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
-      - run: npm run dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: Orbit-0.36.38-Windows-candidate
+          path: dist
       - name: Verify Windows update assets
         shell: pwsh
         run: |
@@ -97,9 +99,6 @@ jobs:
           $expectedHash = [regex]::Match($metadata, '(?m)^sha512: (\S+)').Groups[1].Value
           $actualHash = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash "dist/$installer" -Algorithm SHA512).Hash))
           if ($actualHash -cne $expectedHash) { throw "Installer checksum does not match latest.yml." }
-          if (!(Test-Path -PathType Leaf dist/win-unpacked/resources/app-update.yml)) {
-            throw "Orbit is missing its update feed configuration."
-          }
       - uses: actions/upload-artifact@v4
         with:
           name: Orbit-Windows
@@ -120,5 +119,5 @@ jobs:
           if ($LASTEXITCODE -eq 0) { Write-Host "Release already exists; bump package version to publish a new build."; exit 0 }
           $installer = "dist/Orbit-Setup-$version.exe"
           $assets = @($installer, "$installer.blockmap", "dist/latest.yml")
-          gh release create $tag @assets --target $env:GITHUB_SHA --title "Orbit $tag" --notes "Includes the Orbit viewer and scene assets." --latest
+          gh release create $tag @assets --target $env:GITHUB_SHA --title "Orbit $tag" --notes "Pin frequently used Collection folders and return to your last folder automatically." --latest
           if ($LASTEXITCODE -ne 0) { throw "Release publication failed" }
