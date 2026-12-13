@@ -26,5 +26,25 @@ module.exports = function preparePilotGait(source) {
   edit('(sprinting?.19:.095)', '(.095+.095*blend)');
   edit('(sprinting?2.4:1)', '(1+1.4*blend)');
   edit('(sprinting?24:19)', '(19+5*blend)');
+  edit('function updatePilotGait(distance,dt,motion,sprinting,turnDelta){',
+    'function updatePilotGait(distance,dt,motion,sprinting){');
+  edit('updatePilotGait(travelled,dt,pilotOffset,sprinting,turnDelta);',
+    'updatePilotGait(travelled,dt,pilotOffset,sprinting);');
+  edit(`  const inTurn=Math.min(1,Math.abs(turnDelta)*7);
+  leg.plant.lerp(pi.localToWorld(leg.foot.clone()),inTurn);
+  leg.swingTo.lerp(pi.localToWorld(leg.foot.clone()),inTurn);
+`, '');
+  edit(' const heading=motion.clone().normalize();',
+    ' const heading=motion.clone().normalize();\n const worldSide=swingAxis.clone().applyQuaternion(pi.quaternion);');
+  edit('   leg.swingTo.copy(neutral).addScaledVector(heading,worldStride*(1-phase+stance*.5));', `   const step=heading.clone().multiplyScalar(worldStride*(1-phase+stance*.5));
+   const pairWidth=swingAxis.dot(leg.foot.clone().sub(gait.legs[index^1].foot))*pi.scale.x;
+   const lateral=worldSide.dot(step);
+   step.addScaledVector(worldSide,pilotLateralLanding(lateral,pairWidth)-lateral);
+   leg.swingTo.copy(neutral).add(step);`);
+  edit(`  const lane=swingAxis.dot(leg.foot.clone().sub(gait.legs[index^1].foot))*.32;
+  const side=swingAxis.dot(localTarget.clone().sub(leg.foot));
+  // Each foot stays on its side of the stance, including during a turn or strafe.
+  localTarget.addScaledVector(swingAxis,Math.max(-Math.abs(lane),Math.min(Math.abs(lane),side))-side);
+`, '');
   return source;
 };

@@ -15,6 +15,13 @@ function pilotLegPhase(gait, legOffset, index) {
   return (gait.phase + offset) % 1;
 }
 
+function pilotLateralLanding(offset, pairWidth) {
+  const width = Math.abs(pairWidth);
+  const outward = Math.sign(pairWidth);
+  // Sideways steps have more room outward than toward the paired foot.
+  return Math.max(-width * 0.32, Math.min(width * 0.9, offset * outward)) * outward;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { advancePilotStride, pilotLegPhase };
+  module.exports = { advancePilotStride, pilotLegPhase, pilotLateralLanding };
 }

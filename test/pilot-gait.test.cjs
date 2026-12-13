@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { advancePilotStride, pilotLegPhase } = require('../scripts/pilot-gait.cjs');
+const { advancePilotStride, pilotLegPhase, pilotLateralLanding } = require('../scripts/pilot-gait.cjs');
 
 const creatureOffsets = [0, 0.5, 0.75, 0.25];
 
@@ -31,4 +31,12 @@ test('sprint input at rest cannot move feet and humanoid legs stay in opposite p
     const second = pilotLegPhase(gait, 0.5, 1);
     assert(Math.abs(Math.abs(first - second) - 0.5) < 1e-10);
   }
+});
+
+test('sideways landings allow a wider outward step while keeping paired feet apart', () => {
+  assert.equal(pilotLateralLanding(2, 1), 0.9);
+  assert.equal(pilotLateralLanding(-2, 1), -0.32);
+  assert.equal(pilotLateralLanding(-2, -1), -0.9);
+  assert.equal(pilotLateralLanding(2, -1), 0.32);
+  assert.equal(pilotLateralLanding(0.2, 1), 0.2);
 });
