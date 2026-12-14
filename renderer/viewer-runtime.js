@@ -7684,41 +7684,53 @@ function idleRigAngles(i,wave,shift,amount,seconds,preset=poseField('idlePreset'
  return gain===1?angles:angles.map(angle=>angle*gain);
 }
 function rawIdleRigAngles(i,wave,shift,amount,seconds,preset){
- if(radialRigChains[activeRig])return i===1?[wave*4*amount,shift*2*amount,0]:
-  activeRig==='crab'&&(i===3||i===6)?[0,Math.sin(seconds*1.4+(i===3?0:1.3))*11*amount,0]:[0,0,0];
- if(activeRig==='chain'){const k=chainOrder.indexOf(i);return k>0?[Math.sin(seconds*2-k*.55)*3*amount,0,Math.sin(seconds*1.6-k*.45)*2*amount]:[0,0,0];}
+ if(radialRigChains[activeRig])return i===1?[wave*1.25*amount,shift*.65*amount,0]:
+  activeRig==='crab'&&(i===3||i===6)?[0,Math.sin(seconds*1.05+(i===3?0:.7))*3.2*amount,0]:[0,0,0];
+ if(activeRig==='chain'){
+  const k=chainOrder.indexOf(i);
+  return k>0?[Math.sin(seconds*1.35-k*.38)*1.6*amount,0,Math.sin(seconds*1.1-k*.38)*1.1*amount]:[0,0,0];
+ }
  if(activeRig==='ooze'){
-  if(preset==='settle'){
-   const pulse=.5-.5*Math.cos(seconds*1.55);
-   if(i===1)return [pulse*3.5*amount,0,0];
-   if(i===15||i===16)return [0,(i===15?1:-1)*pulse*9*amount,0];
-   if(i===2)return [-pulse*5*amount,0,0];
-  }else if(preset==='oozeSway'){
-   if(i===1)return [0,shift*8*amount,wave*2*amount];
-   if(i===2)return [0,shift*6*amount,0];
-  }else{
-   if(i===1)return [wave*4*amount,shift*4*amount,0];
-   if(i===15||i===16)return [0,Math.sin(seconds*2.5+(i===15?0:Math.PI))*9*amount,0];
-   if(i===2)return [-wave*4*amount,0,0];
+  const pulse=(1-Math.cos(seconds*1.3))*.5;
+  if(preset==='oozeSway')return i===1?[0,shift*2.8*amount,0]:[0,0,0];
+  const settle=preset==='settle';
+  const motion=(settle?pulse:wave)*amount;
+  if(i===15||i===16)return [0,(i===15?1:-1)*motion*(settle?3:1.7),0];
+  return i===1?[motion*(settle?1.7:1.05),0,0]:[0,0,0];
+ }
+ if(activeRig==='creature'){
+  const rear=poseJoints[0].point,front=poseJoints[1].point;
+  const dx=(front?.x??0)-(rear?.x??0),dy=(front?.y??-1)-(rear?.y??0);
+  const length=Math.hypot(dx,dy);
+  const pitch=(bend,yaw=0)=>length<1e-8?[bend,0,yaw]:[-bend*dy/length,bend*dx/length,yaw];
+  const breath=Math.sin(seconds*1.22);
+  if(i===1)return pitch(breath*.85*amount);
+  if(preset==='paw'&&(i===3||i===4||i===5)){
+   const lift=Math.max(0,Math.sin(seconds*1.48))**3*amount;
+   return pitch(lift*(i===3?-1.4:i===4?2.8:-1.4));
+  }
+  if(i===21||i===20||i===22){
+   const segment=i===21?0:i===20?1:2;
+   const tail=Math.sin(seconds*1.55-segment*.5)*Math.min(1,seconds*2);
+   return [0,0,tail*(preset==='tail'?2.4:.38)*amount];
+  }
+  if(i===14||i===2){
+   const sniff=preset==='sniff';
+   const nod=sniff?Math.sin(seconds*1.8+.3)*(1-Math.cos(seconds*1.05))*.5:breath;
+   const gain=i===14?.38:.62;
+   return pitch(nod*(sniff?3.2:.8)*amount*gain,shift*(sniff?1.6:.7)*amount*gain);
   }
   return [0,0,0];
  }
- if(activeRig==='creature'){
-  if(i===1)return [wave*1.65*amount,0,0];
-  if(preset==='paw'&&i===4)return [Math.max(0,Math.sin(seconds*2.2))**2*7*amount,0,0];
-  if([21,20,22].includes(i))return [wave*.35*amount,0,shift*(preset==='tail'?7:1.1)*amount*(i===21?.5:1)];
-  if(i===2||i===14)return [wave*(preset==='sniff'?4.4:.65)*amount,0,shift*(preset==='sniff'?3:1)*amount];
-  return [0,0,0];
- }
  if(preset==='scout'){
-  if(i===2)return [wave*.35*amount,0,shift*6.6*amount];
-  if(i===14)return [0,0,shift*1.8*amount];
+  if(i===2)return [wave*.25*amount,0,shift*4.2*amount];
+  if(i===14)return [0,0,shift*1.05*amount];
   if(i===1)return [wave*.65*amount,0,0];
   return [0,0,0];
  }
  if(preset==='nod'){
-  const nod=Math.sin(seconds*2.65)*amount;
-  return i===2?[nod*3.9,0,0]:i===14?[nod*1.45,0,0]:[0,0,0];
+  const nod=Math.sin(seconds*1.9)*amount;
+  return i===2?[nod*2.7,0,0]:i===14?[nod*.85,0,0]:[0,0,0];
  }
  if(preset==='tap'||preset==='heel'){
   if(i===1)return [wave*1.45*amount,0,shift*.55*amount];
@@ -7726,33 +7738,34 @@ function rawIdleRigAngles(i,wave,shift,amount,seconds,preset){
   if(i===3||i===6)return [0,0,(i===3?-1:1)*wave*.45*amount];
   if(preset==='tap'){
    const pulse=(.5-.5*Math.cos(seconds*3.15))**3;
-   if(i===10)return [-pulse*12*amount,0,0];
-   if(i===9)return [pulse*2*amount,0,0];
+   if(i===10)return [-pulse*5*amount,0,0];
+   if(i===9)return [pulse*1.05*amount,0,0];
   }else{
    const rock=Math.sin(seconds*1.8);
    const lift=Math.max(0,i===10||i===9?rock:-rock)**2;
-   if(i===10||i===12)return [lift*8*amount,0,0];
-   if(i===9||i===11)return [-lift*2*amount,0,0];
+   if(i===10||i===12)return [lift*3.8*amount,0,0];
+   if(i===9||i===11)return [-lift*1.15*amount,0,0];
    if(i===13)return [0,rock*1.35*amount,rock*.8*amount];
   }
   return [0,0,0];
  }
  if(preset==='twist'){
-  if(i===13||i===1)return [wave*1.5*amount,0,shift*4*amount];
-  if(i===2)return [0,0,-shift*3*amount];
+  if(i===13)return [wave*.45*amount,0,shift*1.25*amount];
+  if(i===1)return [wave*.7*amount,0,shift*1.7*amount];
+  if(i===2)return [0,0,-shift*1.8*amount];
   return [0,0,0];
  }
  if(preset==='deep'){
   const breath=.72*Math.sin(seconds*3.4)+.28*Math.sin(seconds*5.1);
-  if(i===1)return [breath*6.3*amount,0,0];
-  if(i===3||i===6)return [0,(i===3?1:-1)*breath*2.7*amount,0];
+  if(i===1)return [breath*3.5*amount,0,0];
+  if(i===3||i===6)return [0,(i===3?1:-1)*breath*1.15*amount,0];
   if(i===2)return [-breath*1.2*amount,0,0];
   return [0,0,0];
  }
  amount*=.8;
  if(i===1)return [wave*2.2*amount,0,shift*.35*amount];
  if(i===2)return [wave*-.9*amount,0,shift*1.4*amount];
- if(i===3||i===6)return [0,0,(i===3?-1:1)*wave*.85*amount];
+ if(i===3||i===6)return [0,0,(i===3?-1:1)*wave*.45*amount];
  return [0,0,0];
 }
 // Sample the skin once at bind time. Preview uses the same transforms for the mesh and the guards.
@@ -8316,15 +8329,15 @@ function completeWalkLegs(chains){
 }
 function walkPreviewAngles({legs,axis},seconds,amount){
  const angles=poseJoints.map(()=>[0,0,0]);
- const offsets=legs.length===4?[0,.5,.75,.25]:legs.map((_,index)=>index%2*.5);
+ const offsets=legs.length===4?[0,.5,.25,.75]:legs.map((_,index)=>index%2*.5);
  for(const [index,[hip,knee,ankle]] of legs.entries()){
-  const phase=(seconds/1.25+offsets[index])%1;
+  const phase=(seconds/(legs.length===4?1.65:1.4)+offsets[index])%1;
   const swing=Math.sin(phase*2*Math.PI);
   const lift=Math.max(0,swing);
   const radial=legs.length>4;
   const outward=radial?poseJoints[ankle].point.clone().sub(poseJoints[hip].point):null;
   const legAxis=radial?new N(-outward.y,outward.x,0).normalize().toArray():axis;
-  const stride=radial?.53:1;
+  const stride=radial?.38:legs.length===4?.46:.72;
   for(const [joint,degrees] of [[hip,24*Math.cos(phase*2*Math.PI)],[knee,32*lift],[ankle,-14*lift]]){
    angles[joint]=legAxis.map(component=>component*degrees*amount*stride);
   }
