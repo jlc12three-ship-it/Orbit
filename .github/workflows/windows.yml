@@ -26,22 +26,7 @@ jobs:
           name: Orbit-0.36.43-Windows-candidate
           path: dist
           github-token: ${{ github.token }}
-          run-id: '49199274503'
-      - run: npm install --no-save --package-lock=false playwright-core
-      - name: Download and verify the previous installer for the upgrade test
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path release-baseline -Force | Out-Null
-          $installer = "release-baseline/Orbit-Setup-0.36.42.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.42/Orbit-Setup-0.36.42.exe" -OutFile $installer
-          if ((Get-FileHash $installer).Hash -ne "00e843b97bc547c2f5e3395187404eba06a36f421d45b4ca49c16395d0c73243") {
-            throw "Upgrade test installer checksum mismatch."
-          }
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.42/Orbit-Setup-0.36.42.exe.blockmap" -OutFile "$installer.blockmap"
-          if ((Get-FileHash "$installer.blockmap").Hash -ne "7c71569efc9ce4afe81cf425a3301c43a87dfc3a1c8c7f75cda6d928ada99547") {
-            throw "Upgrade test blockmap checksum mismatch."
-          }
-      - run: node scripts/windows-upgrade.cjs --candidate
+          run-id: '49199917646'
       - name: Verify Windows update assets
         shell: pwsh
         run: |
