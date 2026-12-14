@@ -330,7 +330,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.40';
+  const baselineVersion = '0.36.41';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -433,9 +433,17 @@ async function runCandidateUpgrade(root) {
         scene.dispatchEvent(new Event('change', { bubbles: true }));
       });
       const scenery = viewer.locator('#envStatus122');
-      await scenery.filter({ hasText: 'Forest · Ready' }).waitFor({ state: 'attached', timeout: 90000 });
+      try {
+        await scenery.filter({ hasText: 'Forest · Ready' }).waitFor({ state: 'attached', timeout: 90000 });
+      } catch (error) {
+        console.error('Forest cold-load diagnostics:', await scenery.evaluate(status => ({
+          text: status.textContent, title: status.title, ...status.dataset,
+        })));
+        throw error;
+      }
+      assert.equal(await scenery.getAttribute('data-load-phase'), 'ready');
       assert(Number(await scenery.getAttribute('data-scene-assets')) > 0);
-      console.log('Verified Forest scenery is visible before opening a model with ground disabled.');
+      console.log('Verified cold Forest load with ground disabled, texture stage took %s ms.', await scenery.getAttribute('data-texture-ms'));
       await selectStudio(viewer);
       await verifyRecovery(viewer, '3.6');
     } finally {
