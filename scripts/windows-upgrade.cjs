@@ -310,6 +310,53 @@ async function exerciseCollection(app, viewer, root) {
   console.log('Verified Collection folders, layouts, filtering, hover, pins, last location and recursive search with model opening.');
 }
 
+async function exerciseFailedImports(viewer) {
+  for (const [name, data] of [
+    ['Damaged model.obj', 'v 0 0 0\nv 0 1 0\nf 1 2 90\n'],
+    ['Damaged model.stl', 'solid damaged\nfacet normal 0 0 1\nendsolid damaged'],
+  ]) {
+    await viewer.locator('#input').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(data) });
+    await viewer.locator('#error').filter({ hasText: 'Could not open this file' }).waitFor();
+    await viewer.locator('#fileName').filter({ hasText: 'Creature test fixture.obj' }).waitFor();
+    await viewer.locator('#previewNote99').filter({ hasText: 'Applied to Gradient' }).waitFor();
+  }
+  await viewer.locator('#input').setInputFiles({
+    name: 'Valid after damage.obj', mimeType: 'text/plain', buffer: creatureFixture(),
+  });
+  await viewer.locator('#fileName').filter({ hasText: 'Valid after damage.obj' }).waitFor();
+  console.log('Failed STL and OBJ imports preserved the painted model. The next valid import succeeded.');
+}
+
+async function exerciseSceneSwitch(viewer) {
+  await viewer.evaluate(() => {
+    const scene = document.getElementById('env122');
+    for (const name of ['Forest', 'Studio', 'Forest', 'Studio']) {
+      scene.value = name;
+      scene.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+  await viewer.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await viewer.locator('#env122').inputValue(), 'Studio');
+  assert.equal(await viewer.locator('#envStatus122').textContent(), '');
+  assert.equal(await viewer.locator('#envStatus122').getAttribute('data-scene-assets'), '0');
+  console.log('Rapid scene switches left Studio active and cleared the previous scenery.');
+}
+
+async function abortRecoveryWrite(viewer) {
+  await viewer.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('orbit-projects', 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const database = open.result;
+      const transaction = database.transaction('recovery', 'readwrite');
+      transaction.onabort = () => { database.close(); resolve(); };
+      transaction.oncomplete = () => { database.close(); reject(Error('Expected the recovery write to abort.')); };
+      const write = transaction.objectStore('recovery').put(new Blob(['partial file']), 'latest');
+      write.onsuccess = () => transaction.abort();
+    };
+  }));
+}
+
 async function exerciseOverlap(viewer) {
   await selectStudio(viewer);
   const fixture = {name:'Overlap primary.obj', mimeType:'text/plain', buffer:creatureFixture()};
@@ -330,7 +377,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.44';
+  const baselineVersion = '0.36.45';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -629,6 +676,8 @@ async function runCandidateUpgrade(root) {
         if (!recovered) await sleep(400);
       }
       assert(recovered, 'The project recovery copy did not finish saving.');
+      await abortRecoveryWrite(viewer);
+      assert(await hasRecovery(), 'An interrupted write replaced the last good recovery copy.');
       await viewer.reload({ waitUntil: 'domcontentloaded' });
       await viewer.locator('#settings9').click();
       await viewer.getByRole('button', { name: 'Restore last session', exact: true }).click();
@@ -639,6 +688,8 @@ async function runCandidateUpgrade(root) {
       await viewer.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
       await exerciseCollection(app, viewer, root);
       await exerciseEditing(viewer);
+      await exerciseFailedImports(viewer);
+      await exerciseSceneSwitch(viewer);
       await exerciseOverlap(viewer);
 
     } finally {

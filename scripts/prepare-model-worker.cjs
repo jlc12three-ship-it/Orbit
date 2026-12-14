@@ -27,10 +27,11 @@ module.exports = function prepareModelWorker(source) {
   const client = fs.readFileSync(require.resolve('./model-worker-client.cjs'), 'ascii');
   const prelude = source.slice(0, openModel).replace(
     'const meshOffset=orbitValidatedCenter(i);', 'const meshOffset=validatedBounds ? i.boundingBox.getCenter(new N).negate() : orbitValidatedCenter(i);'
-  ).replace('function Dh(i){const meshOffset', 'function Dh(i,validatedBounds=false){const meshOffset');
+  ).replace('function Dh(i){const meshOffset', 'function Dh(i,validatedBounds=false){const meshOffset')
+    .replace(' : orbitValidatedCenter(i);clear175();',' : orbitValidatedCenter(i);stopPilot();clear175();');
   return prelude + 'const orbitModelWorkerProgram=' + JSON.stringify(programs) + ';\n' +
     client + part
-      .replace('if(!i)return;stopPilot();','if(!i)return;cancelOrbitModelParse();stopPilot();')
-      .replace(parse, 'const signature=rigMeshFingerprint(e);const parsed=await parseOrbitModel(e,isObj);if(t!==Rh)return;e=parsed.buffer;Dh(parsed.geometry,!!parsed.geometry.boundingBox)')
+      .replace('if(!i)return;stopPilot();','if(!i)return;cancelOrbitModelParse();')
+      .replace(parse, 'const signature=rigMeshFingerprint(e);const parsed=await parseOrbitModel(e,isObj);if(t!==Rh){parsed.geometry.dispose();return;}e=parsed.buffer;Dh(parsed.geometry,!!parsed.geometry.boundingBox)')
       .replace('signature:rigMeshFingerprint(e)','signature');
 };

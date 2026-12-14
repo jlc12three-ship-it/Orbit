@@ -9,6 +9,7 @@ const projectSceneFields = [
 let orbitProjectModel;
 let restoringProject = false;
 let projectRecovery;
+let previousProjectRecovery;
 let projectSaveTimer = 0;
 let projectSaveTask = Promise.resolve();
 
@@ -157,7 +158,17 @@ function saveProjectRecovery() {
     if (restoringProject) throw Error('Wait for the project to finish opening.');
     const project = captureOrbitProject();
     if (!project) return;
-    await recoveryTransaction('readwrite', store => store.put(project, 'latest'));
+    const previous = await recoveryTransaction('readwrite', store => {
+      const latest = store.get('latest');
+      latest.onsuccess = () => {
+        if (latest.result instanceof Blob) store.put(latest.result, 'previous');
+        store.put(project, 'latest');
+      };
+      return latest;
+    });
+    projectRecovery = project;
+    if (previous instanceof Blob) previousProjectRecovery = previous;
+    updateRecoveryButtons();
   });
   return projectSaveTask;
 }
@@ -173,13 +184,19 @@ function scheduleProjectRecovery() {
   }, 2500);
 }
 
+function updateRecoveryButtons() {
+  const latest = Qt('orbitRestoreProject'), previous = Qt('orbitRestorePreviousProject');
+  if (latest) latest.hidden = !projectRecovery;
+  if (previous) previous.hidden = !previousProjectRecovery;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const settings = [...document.querySelectorAll('dialog.dialog194')].find(item => item.querySelector('h3')?.textContent === 'Settings');
   const close = settings?.querySelector('form[method="dialog"]');
   if (!close) return;
   const section = document.createElement('section');
   section.className = 'orbit-settings-updates';
-  section.innerHTML = '<h4>Project</h4><p id="orbitProjectStatus" role="status"></p><div class="orbit-update-actions"><button type="button" id="orbitSaveProject">Save project</button><button type="button" id="orbitOpenProject">Open project</button><button type="button" id="orbitRestoreProject" hidden>Restore last session</button></div><input type="file" accept=".orbit" hidden id="orbitProjectInput">';
+  section.innerHTML = '<h4>Project</h4><p id="orbitProjectStatus" role="status"></p><div class="orbit-update-actions"><button type="button" id="orbitSaveProject">Save project</button><button type="button" id="orbitOpenProject">Open project</button><button type="button" id="orbitRestoreProject" hidden>Restore last session</button><button type="button" id="orbitRestorePreviousProject" hidden>Restore previous session</button></div><input type="file" accept=".orbit" hidden id="orbitProjectInput">';
   close.before(section);
   const status = Qt('orbitProjectStatus'), restore = Qt('orbitRestoreProject'), input = Qt('orbitProjectInput');
   async function openProject(project) {
@@ -212,10 +229,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (file) void openProject(file);
   };
   restore.onclick = () => { if (projectRecovery) void openProject(projectRecovery); };
-  recoveryTransaction('readonly', store => store.get('latest')).then(project => {
-    projectRecovery = project;
-    restore.hidden = !project;
-  }).catch(() => {});
+  Qt('orbitRestorePreviousProject').onclick = () => {
+    if (previousProjectRecovery) void openProject(previousProjectRecovery);
+  };
+  Promise.all(['latest', 'previous'].map(key => recoveryTransaction('readonly', store => store.get(key))))
+    .then(([latest, previous]) => {
+      projectRecovery ??= latest;
+      previousProjectRecovery ??= previous;
+      updateRecoveryButtons();
+    }).catch(() => {});
   for (const event of ['change', 'pointerup', 'input', 'keyup']) {
     document.addEventListener(event, scheduleProjectRecovery);
   }

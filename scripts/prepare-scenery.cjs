@@ -114,5 +114,54 @@ Qt('envStatus122').dataset.sceneAssets=String(set123.visible
  ?set123.children.filter(mesh=>mesh.visible&&mesh.isMesh&&!mesh.userData.sky183).length
  :0);
 world134();gi=true;if(worlds15[name]){`);
-  return source;
+  const buildStart = source.indexOf('function buildSet123(name){');
+  const buildEnd = source.indexOf('var blockers23;', buildStart);
+  if (buildStart < 0 || buildEnd < 0) throw Error('Could not locate scenery ownership.');
+  const build = source.slice(buildStart, buildEnd);
+  const cleanup = 'sky17?.dispose();sky17=null;setName123=name;while(set123.children.length){let m=set123.children[0];set123.remove(m);m.customDepthMaterial?.dispose();if(m.userData.wood){m.material.map?.dispose();m.material.normalMap?.dispose()}m.geometry.dispose();m.material.dispose();}';
+  if (!build.includes(cleanup)) throw Error('Could not locate scenery cleanup.');
+  const trackedBuild = build.replace(cleanup, 'disposeOrbitScenery();setName123=name;')
+    .replace('if(mesh.isMesh)mesh.material=Array.isArray(mesh.material)?mesh.material.map(m=>m.clone()):mesh.material.clone();',
+      'if(mesh.isMesh)mesh.material=Array.isArray(mesh.material)?mesh.material.map(cloneOrbitSceneryMaterial):cloneOrbitSceneryMaterial(mesh.material);')
+    .replace(/new xs\(/g, 'createOrbitSceneryMaterial(');
+  const ownership = `const orbitSceneryMaterials=new Set();
+function createOrbitSceneryMaterial(options){
+ const material=new xs(options);
+ orbitSceneryMaterials.add(material);
+ return material;
+}
+function cloneOrbitSceneryMaterial(original){
+ const material=original.clone();
+ orbitSceneryMaterials.add(material);
+ return material;
+}
+function disposeOrbitScenery(){
+ const resources=new Set();
+ const collectMaterial=material=>{
+  if(!material)return;
+  resources.add(material);
+  for(const key of ['map','normalMap','roughnessMap','emissiveMap','alphaMap'])if(material[key])resources.add(material[key]);
+ };
+ if(sky17)resources.add(sky17);
+ sky17=null;
+ if(surface15){
+  if(floor.material.map===surface15.map)floor.material.map=null;
+  if(floor.material.normalMap===surface15.nor)floor.material.normalMap=null;
+  if(surface15.map)resources.add(surface15.map);
+  if(surface15.nor)resources.add(surface15.nor);
+  surface15=null;
+ }
+ for(const material of orbitSceneryMaterials)collectMaterial(material);
+ orbitSceneryMaterials.clear();
+ while(set123.children.length){
+  const mesh=set123.children[0];
+  set123.remove(mesh);
+  if(mesh.geometry)resources.add(mesh.geometry);
+  if(mesh.customDepthMaterial)collectMaterial(mesh.customDepthMaterial);
+  for(const material of [].concat(mesh.material))collectMaterial(material);
+ }
+ for(const resource of resources)resource.dispose();
+}
+`;
+  return source.slice(0, buildStart) + ownership + trackedBuild + source.slice(buildEnd);
 };

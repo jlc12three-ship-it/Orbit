@@ -14,7 +14,9 @@ if(expectedVertices!==undefined&&parsed.geometry.getAttribute('position').count!
  parsed.geometry.dispose();
  throw Error('The model does not match this project.');
 }
-Dh(parsed.geometry,!!parsed.geometry.boundingBox);orbitProjectModel=i;scheduleProjectRecovery();`)
+// Native Collection entries are lazy objects rather than browser File instances.
+const projectFile=i instanceof Blob?i:new File([e],i.name);
+Dh(parsed.geometry,!!parsed.geometry.boundingBox);orbitProjectModel=projectFile;scheduleProjectRecovery();`)
     .replace('scheduleProjectRecovery();,orbit54Points', 'scheduleProjectRecovery();orbit54Points')
     .replace('if(embedded.rig){', 'if(embedded.rig&&expectedVertices===undefined){')
     .replace(complete, 'await openOrbitRig(embedded.rig);}return true;}catch(error)');
