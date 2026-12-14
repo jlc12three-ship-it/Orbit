@@ -330,7 +330,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.43';
+  const baselineVersion = '0.36.44';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -443,6 +443,8 @@ async function runCandidateUpgrade(root) {
       try {
         await viewer.locator('#envStatus122[data-first-frame-ms]').waitFor({ state: 'attached', timeout: 90000 });
         const firstFrameMs = Number(await scenery.getAttribute('data-first-frame-ms'));
+        const previewMeshes = Number(await scenery.getAttribute('data-preview-meshes'));
+        assert(previewMeshes > 0 && previewMeshes <= 72, 'Forest preview exceeded its mesh budget.');
         await viewer.mouse.move(x, y);
         const distance = Number(await scenery.getAttribute('data-camera-distance'));
         const zoomStarted = Date.now();
@@ -461,7 +463,14 @@ async function runCandidateUpgrade(root) {
           const current = Number(document.getElementById('envStatus122').dataset.cameraAzimuth);
           return Number.isFinite(current) && Math.abs(current - previous) > .02;
         }, azimuth, { timeout: 30000 });
-        console.log('Forest first frame %s ms, zoom response %s ms, orbit response %s ms.', firstFrameMs, zoomMs, Date.now() - orbitStarted);
+        const orbitMs = Date.now() - orbitStarted;
+        const cameraTiming = await scenery.evaluate(status => ({
+          zoom: status.dataset.zoomFrameMs,
+          orbit: status.dataset.orbitFrameMs,
+        }));
+        assert(cameraTiming.zoom !== undefined && cameraTiming.orbit !== undefined, 'Missing rendered camera timings.');
+        console.log('Forest first frame %s ms with %s preview meshes. Input-to-frame zoom %s ms, orbit %s ms. Driver round trips %s/%s ms.',
+          firstFrameMs, previewMeshes, cameraTiming.zoom, cameraTiming.orbit, zoomMs, orbitMs);
         await scenery.filter({ hasText: 'Forest · Ready' }).waitFor({ state: 'attached', timeout: 90000 });
         await viewer.locator('#envStatus122[data-preview-quality="full"]').waitFor({ state: 'attached', timeout: 30000 });
       } catch (error) {

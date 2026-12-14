@@ -10,6 +10,7 @@ module.exports = function prepareForestStartup(source) {
   edit('let envToken122=0;', `let envToken122=0;
 let forestFrame;
 let forestGrassJob;
+let forestPreviewScenery;
 let forestLastInput=0;
 let forestButtons=0;
 
@@ -17,6 +18,15 @@ function markForestInput(event){
  if(!forestFrame)return;
  if(event.type.startsWith('pointer'))forestButtons=event.buttons;
  if(event.type==='wheel'||event.type!=='pointermove'||forestButtons)forestLastInput=performance.now();
+ if(!forestFrame.serial)return;
+ if(event.type==='wheel'&&forestFrame.zoomInput===undefined){
+  forestFrame.zoomInput=event.timeStamp;
+  forestFrame.zoomDistance=mi.position.distanceTo(Yi.target);
+ }
+ if(event.type==='pointermove'&&(forestButtons&4)&&forestFrame.orbitInput===undefined){
+  forestFrame.orbitInput=event.timeStamp;
+  forestFrame.orbitAzimuth=Yi.getAzimuthalAngle();
+ }
 }
 for(const event of ['pointerdown','pointermove','wheel'])Dn.domElement.addEventListener(event,markForestInput,{capture:true,passive:true});
 for(const event of ['pointerup','pointercancel'])window.addEventListener(event,markForestInput,true);
@@ -53,9 +63,44 @@ function forestFastPreview(){
 }
 
 
+function renderForestPreview(){
+ // Pick a spread of trees and foreground props once per scene build.
+ if(!forestPreviewScenery){
+  const visible=set123.children.filter(mesh=>mesh.isMesh&&!mesh.userData.grass24);
+  const trees=visible.filter(mesh=>mesh.userData.tallOccluder||mesh.scale.x>=2.8);
+  const props=visible.filter(mesh=>!mesh.userData.tallOccluder&&mesh.scale.x<2.8);
+  const keep=new Set();
+  let triangles=0;
+  for(const [items,limit] of [[trees,44],[props,28]]){
+   const count=Math.min(items.length,limit);
+   for(let i=0;i<count;i++){
+    const mesh=items[Math.floor(i*items.length/count)];
+    const cost=Math.floor((mesh.geometry.index?.count??mesh.geometry.attributes.position.count)/3);
+    if(triangles+cost>40000)continue;
+    triangles+=cost;
+    keep.add(mesh);
+   }
+  }
+  forestPreviewScenery=keep;
+ }
+ const hidden=[];
+ try{
+  for(const mesh of set123.children){
+   if(mesh.isMesh&&mesh.visible&&!forestPreviewScenery.has(mesh)){
+    mesh.visible=false;
+    hidden.push(mesh);
+   }
+  }
+  Qt('envStatus122').dataset.previewMeshes=String(forestPreviewScenery.size);
+  renderScene23();
+ }finally{
+  for(const mesh of hidden)mesh.visible=true;
+ }
+}
+
 function beginForestFrame(name, token) {
  const status=Qt('envStatus122');
- for(const key of ['firstFrameMs','cameraDistance','cameraAzimuth','frameSerial','previewQuality'])delete status.dataset[key];
+ for(const key of ['firstFrameMs','cameraDistance','cameraAzimuth','frameSerial','previewQuality','previewMeshes','zoomFrameMs','orbitFrameMs'])delete status.dataset[key];
  clearTimeout(forestFrame?.timer);
  forestFrame?.finish(false);
  forestFrame=undefined;
@@ -79,8 +124,15 @@ function recordForestFrame() {
   requestAnimationFrame(()=>setTimeout(()=>frame.finish(frame===forestFrame),0));
  }
  status.dataset.frameSerial=String(++frame.serial);
- status.dataset.cameraDistance=String(mi.position.distanceTo(Yi.target));
- status.dataset.cameraAzimuth=String(Yi.getAzimuthalAngle());
+ const distance=mi.position.distanceTo(Yi.target),azimuth=Yi.getAzimuthalAngle();
+ status.dataset.cameraDistance=String(distance);
+ status.dataset.cameraAzimuth=String(azimuth);
+ if(frame.zoomInput!==undefined&&!status.dataset.zoomFrameMs&&Math.abs(distance-frame.zoomDistance)>.02){
+  status.dataset.zoomFrameMs=String(Math.round(performance.now()-frame.zoomInput));
+ }
+ if(frame.orbitInput!==undefined&&!status.dataset.orbitFrameMs&&Math.abs(azimuth-frame.orbitAzimuth)>.02){
+  status.dataset.orbitFrameMs=String(Math.round(performance.now()-frame.orbitInput));
+ }
 }
 
 function restoreForestGrass(token){
@@ -101,7 +153,7 @@ function restoreForestGrass(token){
  }
 }
 `);
-  edit('function buildSet123(name){', 'function buildSet123(name){forestGrassJob=undefined;');
+  edit('function buildSet123(name){', 'function buildSet123(name){forestGrassJob=undefined;forestPreviewScenery=undefined;');
   edit('grassPatch24(name,rand);\nreturn}', 'forestGrassJob=()=>grassPatch24(name,rand);\nreturn}');
   edit("sceneLoadStatus(token,'geometry',name==='Forest'?'Building Forest...':'');", "beginForestFrame(name,token);sceneLoadStatus(token,'geometry',name==='Forest'?'Building Forest...':'');");
   edit("const started=performance.now();\n const request=sceneTextureRequest", `
@@ -128,9 +180,9 @@ function match17()`);
   edit("Qt('envStatus122').title=error.message;\n  void applyPhotoAssets(name,token);",
     "Qt('envStatus122').title=error.message;\n  if(name==='Forest')finishForestPreview(token);else void applyPhotoAssets(name,token);");
   edit("let w=Dn.domElement.width,h=Dn.domElement.height;orbit54Target.setSize(w,h);",
-    "const quality=forestFastPreview()?.65:1;let w=Math.max(1,Math.round(Dn.domElement.width*quality)),h=Math.max(1,Math.round(Dn.domElement.height*quality));orbit54Target.setSize(w,h);");
+    "const quality=forestFastPreview() ? .65 : 1;let w=Math.max(1,Math.round(Dn.domElement.width*quality)),h=Math.max(1,Math.round(Dn.domElement.height*quality));orbit54Target.setSize(w,h);");
   edit("Dn.setRenderTarget(orbit54Target);renderScene23();Dn.setRenderTarget(null);",
-    "Dn.setRenderTarget(orbit54Target);const shadows=Dn.shadowMap.enabled;if(forestFastPreview())Dn.shadowMap.enabled=false;try{renderScene23();}finally{Dn.shadowMap.enabled=shadows;Dn.setRenderTarget(null);}");
+    "Dn.setRenderTarget(orbit54Target);const shadows=Dn.shadowMap.enabled;if(forestFastPreview())Dn.shadowMap.enabled=false;try{if(forestFastPreview())renderForestPreview();else renderScene23();}finally{Dn.shadowMap.enabled=shadows;Dn.setRenderTarget(null);}");
   edit("function restoreForestGrass(token){", `Qt('ground').addEventListener('change',()=>{
  const frame=forestFrame;
  if(frame&&!frame.preview&&frame.token===envToken122&&Qt('ground').checked&&!photoMaps?.length){
