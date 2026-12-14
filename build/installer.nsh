@@ -57,7 +57,7 @@
 
   !define MUI_FINISHPAGE_SHOWREADME
   !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
-  !define MUI_FINISHPAGE_SHOWREADME_TEXT "Choose Orbit Desktop as the default app for STL and OBJ files"
+  !define MUI_FINISHPAGE_SHOWREADME_TEXT "Choose Orbit Desktop as the default app for STL, OBJ and Orbit projects"
   !define MUI_FINISHPAGE_SHOWREADME_FUNCTION "OrbitChooseDefaults"
   !insertmacro MUI_PAGE_FINISH
 !macroend
@@ -71,7 +71,7 @@
 
   WriteRegStr SHELL_CONTEXT "Software\RegisteredApplications" "Orbit Desktop" "Software\Orbit Desktop\Capabilities"
   WriteRegStr SHELL_CONTEXT "Software\Orbit Desktop\Capabilities" "ApplicationName" "Orbit Desktop"
-  WriteRegStr SHELL_CONTEXT "Software\Orbit Desktop\Capabilities" "ApplicationDescription" "View STL and OBJ models in Orbit Desktop"
+  WriteRegStr SHELL_CONTEXT "Software\Orbit Desktop\Capabilities" "ApplicationDescription" "Open STL, OBJ and Orbit project files"
   WriteRegStr SHELL_CONTEXT "Software\Orbit Desktop\Capabilities" "ApplicationIcon" "$INSTDIR\Orbit.exe,0"
   WriteRegStr SHELL_CONTEXT "Software\Orbit Desktop\Capabilities\FileAssociations" ".stl" "Orbit.Desktop.Model"
   WriteRegStr SHELL_CONTEXT "Software\Orbit Desktop\Capabilities\FileAssociations" ".obj" "Orbit.Desktop.Model"
@@ -80,6 +80,11 @@
   WriteRegStr SHELL_CONTEXT "Software\Classes\Orbit.Desktop.Model\shell\open\command" "" '$\"$INSTDIR\Orbit.exe$\" $\"%1$\"'
   WriteRegStr SHELL_CONTEXT "Software\Classes\.stl\OpenWithProgids" "Orbit.Desktop.Model" ""
   WriteRegStr SHELL_CONTEXT "Software\Classes\.obj\OpenWithProgids" "Orbit.Desktop.Model" ""
+  WriteRegStr SHELL_CONTEXT "Software\Orbit Desktop\Capabilities\FileAssociations" ".orbit" "Orbit.Desktop.Project"
+  WriteRegStr SHELL_CONTEXT "Software\Classes\Orbit.Desktop.Project" "" "Orbit Project"
+  WriteRegStr SHELL_CONTEXT "Software\Classes\Orbit.Desktop.Project\DefaultIcon" "" "$INSTDIR\Orbit.exe,0"
+  WriteRegStr SHELL_CONTEXT "Software\Classes\Orbit.Desktop.Project\shell\open\command" "" '$\"$INSTDIR\Orbit.exe$\" $\"%1$\"'
+  WriteRegStr SHELL_CONTEXT "Software\Classes\.orbit\OpenWithProgids" "Orbit.Desktop.Project" ""
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
 
@@ -89,6 +94,8 @@
     DeleteRegValue SHELL_CONTEXT "Software\Classes\.stl\OpenWithProgids" "Orbit.Desktop.Model"
     DeleteRegValue SHELL_CONTEXT "Software\Classes\.obj\OpenWithProgids" "Orbit.Desktop.Model"
     DeleteRegKey SHELL_CONTEXT "Software\Orbit Desktop\Capabilities"
+    DeleteRegValue SHELL_CONTEXT "Software\Classes\.orbit\OpenWithProgids" "Orbit.Desktop.Project"
+    DeleteRegKey SHELL_CONTEXT "Software\Classes\Orbit.Desktop.Project"
     DeleteRegKey SHELL_CONTEXT "Software\Classes\Orbit.Desktop.Model"
   ${EndIf}
 !macroend

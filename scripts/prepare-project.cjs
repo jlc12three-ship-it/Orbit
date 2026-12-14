@@ -25,5 +25,9 @@ Dh(parsed.geometry,!!parsed.geometry.boundingSphere);orbitProjectModel=projectFi
   return withProject
     .replace('renderPoseLayers();syncPoseControls();gi=true;\n}\nfunction activePoseParent',
       'renderPoseLayers();syncPoseControls();gi=true;scheduleProjectRecovery();\n}\nfunction activePoseParent')
-    .replace("renderPoseLayers();poseStatus('Mesh bound.", "scheduleProjectRecovery();renderPoseLayers();poseStatus('Mesh bound.");
+    .replace("renderPoseLayers();poseStatus('Mesh bound.", "scheduleProjectRecovery();renderPoseLayers();poseStatus('Mesh bound.")
+    .replace('Qt("input").onchange=', `Qt("input").addEventListener('orbit-open-file',async event=>{
+ const input=event.currentTarget,file=input.files[0];input.value='';
+ try{await Uh(file);}finally{input.dispatchEvent(new Event('orbit-file-opened'));}
+});Qt("input").onchange=`);
 };

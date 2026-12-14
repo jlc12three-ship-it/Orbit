@@ -271,6 +271,17 @@ document.addEventListener('DOMContentLoaded', () => {
     input.value = '';
     if (file) void openProject(file);
   };
+  input.addEventListener('orbit-open-file', async () => {
+    const file = input.files[0];
+    input.value = '';
+    try {
+      if (file) await restoreOrbitProject(file);
+    } catch (error) {
+      pl('Could not open project. ' + error.message);
+    } finally {
+      input.dispatchEvent(new Event('orbit-file-opened'));
+    }
+  });
   restore.onclick = () => { if (projectRecovery) void openProject(projectRecovery); };
   Qt('orbitRestorePreviousProject').onclick = () => {
     if (previousProjectRecovery) void openProject(previousProjectRecovery);

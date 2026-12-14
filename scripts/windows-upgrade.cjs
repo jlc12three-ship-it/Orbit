@@ -395,7 +395,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.48';
+  const baselineVersion = '0.36.49';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -558,6 +558,25 @@ async function runCandidateUpgrade(root) {
     const obj = path.join(root, 'Orbit second.obj');
     await fs.writeFile(stl, 'solid triangle\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid triangle\n');
     await fs.writeFile(obj, 'v 0 0 0\nv 10 0 0\nv 0 10 0\nf 1 2 3\n');
+    const project = path.join(root, 'Orbit saved scene.orbit');
+    const projectModel = await fs.readFile(obj);
+    const projectHeader = Buffer.from(JSON.stringify({
+      version: 1, name: 'Project scene model.obj', modelBytes: projectModel.length, vertices: 3,
+      scene: { fields: { env122: 'Studio', terrain122: '3.6' } }, rig: null, paint: null,
+    }));
+    const headerSize = Buffer.alloc(4);
+    headerSize.writeUInt32LE(projectHeader.length);
+    await fs.writeFile(project, Buffer.concat([Buffer.from('ORBITP1\n'), headerSize, projectHeader, projectModel]));
+    const projectAssociation = execFileSync('reg.exe', ['query',
+      'HKCU\\Software\\Classes\\Orbit.Desktop.Project\\shell\\open\\command', '/ve'], { encoding: 'utf8' });
+    assert(projectAssociation.includes(`"${executable}" "%1"`));
+    const projectCapability = execFileSync('reg.exe', ['query',
+      'HKCU\\Software\\Orbit Desktop\\Capabilities\\FileAssociations', '/v', '.orbit'], { encoding: 'utf8' });
+    assert(projectCapability.includes('Orbit.Desktop.Project'));
+    async function verifyProject(viewer) {
+      await viewer.getByText('Project scene model.obj', { exact: true }).waitFor();
+      await viewer.waitForFunction(() => document.getElementById('terrain122').value === '3.6');
+    }
     const association = execFileSync('reg.exe', ['query',
       'HKCU\\Software\\Classes\\Orbit.Desktop.Model\\shell\\open\\command', '/ve'], { encoding: 'utf8' });
     assert(association.includes(`"${executable}" "%1"`));
@@ -572,11 +591,18 @@ async function runCandidateUpgrade(root) {
       await verifyRecovery(viewer, '3.4');
       const parsing = viewer.waitForEvent('worker', { timeout: 30000 });
       const subsequent = spawn(executable, [obj], { stdio: 'ignore' });
-      assert.match((await parsing).url(), /^blob:/);
       const exited = once(subsequent, 'exit', { signal: AbortSignal.timeout(10000) });
+      assert.match((await parsing).url(), /^blob:/);
       await viewer.getByText('Orbit second.obj', { exact: true }).waitFor();
       assert.equal((await exited)[0], 0);
       console.log('Verified the Windows open command and file activation on cold and warm launches.');
+      const warmProject = spawn(executable, [project], { stdio: 'ignore' });
+      const warmExit = once(warmProject, 'exit', { signal: AbortSignal.timeout(10000) });
+      await verifyProject(viewer);
+      assert.equal((await warmExit)[0], 0);
+      await viewer.locator('#input').setInputFiles(obj);
+      await viewer.getByText('Orbit second.obj', { exact: true }).waitFor();
+
       await viewer.getByRole('button', { name: 'Close Orbit', exact: true }).waitFor();
       assert.equal(await viewer.getByRole('button', { name: 'Exit', exact: true }).count(), 0);
       await viewer.getByRole('button', { name: 'Maximise window' }).click();
@@ -712,6 +738,18 @@ async function runCandidateUpgrade(root) {
 
     } finally {
       await app.close().catch(() => {});
+    }
+    const projectApp = await electron.launch({
+      executablePath: executable,
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', project],
+    });
+    try {
+      const viewer = await projectApp.firstWindow();
+      await viewer.waitForURL('**/renderer/index.html');
+      await verifyProject(viewer);
+      console.log('Verified Windows project association and cold and warm .orbit opening.');
+    } finally {
+      await projectApp.close().catch(() => {});
     }
   } finally {
     server.closeAllConnections();

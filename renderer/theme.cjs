@@ -172,8 +172,12 @@ function setupDesktop(closeForm) {
             }
             const transfer = new DataTransfer();
             transfer.items.add(new File([model.data], model.name));
-            input.files = transfer.files;
-            input.dispatchEvent(new Event('change', { bubbles: true }));
+            const target = model.project ? document.getElementById('orbitProjectInput') : input;
+            if (!target) throw Error('Orbit could not find the project opener.');
+            const opened = new Promise(resolve => target.addEventListener('orbit-file-opened', resolve, { once: true }));
+            target.files = transfer.files;
+            target.dispatchEvent(new Event('orbit-open-file'));
+            await opened;
           }
         }
       } catch (error) {

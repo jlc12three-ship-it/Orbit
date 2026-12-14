@@ -14,11 +14,12 @@ if (!app.requestSingleInstanceLock()) {
 }
 const { autoUpdater } = require('electron-updater');
 const maxModelBytes = 150 * 1024 * 1024;
+const maxProjectBytes = 360 * 1024 * 1024;
 const models = [];
 
 function enqueueModels(args, workingDirectory) {
   for (const argument of args) {
-    if (!argument.startsWith('-') && /\.(stl|obj)$/i.test(argument)) {
+    if (!argument.startsWith('-') && /\.(stl|obj|orbit)$/i.test(argument)) {
       models.push(path.resolve(workingDirectory, argument));
     }
   }
@@ -193,8 +194,11 @@ handleOrbit('orbit-next-model', async () => {
       const info = await handle.stat();
       if (!info.isFile()) throw new Error('The selected path is not a file.');
       const { size } = info;
-      if (size < 15 || size > maxModelBytes) throw new Error('File must be between 15 bytes and 150 MB.');
-      return { name, data: await handle.readFile() };
+      const project = /\.orbit$/i.test(name);
+      if (size < (project ? 12 : 15) || size > (project ? maxProjectBytes : maxModelBytes)) {
+        throw new Error(project ? 'Invalid project size (360 MB maximum).' : 'File must be between 15 bytes and 150 MB.');
+      }
+      return { name, project, data: await handle.readFile() };
     } finally {
       await handle.close();
     }
