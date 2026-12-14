@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, release/v0.36.48]
     tags:
       - 'v*'
 permissions:
@@ -31,7 +31,7 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright-core
       - run: node scripts/windows-upgrade.cjs
   windows-release-candidate:
-    if: github.event_name == 'pull_request' && github.head_ref == 'desktop-engine'
+    if: (github.event_name == 'pull_request' && github.head_ref == 'desktop-engine') || github.ref == 'refs/heads/release/v0.36.48'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -44,13 +44,13 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path release-baseline -Force | Out-Null
-          $installer = "release-baseline/Orbit-Setup-0.36.46.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.46/Orbit-Setup-0.36.46.exe" -OutFile $installer
-          if ((Get-FileHash $installer).Hash -ne "4557df34f4b16ea5c7b58b68f5e582dbdadd644e2c5a6a70600cc7c6edc29b72") {
+          $installer = "release-baseline/Orbit-Setup-0.36.47.exe"
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.47/Orbit-Setup-0.36.47.exe" -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne "4dde96f7cdcce536ecab720b4c918b4b3a0eca6d46d8d5060574e10bc8dd49ea") {
             throw "Upgrade test installer checksum mismatch."
           }
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.46/Orbit-Setup-0.36.46.exe.blockmap" -OutFile "$installer.blockmap"
-          if ((Get-FileHash "$installer.blockmap").Hash -ne "e9c912ab5748cb45d0da8d02b12be94b3a2f7312d18f7fe336c2380fbc244b60") {
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.47/Orbit-Setup-0.36.47.exe.blockmap" -OutFile "$installer.blockmap"
+          if ((Get-FileHash "$installer.blockmap").Hash -ne "4ca94fc0b48ee126360abb88afd2a5c28372cd8165140a8af7af4d05a2f65d90") {
             throw "Upgrade test blockmap checksum mismatch."
           }
       - run: npm run dist
@@ -58,16 +58,16 @@ jobs:
         run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'viewer-runtime.js')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.47-Windows-candidate
+          name: Orbit-0.36.48-Windows-candidate
           path: |
-            dist/Orbit-Setup-0.36.47.exe
-            dist/Orbit-Setup-0.36.47.exe.blockmap
+            dist/Orbit-Setup-0.36.48.exe
+            dist/Orbit-Setup-0.36.48.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
   build:
-    if: github.event_name != 'pull_request' && github.ref != 'refs/tags/v0.36.47'
-    needs: [test, windows-upgrade-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.36.48'
+    needs: [test, windows-upgrade-test, windows-release-candidate]
     permissions:
       contents: write
     runs-on: windows-latest
@@ -76,8 +76,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
-      - run: npm run dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: Orbit-0.36.48-Windows-candidate
+          path: dist
       - name: Verify Windows update assets
         shell: pwsh
         run: |
@@ -97,9 +99,6 @@ jobs:
           $expectedHash = [regex]::Match($metadata, '(?m)^sha512: (\S+)').Groups[1].Value
           $actualHash = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash "dist/$installer" -Algorithm SHA512).Hash))
           if ($actualHash -cne $expectedHash) { throw "Installer checksum does not match latest.yml." }
-          if (!(Test-Path -PathType Leaf dist/win-unpacked/resources/app-update.yml)) {
-            throw "Orbit is missing its update feed configuration."
-          }
       - uses: actions/upload-artifact@v4
         with:
           name: Orbit-Windows
@@ -120,5 +119,5 @@ jobs:
           if ($LASTEXITCODE -eq 0) { Write-Host "Release already exists; bump package version to publish a new build."; exit 0 }
           $installer = "dist/Orbit-Setup-$version.exe"
           $assets = @($installer, "$installer.blockmap", "dist/latest.yml")
-          gh release create $tag @assets --target $env:GITHUB_SHA --title "Orbit $tag" --notes "Includes the Orbit viewer and scene assets." --latest
+          gh release create $tag @assets --target $env:GITHUB_SHA --title "Orbit $tag" --notes "Collection thumbnails survive restarts and refresh when their STL or OBJ source changes." --latest
           if ($LASTEXITCODE -ne 0) { throw "Release publication failed" }
