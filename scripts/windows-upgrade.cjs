@@ -330,7 +330,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.41';
+  const baselineVersion = '0.36.42';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -434,6 +434,31 @@ async function runCandidateUpgrade(root) {
       });
       const scenery = viewer.locator('#envStatus122');
       try {
+        await viewer.locator('#envStatus122[data-first-frame-ms]').waitFor({ state: 'attached', timeout: 90000 });
+        const firstFrameMs = Number(await scenery.getAttribute('data-first-frame-ms'));
+        const canvas = await viewer.locator('#stage canvas').first().boundingBox();
+        assert(canvas, 'Forest viewport is unavailable.');
+        const x = canvas.x + canvas.width * .72;
+        const y = canvas.y + canvas.height * .48;
+        await viewer.mouse.move(x, y);
+        const distance = Number(await scenery.getAttribute('data-camera-distance'));
+        const zoomStarted = Date.now();
+        await viewer.mouse.wheel(0, -180);
+        await viewer.waitForFunction(previous => {
+          const current = Number(document.getElementById('envStatus122').dataset.cameraDistance);
+          return Number.isFinite(current) && Math.abs(current - previous) > .02;
+        }, distance, { timeout: 30000 });
+        const zoomMs = Date.now() - zoomStarted;
+        const azimuth = Number(await scenery.getAttribute('data-camera-azimuth'));
+        const orbitStarted = Date.now();
+        await viewer.mouse.down({ button: 'middle' });
+        try { await viewer.mouse.move(x + 55, y, { steps: 4 }); }
+        finally { await viewer.mouse.up({ button: 'middle' }); }
+        await viewer.waitForFunction(previous => {
+          const current = Number(document.getElementById('envStatus122').dataset.cameraAzimuth);
+          return Number.isFinite(current) && Math.abs(current - previous) > .02;
+        }, azimuth, { timeout: 30000 });
+        console.log('Forest first frame %s ms, zoom response %s ms, orbit response %s ms.', firstFrameMs, zoomMs, Date.now() - orbitStarted);
         await scenery.filter({ hasText: 'Forest · Ready' }).waitFor({ state: 'attached', timeout: 90000 });
       } catch (error) {
         console.error('Forest cold-load diagnostics:', await scenery.evaluate(status => ({

@@ -92,6 +92,7 @@ async function prepareRenderer() {
     require('./prepare-overlap.cjs'),
     require('./prepare-scene-performance.cjs'),
     require('./prepare-scene-reliability.cjs'),
+    require('./prepare-forest-startup.cjs'),
     require('./prepare-cinema-export.cjs'),
     require('./prepare-rig-worker.cjs'),
     require('./prepare-pilot-gait.cjs'),
