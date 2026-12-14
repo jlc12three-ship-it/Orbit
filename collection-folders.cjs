@@ -1,0 +1,191 @@
+const { randomUUID } = require('node:crypto');
+const { lstat, open, readdir, readFile, realpath, rename, writeFile } = require('node:fs/promises');
+const path = require('node:path');
+
+function createCollectionFolders(settingsFile, maxModelBytes) {
+  let state;
+  let pending = Promise.resolve();
+  let visibleModels = new Map();
+  let searchModels = new Map();
+  let searchRevision = 0;
+
+  function cancelSearch() {
+    searchRevision++;
+    searchModels = new Map();
+  }
+
+  function queue(action) {
+    const operation = pending.then(async () => {
+      if (!state) {
+        try { state = JSON.parse(await readFile(settingsFile, 'utf8')); }
+        catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+          state = { last: null, pins: [] };
+        }
+      }
+      return action();
+    });
+    pending = operation.catch(() => {});
+    return operation;
+  }
+
+  async function save(next) {
+    const temporary = settingsFile + '.tmp';
+    await writeFile(temporary, JSON.stringify(next));
+    await rename(temporary, settingsFile);
+    state = next;
+  }
+
+  function publicState() {
+    const current = state.last && path.join(state.last.root, ...state.last.trail);
+    return {
+      last: state.last && { label: state.last.root, trail: state.last.trail },
+      pins: state.pins,
+      pinned: state.pins.some(pin => pin.path === current),
+    };
+  }
+
+  function isWithin(root, candidate) {
+    const relative = path.relative(root, candidate);
+    return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+  }
+
+  function isSegment(name) {
+    return typeof name === 'string' && name !== '' && name !== '.' && name !== '..' && !/[/\\:\0]/.test(name);
+  }
+
+  async function resolveFolder(root, trail) {
+    if (!Array.isArray(trail) || !trail.every(isSegment)) throw Error('Invalid folder path.');
+    const realRoot = await realpath(root);
+    if (path.relative(root, realRoot)) throw Error('The selected folder has moved.');
+    let directory = realRoot;
+    for (const name of trail) {
+      const child = path.join(directory, name);
+      const actual = await realpath(child);
+      if (!isWithin(realRoot, actual) || path.relative(child, actual)) throw Error('Linked folders are unavailable.');
+      directory = actual;
+    }
+    return directory;
+  }
+
+  async function list(root, trail) {
+    cancelSearch();
+    const directory = await resolveFolder(root, trail);
+    const entries = await readdir(directory, { withFileTypes: true });
+    const dirs = [];
+    const files = [];
+    const models = new Map();
+    for (const entry of entries) {
+      if (!isSegment(entry.name)) continue;
+      if (entry.isDirectory()) dirs.push(entry.name);
+      if (!entry.isFile() || !/\.(stl|obj)$/i.test(entry.name)) continue;
+      const file = await describeModel(models, root, directory, entry.name);
+      if (file) files.push(file);
+    }
+    if (state.last?.root !== root || state.last.trail.join('/') !== trail.join('/')) {
+      await save({ ...state, last: { root, trail } });
+    }
+    visibleModels = models;
+    return { ...publicState(), dirs, files };
+  }
+
+  async function describeModel(models, root, directory, name) {
+    const location = path.join(directory, name);
+    let info;
+    try { info = await lstat(location); } catch { return null; }
+    if (!info.isFile()) return null;
+    const id = randomUUID();
+    models.set(id, { location, root });
+    return { id, name, size: info.size, lastModified: info.mtimeMs };
+  }
+
+  async function search(query, format) {
+    if (typeof query !== 'string' || query.length > 500 || !['', 'OBJ', 'STL'].includes(format)) {
+      throw Error('Invalid Collection search.');
+    }
+    cancelSearch();
+    const revision = searchRevision;
+    const last = await queue(() => state.last);
+    const matches = [];
+    const models = new Map();
+    let skipped = 0;
+    if (!last || !query.trim() || revision !== searchRevision) return null;
+    const start = await resolveFolder(last.root, last.trail);
+    const pendingFolders = [start];
+    const needle = query.trim().toLowerCase();
+
+    while (pendingFolders.length && revision === searchRevision) {
+      const folder = pendingFolders.pop();
+      let entries;
+      try {
+        const actual = await realpath(folder);
+        if (!isWithin(start, actual) || path.relative(folder, actual)) continue;
+        entries = await readdir(folder, { withFileTypes: true });
+      } catch (error) {
+        if (folder === start) throw error;
+        skipped++;
+        continue;
+      }
+      const relativeFolder = path.relative(start, folder).split(path.sep).join('/');
+      for (const entry of entries) {
+        if (revision !== searchRevision) return null;
+        if (!isSegment(entry.name)) continue;
+        if (entry.isDirectory()) pendingFolders.push(path.join(folder, entry.name));
+        if (!entry.isFile() || !entry.name.toLowerCase().includes(needle)) continue;
+        const extension = /\.(stl|obj)$/i.exec(entry.name)?.[1].toUpperCase();
+        if (!extension || (format && format !== extension)) continue;
+        const file = await describeModel(models, last.root, folder, entry.name);
+        if (file) matches.push({ ...file, relativeFolder });
+      }
+    }
+
+    if (revision !== searchRevision) return null;
+    searchModels = models;
+    return { files: matches, skipped };
+  }
+
+  return {
+    state: () => queue(publicState),
+    search,
+    cancelSearch,
+    choose: folder => queue(async () => list(await realpath(folder), [])),
+    browse: (id, trail) => queue(() => {
+      const pin = state.pins.find(entry => entry.id === id);
+      if (pin) return list(pin.path, []);
+      if (id === 'last' && state.last) return list(state.last.root, trail ?? state.last.trail);
+      throw Error('Choose a folder first.');
+    }),
+    pin: (enabled, id) => queue(async () => {
+      if (enabled && state.last) {
+        const folder = path.join(state.last.root, ...state.last.trail);
+        if (!state.pins.some(pin => pin.path === folder)) {
+          await save({ ...state, pins: [...state.pins, { path: folder, id: randomUUID() }] });
+        }
+      } else {
+        const folder = state.last && path.join(state.last.root, ...state.last.trail);
+        const pins = state.pins.filter(pin => id ? pin.id !== id : pin.path !== folder);
+        if (pins.length !== state.pins.length) await save({ ...state, pins });
+      }
+      return publicState();
+    }),
+    async read(id) {
+      const model = visibleModels.get(id) ?? searchModels.get(id);
+      if (!model) throw Error('This model is no longer in the current folder.');
+      const actual = await realpath(model.location);
+      if (!isWithin(model.root, actual) || path.relative(model.location, actual)) throw Error('Linked models are unavailable.');
+      const handle = await open(actual, 'r');
+      try {
+        const info = await handle.stat();
+        if (!info.isFile() || info.size < 15 || info.size > maxModelBytes) throw Error('Invalid model size.');
+        const data = Buffer.allocUnsafe(info.size);
+        const { bytesRead } = await handle.read(data, 0, info.size, 0);
+        if (bytesRead !== info.size) throw Error('The model changed while it was being read.');
+        return data;
+      } finally {
+        await handle.close();
+      }
+    },
+  };
+}
+
+module.exports = { createCollectionFolders };

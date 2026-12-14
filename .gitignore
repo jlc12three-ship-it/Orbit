@@ -1,0 +1,6 @@
+/dist/
+/node_modules/
+/renderer/index.html
+/renderer/generated/
+/renderer/assets/
+/renderer/.cache/
