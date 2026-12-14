@@ -152,7 +152,7 @@ function traceLegContours(sections,height){
 }
 
 function traceCreatureLegs(sections,height){
- const legs=new Map();
+ const regions=Array.from({length:4},()=>[]);
  const eligible=traceLegContours(sections,height);
  for(const track of eligible){
   const path=track.path,base=path[2],last=path.at(-1);
@@ -170,9 +170,42 @@ function traceCreatureLegs(sections,height){
   // Long fur or torso contours can survive for many slices. At similar
   // heights prefer a substantial, persistent distal section.
   const score=span*.65-bottom*2.7+Math.min(10,Math.sqrt(pawArea)/height*62)+Math.min(5,Math.abs(distalX)/height*19);
-  if((legs.get(key)?.score??-Infinity)<score)legs.set(key,{path,score});
+  const root=attachment.at(-1);
+  regions[key].push({path,score,paw:[distalX,distalZ],root:[root.x,root.z]});
  }
- return legs;
+ return assignCreatureLegs(regions,height);
+}
+
+// Choose the four tracks together so fragmented contours from a single
+// limb cannot supply several feet. Bound the search on noisy meshes.
+function assignCreatureLegs(regions,height){
+ const options=regions.map(region=>region.slice().sort((a,b)=>b.score-a.score).slice(0,6));
+ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])/height;
+ let best=new Map(),bestScore=-Infinity;
+ const selected=new Map();
+ function search(region,sum){
+  if(region===options.length){
+   if(selected.size>best.size||(selected.size===best.size&&sum>bestScore)){
+    best=new Map(selected);bestScore=sum;
+   }
+   return;
+  }
+  for(const candidate of options[region]){
+   let penalty=0,duplicate=false;
+   for(const prior of selected.values()){
+    const paws=distance(candidate.paw,prior.paw),roots=distance(candidate.root,prior.root);
+    if(paws<.075&&roots<.19){duplicate=true;break;}
+    penalty+=Math.max(0,.17-paws)*35+Math.max(0,.12-roots)*12;
+   }
+   if(duplicate)continue;
+   selected.set(region,candidate);
+   search(region+1,sum+candidate.score-penalty);
+   selected.delete(region);
+  }
+  if(selected.size+options.length-region-1>=best.size)search(region+1,sum);
+ }
+ if(height>0)search(0,0);
+ return best;
 }
 
 // Assign distinct contour tracks to the two estimated ankles. A contour
@@ -322,5 +355,5 @@ function chooseLimbBend(root, current, tip, alternatives, isInside, radius) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides, limbRefitWeights, chooseLimbBend };
+  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides, limbRefitWeights, chooseLimbBend, assignCreatureLegs };
 }

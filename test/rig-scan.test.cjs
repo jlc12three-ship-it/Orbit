@@ -209,3 +209,16 @@ test('bend recovery compares both bone segments and leaves a supported fit alone
   assert.equal(chooseLimbBend(root, supported, tip, [wrongLimb], inside, 2).changed, false);
   assert.equal(chooseLimbBend(root, current, tip, [supported], inside, .6).changed, false);
 });
+
+test('global leg fitting chooses distinct tracks over a duplicate high-scoring fragment', () => {
+  const { assignCreatureLegs } = require('../scripts/rig-scan.cjs');
+  const frontLeft = { paw: [-.12,.5], root: [-.12,.42], score: 10 };
+  const duplicateRight = { paw: [-.08,.5], root: [-.09,.43], score: 15 };
+  const actualRight = { paw: [.27,.5], root: [.20,.42], score: 6 };
+  const rearLeft = { paw: [-.2,-.5], root: [-.2,-.4], score: 8 };
+  const rearRight = { paw: [.2,-.5], root: [.2,-.4], score: 8 };
+  const fit = assignCreatureLegs([[frontLeft],[duplicateRight,actualRight],[rearLeft],[rearRight]],1);
+  assert.equal(fit.size,4);
+  assert.equal(fit.get(1),actualRight);
+  assert.equal(assignCreatureLegs([[frontLeft],[duplicateRight],[],[]],1).size,1);
+});

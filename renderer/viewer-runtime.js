@@ -6639,6 +6639,9 @@ function fitCreatureGuide(mesh){
  const legs=traceCreatureLegs(mesh,direction,side);
  const chains=[[3,4,5],[6,7,8],[17,9,10],[18,11,12]];
  const centers=[[],[]];
+ for(const [index,chain] of chains.entries()){
+  if(!legs.has(index))for(const joint of chain)autoRigReview.add(joint);
+ }
  for(const [key,{path}] of legs){
   const front=key<2;
   const joints=creatureLegLandmarks(path,front,size.y);
