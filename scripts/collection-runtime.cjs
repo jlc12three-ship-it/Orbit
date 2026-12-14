@@ -324,8 +324,10 @@ function collectionQueueThumbnails(jobs) {
 const collectionPreviewSize = 256;
 const collectionPreviewLimit = 150 * 1024 * 1024;
 
-async function collectionModelScene(file, signal) {
-  const buffer = await file.arrayBuffer();
+async function collectionModelScene(file, signal, still = false) {
+  const { buffer, revision } = still && file.id
+    ? await collectionDesktop.readPreview(file.id)
+    : { buffer: await file.arrayBuffer() };
   if (signal.aborted) return;
   const { geometry } = await parseOrbitModel(buffer, collectionFormat(file) === 'OBJ', signal);
   let material;
@@ -382,7 +384,7 @@ async function collectionModelScene(file, signal) {
       }
       context.putImageData(frame, 0, 0);
     }
-    return { canvas, draw, dispose };
+    return { canvas, draw, dispose, revision };
   } catch (error) {
     dispose();
     throw error;
@@ -394,16 +396,22 @@ async function collectionThumbnail({ file, img }, signal) {
   const key = JSON.stringify([file.webkitRelativePath, file.lastModified, file.size]);
   let model;
   try {
-    let thumbnail = collectionCache.get(key);
+    let thumbnail = file.id
+      ? await collectionDesktop.getThumbnail(file.id).catch(() => null)
+      : collectionCache.get(key);
+    if (signal.aborted) return;
     if (!thumbnail) {
-      model = await collectionModelScene(file, signal);
+      model = await collectionModelScene(file, signal, true);
       if (!model || signal.aborted) return;
       model.draw(0);
       thumbnail = model.canvas.toDataURL();
+      if (file.id) void collectionDesktop.saveThumbnail(file.id, model.revision, thumbnail).catch(() => {});
     }
-    collectionCache.delete(key);
-    collectionCache.set(key, thumbnail);
-    if (collectionCache.size > 128) collectionCache.delete(collectionCache.keys().next().value);
+    if (!file.id) {
+      collectionCache.delete(key);
+      collectionCache.set(key, thumbnail);
+      if (collectionCache.size > 128) collectionCache.delete(collectionCache.keys().next().value);
+    }
     img.src = thumbnail;
     img.hidden = false;
   } catch {
@@ -464,7 +472,7 @@ function collectionRenderPins(pins) {
   Qt('collectionPin').textContent = collectionPinned ? 'Unpin folder' : 'Pin folder';
 }
 
-async function collectionBrowse(action) {
+async function collectionBrowse(action, { keepScroll = false } = {}) {
   if (collectionLoading) return;
   collectionLoading = true;
   collectionCancelSearch();
@@ -481,7 +489,7 @@ async function collectionBrowse(action) {
     collectionPinned = result.pinned;
     collectionPath = path;
     collectionSelected = null;
-    collectionView.scrollTop = 0;
+    if (!keepScroll) collectionView.scrollTop = 0;
     collectionRenderPins(result.pins);
   } catch {
     collectionError = 'This folder is unavailable. Reconnect the drive or choose another folder.';
@@ -607,5 +615,7 @@ new MutationObserver(() => {
       collectionRenderPins(state.pins);
       return state.last ? collectionDesktop.browse('last') : null;
     });
+  } else if (collectionDesktop && collectionPath) {
+    void collectionBrowse(() => collectionDesktop.browse('last'), { keepScroll: true });
   } else if (collectionDirty || !collectionPath) collectionDraw();
 }).observe(collectionView, { attributes: true, attributeFilter: ['hidden'] });

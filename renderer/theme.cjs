@@ -21,6 +21,12 @@ if (typeof require === 'function') {
     choose: () => ipcRenderer.invoke('orbit-collection-choose'),
     browse: (id, trail) => ipcRenderer.invoke('orbit-collection-browse', id, trail),
     pin: (enabled, id) => ipcRenderer.invoke('orbit-collection-pin', enabled, id),
+    getThumbnail: id => ipcRenderer.invoke('orbit-collection-getThumbnail', id),
+    saveThumbnail: (id, revision, image) => ipcRenderer.invoke('orbit-collection-saveThumbnail', id, revision, image),
+    async readPreview(id) {
+      const { data, revision } = await ipcRenderer.invoke('orbit-collection-readPreview', id);
+      return { buffer: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), revision };
+    },
     async read(id) {
       const bytes = await ipcRenderer.invoke('orbit-collection-read', id);
       return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);

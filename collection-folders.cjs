@@ -1,8 +1,20 @@
-const { randomUUID } = require('node:crypto');
-const { lstat, open, readdir, readFile, realpath, rename, writeFile } = require('node:fs/promises');
+const { createHash, randomUUID } = require('node:crypto');
+const { lstat, mkdir, open, readdir, readFile, realpath, rename, rm, writeFile } = require('node:fs/promises');
 const path = require('node:path');
 
+const thumbnailLimit = 512;
+const maxThumbnailLength = 384 * 1024;
+const previewVersion = 1;
+
+function modelRevision(info) {
+  return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(':');
+}
+
 function createCollectionFolders(settingsFile, maxModelBytes) {
+  const thumbnailDirectory = path.join(path.dirname(settingsFile), 'collection-thumbnails');
+  const thumbnailFiles = new Set();
+  let thumbnailWrites = Promise.resolve();
+  let thumbnailIndexReady = false;
   let state;
   let pending = Promise.resolve();
   let visibleModels = new Map();
@@ -144,6 +156,92 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
     return { files: matches, skipped };
   }
 
+  async function resolveModel(id) {
+    const model = visibleModels.get(id) ?? searchModels.get(id);
+    if (!model) throw Error('This model is no longer in the current folder.');
+    const actual = await realpath(model.location);
+    if (!isWithin(model.root, actual) || path.relative(model.location, actual)) throw Error('Linked models are unavailable.');
+    return actual;
+  }
+
+  function thumbnailPath(location) {
+    const key = createHash('sha256').update(location).digest('hex');
+    return path.join(thumbnailDirectory, key + '.json');
+  }
+
+  async function readModel(id, forPreview = false) {
+    const actual = await resolveModel(id);
+    const handle = await open(actual, 'r');
+    try {
+      const info = await handle.stat({ bigint: true });
+      if (!info.isFile() || info.size < 15 || info.size > maxModelBytes) throw Error('Invalid model size.');
+      const data = Buffer.allocUnsafe(Number(info.size));
+      const revision = modelRevision(info);
+      const { bytesRead } = await handle.read(data, 0, data.length, 0);
+      if (bytesRead !== data.length || revision !== modelRevision(await handle.stat({ bigint: true }))) {
+        throw Error('The model changed while it was being read.');
+      }
+      return forPreview ? { data, revision } : data;
+    } finally {
+      await handle.close();
+    }
+  }
+
+  async function getThumbnail(id) {
+    const location = await resolveModel(id);
+    const info = await lstat(location, { bigint: true });
+    if (!info.isFile()) return null;
+    try {
+      const record = JSON.parse(await readFile(thumbnailPath(location), 'utf8'));
+      return record.version === previewVersion && record.revision === modelRevision(info)
+        && validThumbnail(record.image) ? record.image : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function validThumbnail(image) {
+    return typeof image === 'string' && image.length <= maxThumbnailLength
+      && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(image);
+  }
+
+  function saveThumbnail(id, revision, image) {
+    if (!validThumbnail(image)) throw Error('Invalid Collection thumbnail.');
+    const write = thumbnailWrites.then(async () => {
+      const location = await resolveModel(id);
+      const info = await lstat(location, { bigint: true });
+      if (!info.isFile() || modelRevision(info) !== revision) return;
+      await mkdir(thumbnailDirectory, { recursive: true });
+      if (!thumbnailIndexReady) {
+        const files = (await readdir(thumbnailDirectory)).filter(name => /^[a-f0-9]{64}\.json$/.test(name));
+        const entries = await Promise.all(files.map(async name => {
+          const file = path.join(thumbnailDirectory, name);
+          return { file, modified: (await lstat(file)).mtimeMs };
+        }));
+        entries.sort((a, b) => a.modified - b.modified);
+        for (const entry of entries) thumbnailFiles.add(entry.file);
+        thumbnailIndexReady = true;
+      }
+      const file = thumbnailPath(location);
+      const temporary = file + '.tmp';
+      try {
+        await writeFile(temporary, JSON.stringify({ version: previewVersion, revision, image }));
+        await rename(temporary, file);
+      } finally {
+        await rm(temporary, { force: true });
+      }
+      thumbnailFiles.delete(file);
+      thumbnailFiles.add(file);
+      while (thumbnailFiles.size > thumbnailLimit) {
+        const oldest = thumbnailFiles.values().next().value;
+        await rm(oldest, { force: true });
+        thumbnailFiles.delete(oldest);
+      }
+    });
+    thumbnailWrites = write.catch(() => {});
+    return write;
+  }
+
   return {
     state: () => queue(publicState),
     search,
@@ -168,23 +266,10 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
       }
       return publicState();
     }),
-    async read(id) {
-      const model = visibleModels.get(id) ?? searchModels.get(id);
-      if (!model) throw Error('This model is no longer in the current folder.');
-      const actual = await realpath(model.location);
-      if (!isWithin(model.root, actual) || path.relative(model.location, actual)) throw Error('Linked models are unavailable.');
-      const handle = await open(actual, 'r');
-      try {
-        const info = await handle.stat();
-        if (!info.isFile() || info.size < 15 || info.size > maxModelBytes) throw Error('Invalid model size.');
-        const data = Buffer.allocUnsafe(info.size);
-        const { bytesRead } = await handle.read(data, 0, info.size, 0);
-        if (bytesRead !== info.size) throw Error('The model changed while it was being read.');
-        return data;
-      } finally {
-        await handle.close();
-      }
-    },
+    read: id => readModel(id),
+    readPreview: id => readModel(id, true),
+    getThumbnail,
+    saveThumbnail,
   };
 }
 
