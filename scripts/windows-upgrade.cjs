@@ -263,6 +263,8 @@ async function exerciseCollection(app, viewer, root) {
   const layout = viewer.getByRole('combobox', { name: 'Collection view' });
   const card = viewer.getByRole('button', { name: /Collection creature.obj/ });
   await card.locator('img:not([hidden])').waitFor();
+  await viewer.getByRole('heading', { name: 'Collection fixtures' }).waitFor();
+  await viewer.getByRole('navigation', { name: 'Subfolders' }).getByRole('button', { name: 'Nested' }).waitFor();
   await card.hover();
   await card.locator('canvas').waitFor();
   await layout.hover();
@@ -310,7 +312,7 @@ async function exerciseCollection(app, viewer, root) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.38';
+  const baselineVersion = '0.36.39';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);

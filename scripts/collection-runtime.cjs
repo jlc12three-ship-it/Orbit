@@ -2,32 +2,61 @@ const collectionView = document.createElement('section');
 collectionView.id = 'collectionView';
 collectionView.hidden = true;
 collectionView.innerHTML = `
-  <div class="collection-toolbar">
-    <button id="collectionClose">Back to viewer</button>
-    <button id="collectionPick">Choose folder</button>
-    <select id="collectionPins" aria-label="Pinned folders" hidden></select>
-    <button id="collectionPin" disabled hidden>Pin folder</button>
-    <button id="collectionUnpin" disabled hidden>Remove pin</button>
-    <button id="collectionUp" disabled>Up</button>
-    <button id="collectionOpen" disabled>Open model</button>
+  <aside class="collection-sidebar" aria-label="Collection folders">
+    <button id="collectionClose"><span aria-hidden="true">‹</span> Back to viewer</button>
+    <button id="collectionPick" class="collection-primary" hidden>Choose folder</button>
     <input id="collectionInput" type="file" webkitdirectory multiple hidden>
-    <input id="collectionSearch" type="search" placeholder="Search this folder" aria-label="Search models" maxlength="500">
-    <label><input id="collectionRecursive" type="checkbox"> Include subfolders</label>
-    <select id="collectionFormat" aria-label="Format">
-      <option value="">All formats</option><option>STL</option><option>OBJ</option>
-    </select>
-    <select id="collectionSort" aria-label="Sort models">
-      <option value="name">Name</option><option value="format">Format</option>
-      <option value="size">Largest first</option><option value="date">Newest first</option>
-    </select>
-    <select id="collectionLayout" aria-label="Collection view">
-      <option value="large">Large</option><option value="small">Small</option>
-      <option value="list">List</option><option value="details">Details</option>
-    </select>
-  </div>
-  <nav id="collectionPath" aria-label="Folder path"></nav>
-  <p id="collectionStatus" role="status">Choose a folder to browse your models.</p>
-  <div id="collectionGrid"></div>`;
+    <div class="collection-pinned" hidden>
+      <label for="collectionPins">Pinned folders</label>
+      <select id="collectionPins" aria-label="Pinned folders" hidden></select>
+      <div class="collection-pin-actions">
+        <button id="collectionPin" disabled hidden>Pin folder</button>
+        <button id="collectionUnpin" disabled hidden>Remove pin</button>
+      </div>
+    </div>
+    <div class="collection-folder-panel" hidden>
+      <div class="collection-folder-heading">
+        <h3>Subfolders</h3>
+        <button id="collectionUp" disabled>Up</button>
+      </div>
+      <nav id="collectionFolders" aria-label="Subfolders"></nav>
+    </div>
+  </aside>
+  <div class="collection-content">
+    <div class="collection-heading">
+      <div>
+        <h2 id="collectionTitle">Collection</h2>
+        <nav id="collectionPath" aria-label="Folder path"></nav>
+      </div>
+      <button id="collectionOpen" class="collection-primary" disabled>Open model</button>
+    </div>
+    <div class="collection-toolbar">
+      <div class="collection-search">
+        <input id="collectionSearch" type="search" placeholder="Search this folder" aria-label="Search models" maxlength="500">
+        <label><input id="collectionRecursive" type="checkbox"> Include subfolders</label>
+      </div>
+      <div class="collection-options">
+        <label>Format <select id="collectionFormat" aria-label="Format">
+          <option value="">All formats</option><option>STL</option><option>OBJ</option>
+        </select></label>
+        <label>Sort by <select id="collectionSort" aria-label="Sort models">
+          <option value="name">Name</option><option value="format">Format</option>
+          <option value="size">Largest first</option><option value="date">Newest first</option>
+        </select></label>
+        <label>View <select id="collectionLayout" aria-label="Collection view">
+          <option value="large">Large</option><option value="small">Small</option>
+          <option value="list">List</option><option value="details">Details</option>
+        </select></label>
+      </div>
+    </div>
+    <p id="collectionStatus" role="status" aria-live="polite"></p>
+    <div id="collectionEmpty" class="collection-empty" hidden>
+      <span class="collection-empty-folder" aria-hidden="true"></span>
+      <p></p>
+      <button id="collectionEmptyPick" class="collection-primary">Choose folder</button>
+    </div>
+    <div id="collectionGrid"></div>
+  </div>`;
 $n.append(collectionView);
 const orbit55cv = collectionView;
 const collectionGrid = Qt('collectionGrid');
@@ -136,6 +165,10 @@ function collectionDraw() {
     if (index === segments.length - 1) button.setAttribute('aria-current', 'location');
     pathBar.append(button);
   }
+  const title = segments.at(-1) || 'Collection';
+  Qt('collectionTitle').textContent = title === 'root' && collectionRootLabel
+    ? collectionRootLabel.split(/[/\\]/).filter(Boolean).at(-1) || collectionRootLabel
+    : title;
   Qt('collectionUp').disabled = segments.length < 2;
   Qt('collectionOpen').disabled = !collectionSelected;
 
@@ -145,12 +178,17 @@ function collectionDraw() {
   const recursive = collectionRecursive.checked && !!query && !!folder;
   const format = Qt('collectionFormat').value;
   const sort = Qt('collectionSort').value;
-  const dirs = [...(recursive ? [] : folder?.dirs ?? [])].sort(collectionNameSort.compare);
+  const dirs = [...(folder?.dirs ?? [])].sort(collectionNameSort.compare);
+  const folders = document.createDocumentFragment();
   for (const name of dirs) {
     const button = collectionButton(name, () => collectionGo(collectionPath + '/' + name));
     button.className = 'collection-folder';
-    fragment.append(button);
+    folders.append(button);
   }
+  const directoryList = Qt('collectionFolders');
+  directoryList.replaceChildren(folders);
+  directoryList.parentElement.hidden = !folder || (!dirs.length && segments.length < 2);
+  directoryList.hidden = !dirs.length;
 
   const files = (recursive ? collectionSearchResults ?? [] : folder?.files ?? []).filter(file =>
     file.name.toLowerCase().includes(query) && (!format || collectionFormat(file) === format));
@@ -195,24 +233,37 @@ function collectionDraw() {
     }
 
     const name = document.createElement('span');
+    name.className = 'collection-file-name';
     name.textContent = file.name;
+    name.title = file.name;
+    const description = document.createElement('span');
+    description.className = 'collection-result-name';
+    description.append(name);
     if (recursive) {
       const relative = document.createElement('span');
       relative.className = 'collection-result-folder';
       relative.textContent = file.relativeFolder || 'Current folder';
       relative.title = relative.textContent;
-      const description = document.createElement('span');
-      description.className = 'collection-result-name';
-      description.append(name, relative);
-      card.append(description);
-    } else card.append(name);
-    if (layout === 'details' || layout === 'list') {
-      const metadata = document.createElement('span');
-      metadata.className = 'collection-metadata';
-      const size = file.size >= 1048576 ? (file.size / 1048576).toFixed(1) + ' MB' : Math.ceil(file.size / 1024) + ' KB';
-      metadata.textContent = [collectionFormat(file), size, new Date(file.lastModified).toLocaleDateString()].join(' / ');
-      card.append(metadata);
+      description.append(relative);
     }
+    const metadata = document.createElement('span');
+    metadata.className = 'collection-metadata';
+    const type = document.createElement('span');
+    type.className = 'collection-file-type';
+    type.textContent = collectionFormat(file);
+    metadata.append(type);
+    if (layout !== 'small') {
+      const size = document.createElement('span');
+      size.textContent = file.size >= 1048576 ? (file.size / 1048576).toFixed(1) + ' MB' : Math.ceil(file.size / 1024) + ' KB';
+      metadata.append(size);
+    }
+    if (layout === 'details' || layout === 'list') {
+      const date = document.createElement('span');
+      date.className = 'collection-file-date';
+      date.textContent = new Date(file.lastModified).toLocaleDateString();
+      metadata.append(date);
+    }
+    card.append(description, metadata);
     fragment.append(card);
   }
 
@@ -220,7 +271,14 @@ function collectionDraw() {
     ? collectionSearchNotice || `${files.length} matching models`
     : folder
     ? `${dirs.length} folders / ${files.length} of ${folder.files.length} models`
-    : 'Choose a folder to browse your models.');
+    : '');
+  const empty = Qt('collectionEmpty');
+  empty.hidden = !!files.length || (recursive && collectionSearchNotice === 'Searching subfolders...');
+  empty.querySelector('p').textContent = !folder
+    ? 'Choose a folder to browse your STL and OBJ models.'
+    : query || format ? 'No models match your search or filters.' : 'No STL or OBJ models in this folder.';
+  Qt('collectionEmptyPick').hidden = !!folder;
+  Qt('collectionPick').hidden = !folder;
   collectionGrid.dataset.layout = layout;
   collectionGrid.replaceChildren(fragment);
   if (!collectionView.hidden && jobs.length) collectionQueueThumbnails(jobs);
@@ -263,7 +321,7 @@ function collectionQueueThumbnails(jobs) {
   }
 }
 
-const collectionPreviewSize = 160;
+const collectionPreviewSize = 256;
 const collectionPreviewLimit = 150 * 1024 * 1024;
 
 async function collectionModelScene(file, signal) {
@@ -287,13 +345,13 @@ async function collectionModelScene(file, signal) {
     if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
     const scene = new cs();
     const camera = new De(35, 1, .01, 100);
-    material = new xs({ color: 0xc9c5bd, roughness: .6 });
+    material = new xs({ color: 0xe1dbd0, roughness: .68 });
     const mesh = new Qe(geometry, material);
     mesh.scale.setScalar(2 / span);
     mesh.rotation.x = -Math.PI / 2;
-    scene.background = new Ft(0x30363e);
-    scene.add(mesh, new Ms(0xffffff, 0x777777, 1.5));
-    const light = new Es(0xffffff, 3);
+    scene.background = new Ft(0x242d37);
+    scene.add(mesh, new Ms(0xdcecff, 0x606376, 1.55));
+    const light = new Es(0xffefdf, 3);
     light.position.set(4, 6, 3);
     scene.add(light);
     const startingCamera = new N(3, 2.5, 4).setLength(5.8);
@@ -306,6 +364,7 @@ async function collectionModelScene(file, signal) {
     const frame = context.createImageData(edge, edge);
     const pixels = new Uint8Array(edge * edge * 4);
     target = new Xe(edge, edge);
+    target.texture.colorSpace = Dn.outputColorSpace;
     function draw(angle) {
       camera.position.copy(startingCamera).applyAxisAngle(up, angle);
       camera.lookAt(0, 0, 0);
@@ -451,6 +510,7 @@ Qt('collectionPick').onclick = () => {
   else Qt('collectionInput').click();
 };
 if (collectionDesktop) {
+  collectionPins.closest('.collection-pinned').hidden = false;
   collectionPins.hidden = Qt('collectionPin').hidden = Qt('collectionUnpin').hidden = false;
   collectionPins.onchange = () => {
     if (!collectionPins.value) return;
@@ -460,6 +520,7 @@ if (collectionDesktop) {
   Qt('collectionPin').onclick = () => collectionChangePin(!collectionPinned);
   Qt('collectionUnpin').onclick = () => collectionChangePin(false, collectionPins.value);
 }
+Qt('collectionEmptyPick').onclick = () => Qt('collectionPick').click();
 Qt('collectionInput').onchange = event => {
   if (!event.target.files.length) return;
   collectionFolders = collectionIndex(event.target.files);
@@ -546,5 +607,5 @@ new MutationObserver(() => {
       collectionRenderPins(state.pins);
       return state.last ? collectionDesktop.browse('last') : null;
     });
-  } else if (collectionDirty) collectionDraw();
+  } else if (collectionDirty || !collectionPath) collectionDraw();
 }).observe(collectionView, { attributes: true, attributeFilter: ['hidden'] });

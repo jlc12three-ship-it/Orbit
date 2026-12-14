@@ -272,43 +272,180 @@
   }
 }
 
+#collectionView {
+  --collection-panel: var(--orbit-panel, #1a2633);
+  --collection-border: var(--orbit-line, #a7c1dc24);
+  --collection-accent: var(--orbit-accent, #80dace);
+  --collection-muted: var(--orbit-muted, #aabbd0);
+  --collection-preview: #242d37;
+  padding: 0;
+}
+
+#collectionView:not([hidden]) {
+  display: grid;
+  grid-template-columns: clamp(180px, 19vw, 252px) minmax(0, 1fr);
+  align-items: start;
+}
+
+#collectionView :is(button, select) { margin: 0; }
+#collectionView :is(button, input, select):focus-visible { outline: 2px solid var(--collection-accent); outline-offset: 2px; }
+#collectionView :is(button, select):disabled { opacity: .45; }
+html #collectionView button.collection-primary {
+  background: var(--collection-accent);
+  border-color: transparent;
+  color: #14252c;
+  font-weight: 700;
+}
+:root[data-orbit-theme="light"] #collectionView button.collection-primary { color: #fff; }
+#collectionView button.collection-primary:not(:disabled):hover { filter: brightness(1.1); }
+
+#collectionView .collection-sidebar {
+  position: sticky;
+  inset-block-start: 0;
+  align-self: stretch;
+  max-block-size: calc(100dvh - 108px);
+  overflow: auto;
+  padding: 20px 16px;
+  background: var(--collection-panel);
+  box-shadow: none;
+  border-radius: 0;
+  border: 0;
+  border-inline-end: 1px solid var(--collection-border);
+}
+#collectionView .collection-sidebar > button { width: 100%; }
+#collectionView #collectionClose { display: block; text-align: start; background: transparent; border-color: transparent; margin-bottom: 10px; }
+#collectionClose span { margin-inline-end: 5px; font-size: 1.25em; }
+#collectionView :is(.collection-pinned, .collection-folder-panel) { margin-top: 23px; padding-top: 17px; border-top: 1px solid var(--collection-border); }
+#collectionView .collection-pinned > label, #collectionView .collection-folder-heading h3 {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--collection-muted);
+  font-weight: 650;
+}
+#collectionPins { width: 100%; text-overflow: ellipsis; }
+#collectionView :is(.collection-pin-actions, .collection-folder-heading) { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+#collectionView .collection-pin-actions button, #collectionView #collectionUp { font-size: 12px; padding: 5px 8px; }
+#collectionView .collection-folder-heading { justify-content: space-between; margin: 0 0 8px; }
+#collectionView .collection-folder-heading h3 { margin: 0; }
+#collectionView :is(#collectionFolders, #collectionPath) {
+  position: static;
+  inset: auto;
+  width: auto;
+  padding: 0;
+  transform: none;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+#collectionView #collectionFolders { display: grid; gap: 4px; }
+#collectionView #collectionFolders[hidden] { display: none; }
+#collectionView .collection-folder {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border-color: transparent;
+}
+#collectionView .collection-folder::before, #collectionView .collection-empty-folder {
+  content: '';
+  flex: 0 0 auto;
+  width: 15px;
+  height: 11px;
+  border: 1px solid var(--collection-accent);
+  border-top-width: 3px;
+  border-radius: 3px;
+}
+
+#collectionView .collection-content { min-width: 0; padding: clamp(16px, 2.5vw, 36px); }
+#collectionView .collection-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+#collectionView .collection-heading > div { min-width: 0; }
+#collectionView #collectionOpen { flex: none; margin-top: 3px; }
+#collectionTitle { margin: 0 0 8px; font-size: clamp(24px, 3vw, 42px); line-height: 1.12; letter-spacing: -.035em; overflow-wrap: anywhere; }
+#collectionView #collectionPath { display: flex; flex-wrap: wrap; gap: 4px; color: var(--collection-muted); }
+#collectionView #collectionPath button { background: transparent; border-color: transparent; padding: 4px 7px; overflow-wrap: anywhere; text-align: start; }
+#collectionView #collectionPath button + button::before { content: '›'; padding-inline-end: 8px; color: var(--collection-muted); }
+#collectionView #collectionPath button[aria-current] { font-weight: 700; }
+
 #collectionView .collection-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px;
+  border: 1px solid var(--collection-border);
+  border-radius: 14px;
+  background: var(--collection-panel);
+}
+#collectionView :is(.collection-search, .collection-options) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+#collectionView .collection-search { flex: 1 1 340px; }
+#collectionSearch { flex: 1 1 160px; min-width: 0; padding: 9px 11px; color: inherit; background: var(--orbit-shell, #101923); border: 1px solid var(--collection-border); border-radius: 8px; }
+#collectionSearch::placeholder { color: var(--collection-muted); }
+#collectionView .collection-toolbar label { display: flex; gap: 5px; align-items: center; color: var(--collection-muted); font-size: 12px; }
+#collectionView .collection-options select { padding: 6px; max-width: 125px; }
+#collectionStatus { color: var(--collection-muted); font-size: 13px; margin: 15px 0 10px; min-height: 1em; }
+
+#collectionGrid { margin-top: 0; gap: 14px; }
+#collectionGrid[data-layout="large"] { grid-template-columns: repeat(auto-fill, minmax(min(222px, 100%), 1fr)); }
+#collectionGrid[data-layout="small"] { grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr)); gap: 10px; }
+#collectionGrid:is([data-layout="list"], [data-layout="details"]) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+#collectionGrid .collection-model {
+  min-width: 0;
+  align-items: stretch;
   gap: 6px;
+  padding: 8px 8px 10px;
+  text-align: start;
+  border: 1px solid var(--collection-border);
+  background: var(--collection-panel);
+  color: inherit;
+  border-radius: 13px;
 }
-#collectionPath { display: flex; flex-wrap: wrap; align-items: center; }
-#collectionPath button[aria-current] { font-weight: 700; }
-#collectionStatus { color: var(--muted); }
-#collectionGrid[data-layout="large"] { grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
-#collectionGrid[data-layout="small"] { grid-template-columns: repeat(auto-fill, minmax(min(115px, 100%), 1fr)); }
-#collectionGrid:is([data-layout="list"], [data-layout="details"]) { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-#collectionGrid .collection-model[aria-pressed="true"] { outline: 2px solid #80dace; outline-offset: -2px; }
-#collectionGrid .collection-model:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-#collectionGrid .collection-preview {
-  position: relative;
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: 6px;
-  background: #30363e;
-}
+#collectionGrid .collection-model:hover { border-color: var(--collection-muted); }
+#collectionGrid .collection-model[aria-pressed="true"] { border-color: var(--collection-accent); box-shadow: inset 0 0 0 1px var(--collection-accent); }
+#collectionGrid .collection-preview { position: relative; display: block; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: var(--collection-preview); }
 #collectionGrid .collection-preview img { display: block; }
 #collectionGrid .collection-preview img[hidden] { display: none; }
 #collectionGrid .collection-preview canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-#collectionGrid:is([data-layout="list"], [data-layout="details"]) button { flex-direction: row; text-align: left; }
-#collectionGrid[data-layout="details"] .collection-preview { width: 62px; flex: 0 0 62px; }
-#collectionGrid .collection-metadata { margin-inline-start: auto; color: var(--muted); text-align: right; }
-
-#collectionGrid .collection-result-name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+#collectionGrid .collection-result-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-inline: 3px; }
+#collectionGrid .collection-file-name { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#collectionGrid .collection-result-folder { color: var(--collection-muted); font-size: 12px; overflow-wrap: anywhere; }
+#collectionGrid .collection-metadata { display: flex; gap: 8px; align-items: center; padding-inline: 3px; color: var(--collection-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#collectionGrid .collection-file-type { font-weight: 700; letter-spacing: .05em; color: var(--collection-accent); }
+#collectionGrid:is([data-layout="list"], [data-layout="details"]) .collection-model { flex-direction: row; align-items: center; gap: 10px; padding: 8px 12px; }
+#collectionGrid[data-layout="details"] .collection-preview { width: 56px; flex: 0 0 56px; }
+#collectionGrid:is([data-layout="list"], [data-layout="details"]) .collection-metadata { margin-inline-start: auto; justify-content: end; text-align: end; flex: 0 0 auto; }
+#collectionGrid .collection-file-date { min-width: 75px; }
+#collectionView .collection-empty {
+  min-height: 260px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 22px;
+  text-align: center;
+  border: 1px dashed var(--collection-border);
+  border-radius: 14px;
+  color: var(--collection-muted);
 }
-#collectionGrid .collection-result-folder {
-  color: var(--muted);
-  font-size: .85em;
-  overflow-wrap: anywhere;
+#collectionView .collection-empty[hidden] { display: none; }
+#collectionView .collection-empty-folder { width: 37px; height: 27px; border-width: 2px; border-top-width: 6px; border-radius: 6px; }
+#collectionView .collection-empty p { margin: 0; }
+
+@media (max-width: 720px) {
+  #collectionView:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+  #collectionView .collection-sidebar { position: static; max-block-size: none; padding: 12px 16px; border-inline-end: 0; border-bottom: 1px solid var(--collection-border); }
+  #collectionView .collection-sidebar > button { width: auto; }
+  #collectionView :is(.collection-pinned, .collection-folder-panel) { margin-top: 8px; padding-top: 8px; }
+  #collectionView #collectionFolders { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  #collectionView .collection-file-date { display: none; }
 }
