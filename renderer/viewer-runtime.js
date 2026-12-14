@@ -6232,6 +6232,7 @@ posePanel.innerHTML=`<summary></summary>
 <div class="poseContent">
  <label>Rig type <select data-pose="rig"><option value="auto">Auto Detect</option><option value="humanoid">Posed Humanoid</option><option value="crouched">Crouched biped</option><option value="spider">Eight legs</option><option value="crab">Six legs + two claws</option><option value="creature">Creature / Limb</option><option value="ooze">Ooze / Soft Body</option><option value="chain">Flexible Chain</option></select></label>
  <div class="poseButtons"><button data-action="guide">Auto Rig</button><button data-action="manual">Place Joints</button></div>
+ <button data-action="snapshots" disabled>Scan Snapshots</button>
  <button data-action="rebake">Edit Skeleton</button>
  <label class="rigJointRow" hidden>Joint <span data-pose="jointHost"></span></label>
  <div class="poseButtons"><button data-action="refitLimb" hidden>Refit Limb</button><button data-action="undoRefit" hidden>Undo Refit</button><button data-action="influence" hidden>Joint Influence</button><button data-action="testBend" hidden>Test Bend</button></div>
@@ -6820,6 +6821,7 @@ function syncPoseControls(){
   zero:!poseBinding,rebake:!hasPoseJoints()||posePick==='joint',idle:!poseBinding||editingSkeleton,walk:!poseBinding||editingSkeleton||!walkPreviewLegs(),freeze:!poseIdle,
   rigid:posePart<0||!joint.point||Boolean(poseBinding),part:!pi.visible||Boolean(poseIdle),hide:posePart<0,restore:!poseLayers?.ordered.some(part=>!part.visible),save:!pi.visible
  };
+ disabled.snapshots=!pi.visible;
  for(const [key,value] of Object.entries(disabled))poseButton(key).disabled=value;
  for(const [mode,label] of [['idle','Idle'],['walk',radialRigChains[activeRig]?'Crawl':'Walk']]){
   const playing=poseIdle?.mode===mode;
@@ -7948,6 +7950,114 @@ for(const [i,name] of ['rx','ry','rz'].entries()){
  };
 }
 poseField('blend').oninput=()=>applyPoseFrame(poseIdle?.seconds);
+// Use a detached scene and a render target so capture never resizes the
+// viewport or changes the pose, lighting, camera, or visible overlays.
+function captureRigSnapshots(size=640){
+ if(!pi.visible)throw Error('Open a model to capture snapshots.');
+ pi.updateWorldMatrix(true,false);
+ const geometry=pi.geometry;
+ // Capture the CPU mesh without the material-driven motion preview.
+ const mesh=new Qe(geometry,new xs({color:0xb8bec5,side:tn,roughness:.85,metalness:0}));
+ mesh.matrixAutoUpdate=false;
+ mesh.matrix.copy(pi.matrixWorld);
+ const scene=new cs();
+ scene.background=ml.color.clone().setHex(0xe5e7eb);
+ scene.add(mesh,new Ms(0xffffff,0x9aa1aa,1.45));
+ const key=new Es(0xffffff,2.1),fill=new Es(0xffffff,.65);
+ scene.add(key,fill);
+ mesh.updateMatrixWorld(true);
+ const bounds=new Vn().setFromObject(mesh,true);
+ const center=bounds.getCenter(new N());
+ const radius=Math.max(bounds.getSize(new N()).length()*.5,1e-6);
+ const corners=[];
+ for(const x of [bounds.min.x,bounds.max.x])for(const y of [bounds.min.y,bounds.max.y])
+  for(const z of [bounds.min.z,bounds.max.z])corners.push(new N(x,y,z));
+ const views=[
+  ['front','Front',0,0,1],['front-right','Front right',1,.28,1],
+  ['right','Right',1,0,0],['rear-right','Rear right',1,.28,-1],
+  ['rear','Rear',0,0,-1],['rear-left','Rear left',-1,.28,-1],
+  ['left','Left',-1,0,0],['front-left','Front left',-1,.28,1],
+  ['top','Top',0,1,0],['bottom','Bottom',0,-1,0]
+ ];
+ const camera=new Ts(-1,1,1,-1,radius*.01,radius*8);
+ const target=new Xe(size,size,{samples:Math.min(4,Dn.capabilities.maxSamples||0)});
+ target.texture.colorSpace=Dn.outputColorSpace;
+ const previousTarget=Dn.getRenderTarget();
+ const previousFace=Dn.getActiveCubeFace(),previousMip=Dn.getActiveMipmapLevel();
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+ const context=canvas.getContext('2d'),frame=context.createImageData(size,size);
+ const pixels=new Uint8Array(size*size*4),rowBytes=size*4;
+ try{
+  return {version:1,width:size,height:size,projectionType:'orthographic',matrixOrder:'column-major',imageOrigin:'top-left',modelToWorld:pi.matrixWorld.toArray(),views:views.map(([id,label,x,y,z])=>{
+   camera.position.copy(center).addScaledVector(new N(x,y,z).normalize(),radius*3);
+   const vertical=x===0&&z===0;
+   camera.up.set(0,vertical?0:1,vertical?-Math.sign(y):0);
+   camera.lookAt(center);
+   camera.updateMatrixWorld(true);
+   let half=radius*.1;
+   for(const corner of corners){
+    const p=corner.clone().applyMatrix4(camera.matrixWorldInverse);
+    half=Math.max(half,Math.abs(p.x),Math.abs(p.y));
+   }
+   camera.left=camera.bottom=-half*1.13;
+   camera.right=camera.top=half*1.13;
+   camera.updateProjectionMatrix();
+   const lightOffset=new N(-1,1,1).applyQuaternion(camera.quaternion);
+   key.position.copy(center).addScaledVector(lightOffset,radius*3);
+   key.target.position.copy(center);
+   key.target.updateMatrixWorld(true);
+   fill.position.copy(center).addScaledVector(new N(1,.1,1).applyQuaternion(camera.quaternion),radius*3);
+   fill.target.position.copy(center);
+   fill.target.updateMatrixWorld(true);
+   Dn.setRenderTarget(target);
+   Dn.render(scene,camera);
+   Dn.readRenderTargetPixels(target,0,0,size,size,pixels);
+   for(let row=0;row<size;row++){
+    const source=(size-1-row)*rowBytes;
+    frame.data.set(pixels.subarray(source,source+rowBytes),row*rowBytes);
+   }
+   context.putImageData(frame,0,0);
+   return {id,label,image:canvas.toDataURL('image/png'),cameraToWorld:camera.matrixWorld.toArray(),
+    projection:camera.projectionMatrix.toArray()};
+  })};
+ }finally{
+  Dn.setRenderTarget(previousTarget,previousFace,previousMip);
+  target.dispose();mesh.material.dispose();
+ }
+}
+
+const rigSnapshotDialog=document.createElement('dialog');
+rigSnapshotDialog.className='rigSnapshotDialog';
+rigSnapshotDialog.setAttribute('aria-labelledby','rigSnapshotTitle');
+rigSnapshotDialog.innerHTML='<header><h3 id="rigSnapshotTitle">Scan Snapshots</h3><form method="dialog"><button>Close</button></form></header>'+
+ '<div class="rigSnapshotGrid"></div><footer><button type="button">Export Snapshot Set</button></footer>';
+document.body.append(rigSnapshotDialog);
+rigSnapshotDialog.addEventListener('close',()=>{
+ rigSnapshotDialog.querySelector('.rigSnapshotGrid').replaceChildren();
+ rigSnapshotDialog.querySelector('footer button').onclick=null;
+});
+poseButton('snapshots').onclick=()=>{
+ try{
+  const capture=captureRigSnapshots();
+  const base=Ih.replace(/[^\w.-]+/g,'-')||'orbit-model';
+  const cards=capture.views.map(view=>{
+   const figure=document.createElement('figure'),image=new Image();
+   image.src=view.image;image.alt=view.label+' view';image.width=capture.width;image.height=capture.height;
+   const caption=document.createElement('figcaption'),download=document.createElement('a');
+   caption.textContent=view.label+' ';
+   download.textContent='PNG';download.download=base+'-'+view.id+'.png';download.href=view.image;
+   caption.append(download);figure.append(image,caption);return figure;
+  });
+  rigSnapshotDialog.querySelector('.rigSnapshotGrid').replaceChildren(...cards);
+  rigSnapshotDialog.querySelector('footer button').onclick=()=>{
+   const url=URL.createObjectURL(new Blob([JSON.stringify(capture)],{type:'application/json'}));
+   const link=document.createElement('a');link.href=url;link.download=base+'-scan-snapshots.json';link.click();
+   setTimeout(()=>URL.revokeObjectURL(url),30000);
+  };
+  rigSnapshotDialog.showModal();
+ }catch(error){poseStatus('Could not capture scan snapshots. '+error.message);}
+};
+
 poseButton('guide').onclick=()=>runRigTask('Scanning the model from 12 angles…',()=>startPoseGuide(true,false,true));
 poseField('rig').onchange=()=>poseStatus('Click Auto Rig to apply the selected rig type.');
 poseField('idlePreset').onchange=()=>{syncPoseControls();};
@@ -8631,6 +8741,13 @@ for(const select of [Qt('env122'),Qt('lighting')])select.addEventListener('chang
 Qt('resetAll58').addEventListener('click',()=>{resetPoseProject(true);poseStatus(pi.visible?'Choose Auto Rig or Place Joints.':'Open a model to begin.');});
 const poseStyles=document.createElement('style');
 poseStyles.textContent=`
+.rigSnapshotDialog{width:min(1040px,94vw);max-height:88vh;overflow:auto}
+.rigSnapshotDialog header,.rigSnapshotDialog footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+.rigSnapshotDialog h3,.rigSnapshotGrid figure{margin:0}
+.rigSnapshotGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:14px}
+.rigSnapshotGrid img{display:block;width:100%;height:auto;border-radius:6px}
+.rigSnapshotGrid figcaption{display:flex;justify-content:space-between;gap:8px;padding:6px 0}
+.rigSnapshotGrid a{color:inherit}
 #panel .posePanel[hidden]{display:none!important}
 #controlRail #panel details.posePanel{margin-bottom:18px!important}
 #controlRail #panel details.posePanel .headerText94{min-width:0}

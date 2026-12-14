@@ -9,12 +9,13 @@ const { setTimeout: delay } = require('node:timers/promises');
 async function run() {
   const args = process.argv.slice(2);
   const review = args.includes('--review');
+  const snapshots = args.includes('--snapshots');
   const motion = review || args.includes('--motion');
   const landmarks = process.env.ORBIT_FIXTURE_LANDMARKS === '1';
-  const [folder, repeat = '1'] = args.filter(argument => !['--motion', '--review'].includes(argument));
+  const [folder, repeat = '1'] = args.filter(argument => !['--motion', '--review', '--snapshots'].includes(argument));
   const passes = Number(repeat);
   if (!folder || !Number.isSafeInteger(passes) || passes < 1) {
-    throw Error('Usage: node scripts/rig-fixtures.cjs <model-folder> [passes] [--motion] [--review]');
+    throw Error('Usage: node scripts/rig-fixtures.cjs <model-folder> [passes] [--motion] [--review] [--snapshots]');
   }
   const selection = process.env.ORBIT_FIXTURE_MATCH;
   const forcedRig = process.env.ORBIT_FIXTURE_RIG || 'auto';
@@ -44,10 +45,57 @@ async function run() {
  environmentField.dispatchEvent(new Event('change'));
  if(!await Uh(file))throw Error(Qt('error').textContent||'Model import failed');
  orbit56Workspace('pose');
+ let snapshotViews;
+ if(${JSON.stringify(snapshots)}){
+  const before=mi.matrixWorld.toArray().join(','),width=Dn.domElement.width,height=Dn.domElement.height;
+  const frame=Dn.getRenderTarget();
+  poseButton('snapshots').click();
+  if(!rigSnapshotDialog.open)throw Error(posePanel.querySelector('.poseStatus').textContent);
+  const images=[...rigSnapshotDialog.querySelectorAll('img')];
+  const bounds=new Vn().setFromObject(pi);
+  const draw=document.createElement('canvas');draw.width=draw.height=640;
+  const ctx=draw.getContext('2d',{willReadFrequently:true});
+  const views=[];
+  for(const image of images){
+   await image.decode();
+   ctx.drawImage(image,0,0);
+   const data=ctx.getImageData(0,0,640,640).data;
+   let foreground=0,border=0;
+   for(let pixel=0;pixel<640*640;pixel++){
+    const i=4*pixel;
+    if(Math.max(Math.abs(data[i]-data[0]),Math.abs(data[i+1]-data[1]),Math.abs(data[i+2]-data[2]))<6)continue;
+    foreground++;
+    if(pixel%640===0||pixel%640===639||pixel<640||pixel>=639*640)border++;
+   }
+   if(foreground<40||border)throw Error(image.alt+' failed framing: '+foreground+' foreground, '+border+' border');
+   views.push(image.src);
+  }
+  if(images.length!==10||new Set(views).size<3)throw Error('Expected distinct orbit renders.');
+  let bundle;
+  const createUrl=URL.createObjectURL,clickLink=HTMLAnchorElement.prototype.click;
+  try{
+   URL.createObjectURL=blob=>{bundle=blob;return 'blob:fixture';};
+   HTMLAnchorElement.prototype.click=()=>{};
+   rigSnapshotDialog.querySelector('footer button').click();
+  }finally{
+   URL.createObjectURL=createUrl;HTMLAnchorElement.prototype.click=clickLink;
+  }
+  const exported=JSON.parse(await bundle.text());
+  const matrix=values=>values.length===16&&values.every(Number.isFinite);
+  if(!matrix(exported.modelToWorld)||!exported.views.every((view,index)=>
+   view.image===views[index]&&matrix(view.cameraToWorld)&&matrix(view.projection))){
+   throw Error('Snapshot export did not preserve the rendered images and camera matrices.');
+  }
+  if(mi.matrixWorld.toArray().join(',')!==before||Dn.getRenderTarget()!==frame||
+   Dn.domElement.width!==width||Dn.domElement.height!==height||
+   !new Vn().setFromObject(pi).equals(bounds))throw Error('Snapshot capture changed viewer state.');
+  rigSnapshotDialog.close();
+  snapshotViews=images.length;
+ }
  poseField('rig').value=${JSON.stringify(forcedRig)};
  const started=performance.now();
  startPoseGuide(true);
- const result={triangles:Ph,profile:hasPoseJoints()?activeRig:null,joints:poseJoints.filter(j=>j.point).length,
+ const result={snapshotViews,triangles:Ph,profile:hasPoseJoints()?activeRig:null,joints:poseJoints.filter(j=>j.point).length,
   review:[...autoRigReview].map(rigName),milliseconds:Math.round(performance.now()-started),
   status:posePanel.querySelector('.poseStatus').textContent};
  if(${JSON.stringify(landmarks)}&&result.profile){

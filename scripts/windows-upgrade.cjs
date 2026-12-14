@@ -226,6 +226,17 @@ async function exerciseEditing(viewer) {
   });
   await viewer.getByText('Creature test fixture.obj', { exact: true }).waitFor();
   await viewer.getByRole('tab', { name: 'Pose & Animate' }).click();
+  await viewer.getByRole('button', { name: 'Scan Snapshots', exact: true }).click();
+  const snapshots = viewer.getByRole('dialog', { name: 'Scan Snapshots' });
+  await snapshots.waitFor();
+  await snapshots.locator('img').evaluateAll(async images => {
+    if (images.length !== 10) throw Error('Expected ten model snapshots.');
+    await Promise.all(images.map(image => image.decode()));
+    if (images.some(image => image.naturalWidth !== 640 || image.naturalHeight !== 640)) {
+      throw Error('A captured snapshot has invalid dimensions.');
+    }
+  });
+  await snapshots.getByRole('button', { name: 'Close', exact: true }).click();
   await viewer.getByRole('combobox', { name: 'Rig type' }).selectOption('creature');
   await viewer.getByRole('button', { name: 'Auto Rig', exact: true }).click();
   await viewer.locator('.poseStatus').filter({ hasText: /then select Bind Mesh/ }).waitFor({ timeout: 30000 });
@@ -399,7 +410,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.57';
+  const baselineVersion = '0.36.58';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
