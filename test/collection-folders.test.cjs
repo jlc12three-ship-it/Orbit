@@ -63,3 +63,43 @@ test('recursive Collection search stays in the selected folder and distinguishes
   assert.equal(await cancelled, null);
   await assert.rejects(collection.read(files[0].id), /no longer in the current folder/);
 });
+
+
+test('desktop thumbnails are reused after restart and refreshed when a model changes', async t => {
+  const temp = await mkdtemp(path.join(tmpdir(), 'orbit-thumbnails-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const root = path.join(temp, 'Models');
+  const nested = path.join(root, 'Nested');
+  await mkdir(nested, { recursive: true });
+  const mesh = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+  const name = 'model.obj';
+  const source = path.join(nested, name);
+  await writeFile(source, mesh);
+  await writeFile(path.join(root, name), mesh);
+  const settings = path.join(temp, 'prefs.json');
+  const thumbnail = 'data:image/png;base64,AA==';
+  let collection = createCollectionFolders(settings, 1024);
+
+  await collection.choose(root);
+  const { files } = await collection.search('model', 'OBJ');
+  const match = files.find(file => file.relativeFolder === 'Nested');
+  const preview = await collection.readPreview(match.id);
+  assert.equal(preview.data.toString(), mesh);
+  await collection.saveThumbnail(match.id, preview.revision, thumbnail);
+  assert.equal(await collection.getThumbnail(files.find(file => !file.relativeFolder).id), null);
+
+  collection = createCollectionFolders(settings, 1024);
+  await collection.browse('last');
+  const { files: [file] } = await collection.browse('last', ['Nested']);
+  assert.equal(await collection.getThumbnail(file.id), thumbnail);
+  await writeFile(source, mesh.replace('1 0 0', '2 0 0'));
+  assert.equal(await collection.getThumbnail(file.id), null);
+  await collection.saveThumbnail(file.id, preview.revision, thumbnail);
+  assert.equal(await collection.getThumbnail(file.id), null);
+
+  const updated = await collection.readPreview(file.id);
+  await collection.saveThumbnail(file.id, updated.revision, thumbnail);
+  assert.equal(await collection.getThumbnail(file.id), thumbnail);
+  await rm(source);
+  await assert.rejects(collection.getThumbnail(file.id), { code: 'ENOENT' });
+});
