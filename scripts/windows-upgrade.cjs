@@ -419,27 +419,30 @@ async function runCandidateUpgrade(root) {
 
   try {
     await verifyDownload('differential', '3.6');
-    const differentialApp = await electron.launch({ executablePath: path.join(installDir, 'Orbit.exe') });
+    const differentialApp = await electron.launch({
+      executablePath: path.join(installDir, 'Orbit.exe'),
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    });
     try {
       const viewer = await differentialApp.firstWindow();
       await viewer.waitForURL('**/renderer/index.html');
       await viewer.getByText('No model loaded', { exact: true }).waitFor();
-      await viewer.evaluate(() => {
+      const { x, y } = await viewer.evaluate(() => {
+        const canvas = document.querySelector('#stage canvas[data-engine]');
+        if (!canvas) throw Error('Forest viewport is unavailable.');
+        const rect = canvas.getBoundingClientRect();
         const ground = document.getElementById('ground');
         ground.checked = false;
         ground.dispatchEvent(new Event('change', { bubbles: true }));
         const scene = document.getElementById('env122');
         scene.value = 'Forest';
         scene.dispatchEvent(new Event('change', { bubbles: true }));
+        return { x: rect.x + rect.width * .72, y: rect.y + rect.height * .48 };
       });
       const scenery = viewer.locator('#envStatus122');
       try {
         await viewer.locator('#envStatus122[data-first-frame-ms]').waitFor({ state: 'attached', timeout: 90000 });
         const firstFrameMs = Number(await scenery.getAttribute('data-first-frame-ms'));
-        const canvas = await viewer.locator('#stage canvas').first().boundingBox();
-        assert(canvas, 'Forest viewport is unavailable.');
-        const x = canvas.x + canvas.width * .72;
-        const y = canvas.y + canvas.height * .48;
         await viewer.mouse.move(x, y);
         const distance = Number(await scenery.getAttribute('data-camera-distance'));
         const zoomStarted = Date.now();
