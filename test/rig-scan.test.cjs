@@ -139,3 +139,12 @@ test('fragmented sections on a narrow animal do not trigger an eight-leg rig', (
   const evidence = rigAnatomyChoice(candidates, ground, .43, 0, .48);
   assert.equal(evidence.ranked[0][0], 'creature');
 });
+
+test('biped ankle fitting uses distinct tracks that reach the knee', () => {
+  const { matchBipedLegs } = require('../scripts/rig-scan.cjs');
+  const track = (x, count) => ({ path: Array.from({ length: count }, (_, row) => ({ row, point: { x, z: 0 } })) });
+  const left = track(-1, 14), right = track(1, 15), short = track(1.1, 8);
+  const ankles = [{ x: -1, z: 0 }, { x: 1.1, z: 0 }];
+  assert.deepEqual(matchBipedLegs([short, right, left], ankles, 10), [left.path, right.path]);
+  assert.equal(matchBipedLegs([short, left], ankles, 10), null);
+});

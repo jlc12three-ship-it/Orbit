@@ -6539,6 +6539,8 @@ function creatureLegLandmarks(path,front,height){
  const low=path[Math.min(2,Math.floor(path.length*.18))];
  const high=path.at(-1);
  const paw=low.point.clone();
+ const ground=path[0];
+ if(ground.row<=low.row&&ground.row<=4)paw.lerp(ground.point,.35);
  const root=high.point.clone();
  const chord=root.clone().sub(paw).normalize();
  const candidates=path.filter(p=>p.row>low.row+(high.row-low.row)*.32&&p.row<low.row+(high.row-low.row)*.84);
@@ -6861,6 +6863,23 @@ function fitHumanoidGuide(mesh){
   return {shoulder,elbow,wrist,knee,ankle,hip,palm,toe,collar};
  }
  const left=limbs(-1),rightLimb=limbs(1);
+ // Follow connected cross-sections back from each foot when both tracks are
+ // supported. Keep the existing landmarks for sideways or ambiguous figures.
+ if(up.y>.95&&mesh.rigSections){
+  const feet=[left,rightLimb];
+  const toWorld=point=>right.clone().multiplyScalar(point[0]*range.x+minimum.x)
+   .addScaledVector(up,point[1]*range.y+minimum.y).addScaledVector(forward,point[2]*range.z+minimum.z);
+  const tracks=matchBipedLegs(traceLegContours(mesh.rigSections,mesh.size.y),feet.map(leg=>toWorld(leg.ankle)),mesh.size.y);
+  if(tracks)for(const [index,path] of tracks.entries()){
+   const leg=feet[index];
+   const foot=path.reduce((best,part)=>Math.abs(part.row-3)<Math.abs(best.row-3)?part:best);
+   const knee=path.reduce((best,part)=>Math.abs(part.row-8)<Math.abs(best.row-8)?part:best);
+   const newAnkle=relative(foot.point).sub(minimum).divide(range).toArray();
+   leg.toe=leg.toe.map((value,axis)=>axis===1?value:value+newAnkle[axis]-leg.ankle[axis]);
+   leg.ankle=newAnkle;
+   leg.knee=relative(knee.point).sub(minimum).divide(range).toArray();
+  }
+ }
  // Bound hip spread using the lower legs, since a skirt or coat can dominate the hip slice.
  const pelvis=points[0];
  const kneeSpan=Math.hypot((left.knee[0]-rightLimb.knee[0])*range.x,(left.knee[2]-rightLimb.knee[2])*range.z);

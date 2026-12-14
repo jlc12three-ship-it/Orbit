@@ -7,10 +7,12 @@ const { pathToFileURL } = require('node:url');
 const { setTimeout: delay } = require('node:timers/promises');
 
 async function run() {
-  const [folder, repeat = '1'] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const motion = args.includes('--motion');
+  const [folder, repeat = '1'] = args.filter(argument => argument !== '--motion');
   const passes = Number(repeat);
   if (!folder || !Number.isSafeInteger(passes) || passes < 1) {
-    throw Error('Usage: node scripts/rig-fixtures.cjs <model-folder> [passes]');
+    throw Error('Usage: node scripts/rig-fixtures.cjs <model-folder> [passes] [--motion]');
   }
   const models = readdirSync(folder, { withFileTypes: true })
     .filter(entry => entry.isFile() && /\.(obj|stl)$/i.test(entry.name))
@@ -28,7 +30,7 @@ async function run() {
     const source = readFileSync(path.join(generated, 'viewer-runtime.js'), 'latin1');
     const runtimeEnd = source.lastIndexOf('})();');
     if (runtimeEnd < 0) throw Error('Could not locate the generated viewer runtime.');
-    const hook = `window.runRigFixture=async()=>{
+    const hook = `window.runRigFixture=async(motion)=>{
  Dn.setAnimationLoop(null);
  const input=Qt('input'),file=input.files[0];
  input.value='';
@@ -41,9 +43,39 @@ async function run() {
  poseField('rig').value='auto';
  const started=performance.now();
  startPoseGuide(true);
- return {triangles:Ph,profile:hasPoseJoints()?activeRig:null,joints:poseJoints.filter(j=>j.point).length,
+ const result={triangles:Ph,profile:hasPoseJoints()?activeRig:null,joints:poseJoints.filter(j=>j.point).length,
   review:[...autoRigReview].map(rigName),milliseconds:Math.round(performance.now()-started),
   status:posePanel.querySelector('.poseStatus').textContent};
+ if(!motion)return result;
+ if(!result.profile)return {...result,motion:'no guide'};
+ if(Ph>posePreviewTriangleLimit)return {...result,motion:'above preview limit'};
+ const bindStarted=performance.now();
+ await new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>reject(Error(posePanel.querySelector('.poseStatus').textContent)),65000);
+  try{finishManualPose(()=>{clearTimeout(timeout);resolve();});}
+  catch(error){clearTimeout(timeout);reject(error);}
+ });
+ const bindMs=Math.round(performance.now()-bindStarted);
+ const previews={};
+ for(const mode of ['idle','walk']){
+  const button=poseButton(mode);
+  if(button.disabled)continue;
+  button.click();
+  if(!poseIdle)throw Error(mode+' preview did not start');
+  poseIdle.seconds=.73;
+  freezePoseFrame();
+  const {rest}=poseBinding,array=pi.geometry.attributes.position.array;
+  let max=0;
+  for(let i=0;i<array.length;i+=3){
+   const x=array[i]-rest[i],y=array[i+1]-rest[i+1],z=array[i+2]-rest[i+2];
+   if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z))throw Error(mode+' produced a non-finite position');
+   max=Math.max(max,x*x+y*y+z*z);
+  }
+  if(max<=0)throw Error(mode+' freeze did not move any vertices');
+  previews[mode]={maxDisplacement:Number((Math.sqrt(max)*pi.scale.x).toFixed(5))};
+  poseButton('zero').click();
+ }
+ return {...result,bindMs,previews};
 };\n`;
     const assets = pathToFileURL(path.join(renderer, 'assets') + path.sep).href;
     const preload = `<script>window.orbitEmbeddedAssets={read(id){const request=new XMLHttpRequest();request.open('GET',${JSON.stringify(assets)}+id+'.txt',false);request.send();return request.responseText;}};</script>`;
@@ -109,7 +141,7 @@ async function run() {
         const name = path.basename(model);
         try {
           await call('DOM.setFileInputFiles', { nodeId, files: [model] });
-          const result = await evaluate('runRigFixture()');
+          const result = await evaluate('runRigFixture(' + motion + ')');
           console.log(JSON.stringify({ pass, model: name, ...result }));
         } catch (error) {
           console.log(JSON.stringify({ pass, model: name, error: error.message }));

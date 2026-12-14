@@ -119,7 +119,7 @@ function rigGroundEvidence(sections, height) {
   };
 }
 
-function traceCreatureLegs(sections,height){
+function traceLegContours(sections,height){
  const tracks=[];
  for(const [row,contours] of sections.entries()){
   const links=[],used=new Set(),advanced=new Set();
@@ -147,8 +147,12 @@ function traceCreatureLegs(sections,height){
    if(!used.has(next)&&next.w<height*.26&&next.l<height*.41)tracks.push({path:[next]});
   }
  }
+ return tracks.filter(track=>track.path.length>=6&&track.path.at(-1).row>=12);
+}
+
+function traceCreatureLegs(sections,height){
  const legs=new Map();
- const eligible=tracks.filter(track=>track.path.length>=6&&track.path.at(-1).row>=12);
+ const eligible=traceLegContours(sections,height);
  for(const track of eligible){
   const path=track.path,base=path[2],last=path.at(-1);
   // Classify the leg by its attachment near the body. Paw and knee positions can cross the centreline.
@@ -160,6 +164,32 @@ function traceCreatureLegs(sections,height){
   if((legs.get(key)?.score??-Infinity)<score)legs.set(key,{path,score});
  }
  return legs;
+}
+
+// Assign distinct contour tracks to the two estimated ankles. A contour
+// must reach the knee region before it can replace the existing fit.
+function matchBipedLegs(paths, ankles, height) {
+ const candidates=paths.filter(({path})=>path[0].row<=6&&path.at(-1).row>=12);
+ const limit=height*.19;
+ const distance=(track,ankle)=>{
+  const low=track.path[Math.min(2,track.path.length-1)].point;
+  return Math.hypot(low.x-ankle.x,low.z-ankle.z);
+ };
+ let match=null,best=Infinity;
+ for(const first of candidates){
+  const left=distance(first,ankles[0]);
+  if(left>limit)continue;
+  for(const second of candidates){
+   if(first===second)continue;
+   const right=distance(second,ankles[1]);
+   if(right>limit||left+right>=best)continue;
+   const a=first.path[0].point,b=second.path[0].point;
+   if(Math.hypot(a.x-b.x,a.z-b.z)<height*.05)continue;
+   best=left+right;
+   match=[first.path,second.path];
+  }
+ }
+ return match;
 }
 
 function rigAnatomyChoice(candidates, ground, heightToLength, tracedLegs = 0, breadthToLength = 1, sections = []) {
@@ -192,5 +222,5 @@ function quadrupedFitHeight(sections, height) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs };
+  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs };
 }
