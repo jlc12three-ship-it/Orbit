@@ -236,6 +236,11 @@ async function exerciseEditing(viewer) {
       throw Error('A captured snapshot has invalid dimensions.');
     }
   });
+  await snapshots.getByRole('button', { name: 'Depth / normals', exact: true }).first().click();
+  await snapshots.locator('img').first().evaluate(async image => {
+    await image.decode();
+    if (image.naturalWidth !== 48) throw Error('Snapshot depth preview did not load.');
+  });
   await snapshots.getByRole('button', { name: 'Close', exact: true }).click();
   await viewer.getByRole('combobox', { name: 'Rig type' }).selectOption('creature');
   await viewer.getByRole('button', { name: 'Auto Rig', exact: true }).click();
@@ -410,7 +415,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.58';
+  const baselineVersion = '0.36.59';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);

@@ -6233,6 +6233,7 @@ posePanel.innerHTML=`<summary></summary>
  <label>Rig type <select data-pose="rig"><option value="auto">Auto Detect</option><option value="humanoid">Posed Humanoid</option><option value="crouched">Crouched biped</option><option value="spider">Eight legs</option><option value="crab">Six legs + two claws</option><option value="creature">Creature / Limb</option><option value="ooze">Ooze / Soft Body</option><option value="chain">Flexible Chain</option></select></label>
  <div class="poseButtons"><button data-action="guide">Auto Rig</button><button data-action="manual">Place Joints</button></div>
  <button data-action="snapshots" disabled>Scan Snapshots</button>
+ <label><input type="checkbox" data-pose="snapshotTrial"> Trial multi-view fitting</label>
  <button data-action="rebake">Edit Skeleton</button>
  <label class="rigJointRow" hidden>Joint <span data-pose="jointHost"></span></label>
  <div class="poseButtons"><button data-action="refitLimb" hidden>Refit Limb</button><button data-action="undoRefit" hidden>Undo Refit</button><button data-action="influence" hidden>Joint Influence</button><button data-action="testBend" hidden>Test Bend</button></div>
@@ -7218,6 +7219,8 @@ function validateAutomaticJoints(only=null,groundedBiped=null,scan=null){
  if(!only){
   const limbs=radialRigChains[activeRig]||(activeRig==='humanoid'?[[3,4,5],[6,7,8],[17,9,10],[18,11,12]]:
    activeRig==='creature'?[[3,4,5],[6,7,8],[17,9,10],[18,11,12]]:[]);
+  const appendage=scan?.trial?(activeRig==='chain'?chainOrder:activeRig==='creature'?[0,21,20,22]:[]):[];
+  const sections=[...limbs,...appendage.slice(1,-1).map((joint,index)=>[appendage[index],joint,appendage[index+2]])];
   const cache=new Map();
   const probe=new N();
   const hasInterior=point=>{
@@ -7225,7 +7228,7 @@ function validateAutomaticJoints(only=null,groundedBiped=null,scan=null){
    if(!cache.has(key))cache.set(key,inside(probe.fromArray(point)));
    return cache.get(key);
   };
-  for(const [rootIndex,bendIndex,tipIndex] of limbs){
+  for(const [rootIndex,bendIndex,tipIndex] of sections){
    const root=poseJoints[rootIndex].point,bend=poseJoints[bendIndex].point,tip=poseJoints[tipIndex].point;
    if(!root||!bend||!tip)continue;
    const span=root.distanceTo(bend)+bend.distanceTo(tip);
@@ -7251,7 +7254,37 @@ function validateAutomaticJoints(only=null,groundedBiped=null,scan=null){
     if(center.distanceTo(bend)<=radius&&(originalSide.length()<=radius*.65||
      center.clone().sub(middle).dot(originalSide)>=0))alternatives.push(center.toArray());
    }
-   const result=chooseLimbBend(root.toArray(),bend.toArray(),tip.toArray(),alternatives,hasInterior,radius+epsilon);
+   const start=root.toArray(),current=bend.toArray(),end=tip.toArray();
+   let result=chooseLimbBend(start,current,end,alternatives,hasInterior,radius+epsilon);
+   if(scan?.trial&&result.confidence<4){
+    scan.trial.considered++;
+    const traced=[root,bend,tip];
+    const nudges=[];
+    for(let section=0;section<2;section++){
+     for(const fraction of [.35,.65]){
+      const probe=traced[section].clone().lerp(traced[section+1],fraction);
+      const centers=scanJointDepth(probe,radius*2).filter(point=>point.distanceTo(probe)<radius&&inside(point));
+      if(!centers.length)continue;
+      const shift=centers.reduce((sum,point)=>sum.add(point),new N()).divideScalar(centers.length).sub(probe);
+      nudges.push(shift,...centers.map(point=>point.clone().sub(probe)));
+     }
+    }
+    if(nudges.length){
+     const shift=nudges.reduce((sum,offset)=>sum.add(offset),new N()).divideScalar(nudges.length);
+     const candidates=[...nudges,shift,shift.clone().multiplyScalar(2)].map(offset=>bend.clone().add(offset))
+      .filter(point=>originalSide.length()<=radius*.65||point.clone().sub(middle).dot(originalSide)>=0)
+      .map(point=>point.toArray());
+     const alternative=chooseLimbBend(start,current,end,candidates,hasInterior,radius+epsilon);
+     const support=point=>{
+      const p=new N().fromArray(point);
+      return [root.clone().lerp(p,.5),p,p.clone().lerp(tip,.5)].reduce((sum,mark)=>sum+scan.projection.support(mark),0);
+     };
+     if(alternative.confidence>result.confidence&&support(alternative.point)>=support(result.point)){
+      result=alternative;
+      scan.trial.accepted++;
+     }
+    }
+   }
    if(result.changed){
     bend.fromArray(result.point);
     corrected.add(bendIndex);
@@ -7309,6 +7342,10 @@ function completePoseGuide(mesh,choice,suggest,compare){
     [1,1,0],[1,0,1],[0,1,1]
    ].map(axis=>new N(...axis).normalize())],segments:[]
   }:null;
+  if(scan&&poseField('snapshotTrial').checked){
+   scan.projection=snapshotProbe(captureRigSnapshots(1,false));
+   scan.trial={considered:0,accepted:0};
+  }
   const corrected=validateAutomaticJoints(null,groundedBiped,scan);
   // Pilot binds its own fallback rig after auto detection.
   if(document.body.dataset.workspace==='pose'){
@@ -7317,9 +7354,10 @@ function completePoseGuide(mesh,choice,suggest,compare){
    showPoseScan(scan?.segments);
    const coverage=scan?.segments.length?' 3D scan supported '+scan.segments.filter(segment=>segment.supported).length+
     ' of '+scan.segments.length+' limb or appendage segments.':'';
+   const trial=scan?.trial?' Trial centerlines improved mesh support for '+scan.trial.accepted+' of '+scan.trial.considered+' tested bends.':'';
    const retries=corrected?' '+corrected+' joint'+(corrected===1?'':'s')+' adjusted to fit the mesh.':'';
    const review=autoRigReview.size?' Check '+autoRigReview.size+' amber joint'+(autoRigReview.size===1?'':'s')+'.':'';
-   poseStatus(rigProfiles[kind].label+' · '+reason+'.'+placement+coverage+retries+review+' Drag any misplaced joints, then select Bind Mesh.');
+   poseStatus(rigProfiles[kind].label+' · '+reason+'.'+placement+coverage+trial+retries+review+' Drag any misplaced joints, then select Bind Mesh.');
   }
  }else{
   poseField('joint').value=String(rigMain()[0]);setPosePick('joint');
@@ -7952,7 +7990,7 @@ for(const [i,name] of ['rx','ry','rz'].entries()){
 poseField('blend').oninput=()=>applyPoseFrame(poseIdle?.seconds);
 // Use a detached scene and a render target so capture never resizes the
 // viewport or changes the pose, lighting, camera, or visible overlays.
-function captureRigSnapshots(size=640){
+function captureRigSnapshots(size=640,render=true){
  if(!pi.visible)throw Error('Open a model to capture snapshots.');
  pi.updateWorldMatrix(true,false);
  const geometry=pi.geometry;
@@ -8009,6 +8047,8 @@ function captureRigSnapshots(size=640){
    fill.position.copy(center).addScaledVector(new N(1,.1,1).applyQuaternion(camera.quaternion),radius*3);
    fill.target.position.copy(center);
    fill.target.updateMatrixWorld(true);
+   const view={id,label,cameraToWorld:camera.matrixWorld.toArray(),projection:camera.projectionMatrix.toArray()};
+   if(!render)return view;
    Dn.setRenderTarget(target);
    Dn.render(scene,camera);
    Dn.readRenderTargetPixels(target,0,0,size,size,pixels);
@@ -8017,8 +8057,7 @@ function captureRigSnapshots(size=640){
     frame.data.set(pixels.subarray(source,source+rowBytes),row*rowBytes);
    }
    context.putImageData(frame,0,0);
-   return {id,label,image:canvas.toDataURL('image/png'),cameraToWorld:camera.matrixWorld.toArray(),
-    projection:camera.projectionMatrix.toArray()};
+   return {...view,image:canvas.toDataURL('image/png')};
   })};
  }finally{
   Dn.setRenderTarget(previousTarget,previousFace,previousMip);
@@ -8026,11 +8065,89 @@ function captureRigSnapshots(size=640){
  }
 }
 
+function snapshotProbe(capture){
+ const geometry=pi.geometry,position=geometry.attributes.position,index=geometry.index;
+ const tree=buildMeshPickingIndex(position,index);
+ const triangle=new Gn(),hit=new N();
+ const world=pi.matrixWorld.clone().fromArray(capture.modelToWorld),local=world.clone().invert();
+ const range=geometry.drawRange;
+ const cameras=capture.views.map(view=>{
+  const camera=world.clone().fromArray(view.cameraToWorld);
+  const projection=world.clone().fromArray(view.projection);
+  return {project:projection.clone().multiply(camera.clone().invert()).multiply(world),
+   unproject:local.clone().multiply(camera).multiply(projection.invert())};
+ });
+ function rayFor(view,x,y){
+  const matrix=cameras[view].unproject;
+  const start=new N(x*2-1,1-y*2,-1).applyMatrix4(matrix);
+  const end=new N(x*2-1,1-y*2,1).applyMatrix4(matrix);
+  return new oi(start,end.sub(start).normalize());
+ }
+ function surface(ray){
+  let nearest=Infinity,result=null;
+  visitMeshPickingIndex(tree,ray,face=>{
+   const corner=face*3;
+   if(corner<range.start||corner>=range.start+range.count)return nearest;
+   for(const [offset,vertex] of [triangle.a,triangle.b,triangle.c].entries()){
+    vertex.fromBufferAttribute(position,index?index.getX(corner+offset):corner+offset);
+   }
+   if(ray.intersectTriangle(triangle.a,triangle.b,triangle.c,false,hit)){
+    const distance=hit.distanceToSquared(ray.origin);
+    if(distance<nearest){nearest=distance;result={depth:Math.sqrt(distance),normal:triangle.getNormal(new N())};}
+   }
+   return nearest;
+  });
+  return result;
+ }
+ function support(point){
+  let hits=0;
+  for(const view of [0,2,4,6,8]){
+   const pixel=point.clone().applyMatrix4(cameras[view].project);
+   if(surface(rayFor(view,(pixel.x+1)/2,(1-pixel.y)/2)))hits++;
+  }
+  return hits;
+ }
+ return {rayFor,surface,support};
+}
+
+function snapshotMaps(probe,view,size=48){
+ const depth=new Float32Array(size*size).fill(NaN),normals=new Float32Array(size*size*3);
+ let near=Infinity,far=-Infinity;
+ for(let i=0;i<depth.length;i++){
+  const hit=probe.surface(probe.rayFor(view,(i%size+.5)/size,(Math.floor(i/size)+.5)/size));
+  if(!hit)continue;
+  depth[i]=hit.depth;hit.normal.toArray(normals,i*3);
+  near=Math.min(near,hit.depth);far=Math.max(far,hit.depth);
+ }
+ return [false,true].map(normalMap=>{
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+  const ctx=canvas.getContext('2d'),image=ctx.createImageData(size,size);
+  for(let i=0;i<depth.length;i++){
+   if(!Number.isFinite(depth[i]))continue;
+   const level=255-210*(depth[i]-near)/Math.max(far-near,1e-9);
+   for(let channel=0;channel<3;channel++)image.data[4*i+channel]=normalMap?(normals[3*i+channel]+1)*127.5:level;
+   image.data[4*i+3]=255;
+  }
+  ctx.putImageData(image,0,0);
+  return canvas.toDataURL('image/png');
+ });
+}
+
+function snapshotJointTarget(first,second,limit){
+ const dot=first.direction.dot(second.direction),denominator=1-dot*dot;
+ if(denominator<.15)return null;
+ const delta=second.origin.clone().sub(first.origin);
+ const a=delta.dot(first.direction),b=delta.dot(second.direction);
+ const p=first.at((a-dot*b)/denominator,new N());
+ const q=second.at((dot*a-b)/denominator,new N());
+ return p.distanceTo(q)<=limit?p.lerp(q,.5):null;
+}
+
 const rigSnapshotDialog=document.createElement('dialog');
 rigSnapshotDialog.className='rigSnapshotDialog';
 rigSnapshotDialog.setAttribute('aria-labelledby','rigSnapshotTitle');
 rigSnapshotDialog.innerHTML='<header><h3 id="rigSnapshotTitle">Scan Snapshots</h3><form method="dialog"><button>Close</button></form></header>'+
- '<div class="rigSnapshotGrid"></div><footer><button type="button">Export Snapshot Set</button></footer>';
+ '<p role="status" class="rigSnapshotHint"></p><div class="rigSnapshotGrid"></div><footer><button type="button">Export Snapshot Set</button></footer>';
 document.body.append(rigSnapshotDialog);
 rigSnapshotDialog.addEventListener('close',()=>{
  rigSnapshotDialog.querySelector('.rigSnapshotGrid').replaceChildren();
@@ -8039,14 +8156,41 @@ rigSnapshotDialog.addEventListener('close',()=>{
 poseButton('snapshots').onclick=()=>{
  try{
   const capture=captureRigSnapshots();
+  const selected=activePoseJoint(),geometry=pi.geometry;
+  const canRefit=editingSkeleton&&selectedRigLimb()?.length>=2;
+  const hint=rigSnapshotDialog.querySelector('.rigSnapshotHint');
+  hint.textContent=canRefit?'Mark '+rigName(selected)+' in two different views.':'Open Edit / Show Skeleton and choose a limb joint to refit from two snapshots.';
+  let first=null,probe=null;
+  const getProbe=()=>probe??=snapshotProbe(capture);
   const base=Ih.replace(/[^\w.-]+/g,'-')||'orbit-model';
-  const cards=capture.views.map(view=>{
+  const cards=capture.views.map((view,viewIndex)=>{
    const figure=document.createElement('figure'),image=new Image();
    image.src=view.image;image.alt=view.label+' view';image.width=capture.width;image.height=capture.height;
    const caption=document.createElement('figcaption'),download=document.createElement('a');
    caption.textContent=view.label+' ';
    download.textContent='PNG';download.download=base+'-'+view.id+'.png';download.href=view.image;
-   caption.append(download);figure.append(image,caption);return figure;
+   const maps=document.createElement('button');maps.type='button';maps.textContent='Depth / normals';
+   let layers=null,layer=-1;
+   maps.onclick=()=>{
+    layers??=snapshotMaps(getProbe(),viewIndex);
+    layer=layer===1?-1:layer+1;
+    image.src=layer<0?view.image:layers[layer];
+    image.alt=view.label+(layer===0?' depth':layer===1?' surface normals':' view');
+   };
+   if(canRefit){
+    image.style.cursor='crosshair';
+    image.onclick=event=>{
+     if(geometry!==pi.geometry||activePoseJoint()!==selected||!editingSkeleton)return;
+     const rect=image.getBoundingClientRect();
+     const ray=getProbe().rayFor(viewIndex,(event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height);
+     if(!getProbe().surface(ray)){hint.textContent='Pick a point on the model.';return;}
+     if(!first||first.view===viewIndex){first={view:viewIndex,ray};hint.textContent='Now mark the same joint from another angle.';return;}
+     const target=snapshotJointTarget(first.ray,ray,geometry.boundingSphere.radius*.075);
+     if(!target){hint.textContent='The marks disagree or the views are too similar. Try a side view.';return;}
+     refitSelectedLimb(target);rigSnapshotDialog.close();
+    };
+   }
+   caption.append(download);figure.append(image,caption,maps);return figure;
   });
   rigSnapshotDialog.querySelector('.rigSnapshotGrid').replaceChildren(...cards);
   rigSnapshotDialog.querySelector('footer button').onclick=()=>{

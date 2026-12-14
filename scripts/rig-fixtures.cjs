@@ -19,6 +19,7 @@ async function run() {
   }
   const selection = process.env.ORBIT_FIXTURE_MATCH;
   const forcedRig = process.env.ORBIT_FIXTURE_RIG || 'auto';
+  const snapshotTrial = process.env.ORBIT_FIXTURE_SNAPSHOT_TRIAL === '1';
   const models = readdirSync(folder, { withFileTypes: true })
     .filter(entry => entry.isFile() && /\.(obj|stl)$/i.test(entry.name) && (!selection || entry.name.includes(selection)))
     .map(entry => path.resolve(folder, entry.name)).sort();
@@ -81,6 +82,16 @@ async function run() {
    URL.createObjectURL=createUrl;HTMLAnchorElement.prototype.click=clickLink;
   }
   const exported=JSON.parse(await bundle.text());
+  const maps=images[0].closest('figure').querySelector('button');
+  maps.click();await images[0].decode();const depth=images[0].src;
+  maps.click();await images[0].decode();const normals=images[0].src;
+  if(depth===normals||images[0].naturalWidth!==48)throw Error('Depth and normal maps were missing.');
+  const projection=pi.matrixWorld.clone().fromArray(exported.views[0].projection);
+  const center=new Vn().setFromObject(pi).getCenter(new N());
+  const ray=([x,y,z])=>new oi(new N(x,y,z).add(center),new N(x,y,z).negate().normalize());
+  const picked=snapshotJointTarget(ray([1,0,0]),ray([0,0,1]),.001);
+  if(!picked||picked.distanceTo(center)>1e-6||snapshotJointTarget(ray([1,0,0]),ray([2,0,0]),.001)||
+   projection.elements.some(value=>!Number.isFinite(value)))throw Error('Two-view joint placement validation failed.');
   const matrix=values=>values.length===16&&values.every(Number.isFinite);
   if(!matrix(exported.modelToWorld)||!exported.views.every((view,index)=>
    view.image===views[index]&&matrix(view.cameraToWorld)&&matrix(view.projection))){
@@ -92,6 +103,7 @@ async function run() {
   rigSnapshotDialog.close();
   snapshotViews=images.length;
  }
+ poseField('snapshotTrial').checked=${JSON.stringify(snapshotTrial)};
  poseField('rig').value=${JSON.stringify(forcedRig)};
  const started=performance.now();
  startPoseGuide(true);
@@ -175,6 +187,27 @@ async function run() {
    if(!skeletonDirty||poseJoints.some((joint,i)=>!limb.includes(i)&&before[i]&&!joint.point.equals(before[i])))throw Error('Refit moved joints outside the selected limb.');
    poseButton('undoRefit').click();
    if(poseJoints.some((joint,i)=>before[i]&&!joint.point.equals(before[i])))throw Error('Undo Refit did not restore the original joint positions.');
+   if(${JSON.stringify(snapshots)}){
+    const capture=captureRigSnapshots(1,false);
+    const pick=before[index].clone().lerp(before[limb[1]],.18);
+    if(pick.equals(before[index]))pick.lerp(before[limb.at(-1)],.18);
+    const world=pi.localToWorld(pick);
+    poseButton('snapshots').click();
+    if(!rigSnapshotDialog.open)throw Error('Snapshot joint picker did not open.');
+    const images=rigSnapshotDialog.querySelectorAll('img');
+    for(const viewIndex of [0,2]){
+     const view=capture.views[viewIndex],rect=images[viewIndex].getBoundingClientRect();
+     const clip=world.clone().applyMatrix4(pi.matrixWorld.clone().fromArray(view.cameraToWorld).invert())
+      .applyMatrix4(pi.matrixWorld.clone().fromArray(view.projection));
+     images[viewIndex].dispatchEvent(new MouseEvent('click',{
+      clientX:rect.left+(clip.x+1)*rect.width/2,clientY:rect.top+(1-clip.y)*rect.height/2
+     }));
+    }
+    if(rigSnapshotDialog.open||!limbRefitUndo)throw Error('Two snapshot clicks did not refit the limb.');
+    poseButton('undoRefit').click();
+    if(poseJoints.some((joint,i)=>before[i]&&!joint.point.equals(before[i])))throw Error('Snapshot refit undo changed the original rig.');
+    result.snapshotRefit='passed';
+   }
    result.reviewTools='passed';
    const accessory=poseLayers?.ordered.find(part=>part!==poseLayers.body&&!part.fit&&part.visible);
    if(accessory&&poseJoints[2].point){
