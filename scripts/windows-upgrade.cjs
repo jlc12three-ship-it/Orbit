@@ -229,13 +229,17 @@ async function exerciseEditing(viewer) {
   await viewer.getByRole('combobox', { name: 'Rig type' }).selectOption('creature');
   await viewer.getByRole('button', { name: 'Auto Rig', exact: true }).click();
   await viewer.locator('.poseStatus').filter({ hasText: /then select Bind Mesh/ }).waitFor({ timeout: 30000 });
-  const markers = viewer.locator('.poseSkeleton circle:visible');
-  const index = await markers.evaluateAll(elements => elements.findIndex(element => {
-    const bounds = element.getBoundingClientRect();
-    return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === element;
-  }));
-  assert.ok(index >= 0, 'Auto Rig shows draggable joints before binding');
-  const joint = markers.nth(index);
+  const markerIndex = await viewer.waitForFunction(() => {
+    const elements = [...document.querySelectorAll('.poseSkeleton circle')];
+    const index = elements.findIndex(element => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.width > 0 &&
+        document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === element;
+    });
+    return index < 0 ? false : { index };
+  }, undefined, { timeout: 10000 });
+  const { index } = await markerIndex.jsonValue();
+  const joint = viewer.locator('.poseSkeleton circle').nth(index);
   const before = await joint.getAttribute('cx');
   const bounds = await joint.boundingBox();
   await viewer.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
