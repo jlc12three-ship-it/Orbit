@@ -6230,11 +6230,11 @@ Qt('cinemaTab').after(poseTab);
 const posePanel=document.createElement('details');posePanel.className='section96 posePanel';posePanel.open=true;posePanel.hidden=true;
 posePanel.innerHTML=`<summary></summary>
 <div class="poseContent">
- <label>Rig type <select data-pose="rig"><option value="auto">Auto Detect</option><option value="humanoid">Posed Humanoid</option><option value="crouched">Crouched biped</option><option value="spider">Spider / Eight legs</option><option value="crab">Crab Folk</option><option value="creature">Creature / Limb</option><option value="ooze">Ooze / Soft Body</option><option value="chain">Flexible Chain</option></select></label>
+ <label>Rig type <select data-pose="rig"><option value="auto">Auto Detect</option><option value="humanoid">Posed Humanoid</option><option value="crouched">Crouched biped</option><option value="spider">Eight legs</option><option value="crab">Six legs + two claws</option><option value="creature">Creature / Limb</option><option value="ooze">Ooze / Soft Body</option><option value="chain">Flexible Chain</option></select></label>
  <div class="poseButtons"><button data-action="guide">Auto Rig</button><button data-action="manual">Place Joints</button></div>
  <button data-action="rebake">Edit Skeleton</button>
  <label class="rigJointRow" hidden>Joint <span data-pose="jointHost"></span></label>
- <div class="poseButtons"><button data-action="refitLimb" hidden>Refit Limb</button><button data-action="influence" hidden>Joint Influence</button><button data-action="testBend" hidden>Test Bend</button></div>
+ <div class="poseButtons"><button data-action="refitLimb" hidden>Refit Limb</button><button data-action="undoRefit" hidden>Undo Refit</button><button data-action="influence" hidden>Joint Influence</button><button data-action="testBend" hidden>Test Bend</button></div>
  <label>Tail <select data-pose="tailHint"><option value="auto">Auto detect</option><option value="none">No tail</option></select></label>
  <div class="poseButtons"><button data-action="loadRig">Open Rig</button><button data-action="saveRig">Save Rig</button></div><input type="file" data-pose="rigFile" accept=".json" hidden>
  <fieldset hidden><legend>Joint rotation</legend><small class="poseSliderHint"></small>
@@ -6258,7 +6258,7 @@ posePanel.innerHTML=`<summary></summary>
  <button type="button" data-rig-answer="chain">One flexible chain</button>
  <button type="button" data-rig-answer="crouched">Crouched biped</button>
  <button type="button" data-rig-answer="spider">Eight legs</button>
- <button type="button" data-rig-answer="crab">Claws and legs</button>
+ <button type="button" data-rig-answer="crab">Six legs + two claws</button>
  <button type="button" data-rig-answer="parts">Review mesh parts</button>
  </div></fieldset>
  <p class="poseStatus" role="status"></p>
@@ -6324,8 +6324,8 @@ function radialProfile(label,claws){
  return {label,labels,main:[0,1,...eightLimbs.flat()],detail:[]};
 }
 const rigProfiles={
- spider:radialProfile('Spider / Eight legs',false),
- crab:radialProfile('Crab Folk',true),
+ spider:radialProfile('Eight legs',false),
+ crab:radialProfile('Six legs + two claws',true),
  chain:{label:'Flexible Chain',labels:Object.fromEntries(chainOrder.map((id,i)=>[id,i===0?'Root':'Chain '+i])),main:chainOrder,detail:[]},
  humanoid:{label:'Posed Humanoid',labels:{}},
  creature:{label:'Creature / Limb',labels:{0:'Rear Body',1:'Front Body',3:'Left Foreleg',4:'Left Foreleg Elbow',5:'Left Front Paw',6:'Right Foreleg',7:'Right Foreleg Elbow',8:'Right Front Paw',9:'Left Hind Knee',17:'Left Hind Hip',18:'Right Hind Hip',10:'Left Rear Paw',11:'Right Hind Knee',12:'Right Rear Paw',14:'Neck',20:'Tail Middle',21:'Tail Base',22:'Tail Tip'},detail:[14,17,18,21,20,22]},
@@ -6421,7 +6421,7 @@ function detectRig(mesh){
  const report=candidates.map(([k,v])=>k+' '+v).join(' / ');
  mesh.rigRanking={candidates,margin,features:{feet2,feet4,feet8,one,upright,long,narrow,flat,round,taper}};
  console.info('Orbit weighted rig evidence',mesh.rigRanking);
- if(kind==='arachnid')return [null,'Unsupported candidate: '+kind+' · '+report];
+ if(kind==='arachnid')return [null,'Multiple limbs detected. Confirm the leg or claw layout'];
  if(points<65||margin<8)return [null,'Ambiguous anatomy · '+report];
  return [kind,'Weighted evidence '+points+'/100 · '+report];
 }
@@ -6750,6 +6750,7 @@ for(const [index,{marker}] of poseMarkers.entries()){
   clip.x+=2*(event.clientX-drag.x)/box.width;
   clip.y-=2*(event.clientY-drag.y)/box.height;
   autoRigReview.delete(index);
+  limbRefitUndo=null;poseButton('undoRefit').hidden=true;
   skeletonDirty=true;poseJoints[index].point.copy(pi.worldToLocal(clip.unproject(mi)));
   drawPoseSkeleton();gi=true;
  });
@@ -6757,7 +6758,7 @@ for(const [index,{marker}] of poseMarkers.entries()){
 }
 
 let poseMesh=null,poseBinding=null,posePick='',poseIdle=null,idleResume=null,editingSkeleton=false,skeletonDirty=false,rigJob=0;
-let jointInfluence=false,testBendJoint=-1,jointInfluenceMesh=null;
+let jointInfluence=false,testBendJoint=-1,jointInfluenceMesh=null,limbRefitUndo=null;
 let poseLayers=null,poseParts=null,posePart=-1,poseHighlights=null,poseRigid=null;
 const autoRigReview=new Set();
 const hasPoseJoints=()=>poseJoints.some(j=>j.point);
@@ -6773,7 +6774,8 @@ function syncPoseControls(){
  partRole.closest('label').hidden=!part||part===poseLayers?.body;
  partRole.disabled=Boolean(poseBinding&&!editingSkeleton);
  partRole.value=part?.anatomyRole||'auto';
- poseButton('refitLimb').hidden=!editingSkeleton||!selectedRigLimb()?.length;
+ poseButton('refitLimb').hidden=!editingSkeleton||(selectedRigLimb()?.length??0)<2;
+ poseButton('undoRefit').hidden=!editingSkeleton||!limbRefitUndo;
  for(const key of ['influence','testBend'])poseButton(key).hidden=!poseBinding||editingSkeleton||Boolean(poseIdle);
  poseButton('influence').setAttribute('aria-pressed',String(jointInfluence));
  poseButton('testBend').setAttribute('aria-pressed',String(testBendJoint>=0));
@@ -6819,6 +6821,7 @@ function clearPoseHighlight(){
 }
 function resetPoseProject(restore=false,keepParts=false){
  rigAnatomyPrompt.hidden=true;
+ limbRefitUndo=null;
  stopJointInspection();
  if(!keepParts)poseField('tailHint').value='auto';
  endGpuIdle();
@@ -7788,6 +7791,7 @@ poseButton('refitLimb').onclick=()=>{
  setPosePick('limb');gi=true;
  poseStatus('Click the correct location for '+rigName(activePoseJoint())+' on the mesh.');
 };
+poseButton('undoRefit').onclick=undoLimbRefit;
 poseButton('influence').onclick=()=>{
  jointInfluence=!jointInfluence;drawJointInfluence();syncPoseControls();gi=true;
 };
@@ -7845,7 +7849,7 @@ function runRigTask(label,task){
 }
 poseButton('rebake').onclick=()=>{
  if(editingSkeleton){
-  editingSkeleton=false;poseJointHint.hidden=true;drawPoseSkeleton();gi=true;
+  limbRefitUndo=null;editingSkeleton=false;poseJointHint.hidden=true;drawPoseSkeleton();gi=true;
   if(skeletonDirty||!poseBinding){
    poseBinding=null;skeletonDirty=false;syncPoseControls();
    runRigTask('Updating skin weights…',()=>{finishManualPose();resumePoseIdle();});
@@ -8260,7 +8264,7 @@ poseField('partRole').onchange=()=>{
  part.fit=role==='auto'?part.autoFit:role==='body'||role==='tail';
  poseLayers.attachments.delete(part.id);
  applyAnatomyAttachments();
- skeletonDirty=Boolean(poseBinding);
+ limbRefitUndo=null;skeletonDirty=Boolean(poseBinding)||skeletonDirty;
  renderPoseLayers();syncPoseControls();
  meshPartStatus(part.fit?'Included in the next Auto Rig fit.':'Excluded from landmark fitting. Applied during binding.');
 };

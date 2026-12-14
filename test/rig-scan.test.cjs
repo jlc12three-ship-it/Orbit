@@ -179,3 +179,11 @@ test('radial fitting preserves eight independent limb directions', () => {
     assert.ok(Math.abs(angle / (Math.PI / 4) - index - .25) < .01);
   }
 });
+
+test('limb refits taper by distance and keep the unselected endpoints pinned', () => {
+  const { limbRefitWeights } = require('../scripts/rig-scan.cjs');
+  const points = [0, 1, 4, 5, 8].map(x => [x, 0, 0]);
+  assert.deepEqual(limbRefitWeights(points, 2), [0, .25, 1, .75, 0]);
+  assert.deepEqual(limbRefitWeights(points, 4), [0, .125, .5, .625, 1]);
+  assert.deepEqual(limbRefitWeights(Array(3).fill([0, 0, 0]), 2), [0, .5, 1]);
+});

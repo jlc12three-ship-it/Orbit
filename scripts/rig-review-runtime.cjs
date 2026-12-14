@@ -9,22 +9,39 @@ function refitSelectedLimb(target) {
  const limb=selectedRigLimb(),selected=activePoseJoint();
  if(!limb||limb.length<2)return;
  const anchor=limb.indexOf(selected);
- const original=poseJoints[selected].point.clone();
+ const original=poseJoints[selected].point;
  const delta=target.clone().sub(original);
- const edited=new Set([selected]);
- // The clicked joint is the anchor. Taper the adjustment towards the body and
- // the tip so the neighboring chains and existing torso are untouched.
+ if(delta.lengthSq()<=1e-16){setPosePick('');gi=true;return;}
+ const before=limb.map(index=>({index,point:poseJoints[index].point.clone(),flagged:autoRigReview.has(index)}));
+ const weights=limbRefitWeights(before.map(entry=>entry.point.toArray()),anchor);
+ const edited=new Set();
+ limbRefitUndo={before,dirty:skeletonDirty};
  for(const [offset,index] of limb.entries()){
-  if(offset===0&&anchor!==0)continue;
-  const influence=offset===anchor?1:.45/(Math.abs(offset-anchor));
-  poseJoints[index].point.addScaledVector(delta,influence);
+  if(weights[offset]===0)continue;
+  poseJoints[index].point.addScaledVector(delta,weights[offset]);
   edited.add(index);
   autoRigReview.delete(index);
  }
  validateAutomaticJoints(edited);
  skeletonDirty=true;
  setPosePick('');
- poseStatus(rigName(selected)+' and its limb refitted. Apply joint changes to update weights.');
+ poseStatus(rigName(selected)+' refitted. Apply joint changes to update weights.');
+ drawPoseSkeleton();
+ gi=true;
+}
+
+function undoLimbRefit() {
+ if(!editingSkeleton||!limbRefitUndo)return;
+ const {before,dirty}=limbRefitUndo;
+ limbRefitUndo=null;
+ for(const {index,point,flagged} of before){
+  poseJoints[index].point.copy(point);
+  if(flagged)autoRigReview.add(index);
+  else autoRigReview.delete(index);
+ }
+ skeletonDirty=dirty;
+ setPosePick('');
+ poseStatus('Limb restored to its previous position.');
  drawPoseSkeleton();
  gi=true;
 }

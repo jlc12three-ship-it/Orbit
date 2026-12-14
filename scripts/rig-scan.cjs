@@ -271,6 +271,26 @@ function radialLimbGuides(points, center, height, count = 8) {
   });
 }
 
+// Measure along the original limb, so closely spaced joints are not pulled
+// farther than a long bone. Keep the endpoints pinned unless explicitly moved.
+function limbRefitWeights(points, anchor) {
+  const distances = [0];
+  for (let i = 1; i < points.length; i++) {
+    const segment = Math.hypot(...points[i].map((value, axis) => value - points[i - 1][axis]));
+    distances.push(distances[i - 1] + segment);
+  }
+  return distances.map((distance, index) => {
+    if (index === anchor) return 1;
+    const end = index < anchor ? distances[0] : distances.at(-1);
+    const length = Math.abs(distances[anchor] - end);
+    if (length === 0) {
+      const endIndex = index < anchor ? 0 : points.length - 1;
+      return Math.abs(index - endIndex) / Math.abs(anchor - endIndex);
+    }
+    return Math.abs(distance - end) / length;
+  });
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides };
+  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides, limbRefitWeights };
 }

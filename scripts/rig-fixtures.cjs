@@ -82,6 +82,14 @@ async function run() {
   poseButton('zero').click();
  }
  if(review){
+  if(radialRigChains[activeRig]){
+   const saved=serializeOrbitRig(),expectedProfile=activeRig;
+   await openOrbitRig(new Blob([JSON.stringify(saved)]),true);
+   if(activeRig!==expectedProfile||!poseBinding||poseJoints.filter(joint=>joint.point).length!==26){
+    throw Error('Saved multi-limb rig did not reopen with its original profile.');
+   }
+   result.rigRoundTrip='passed';
+  }
   const candidates=poseJoints.map((_,index)=>index).filter(index=>{
    if(!poseJoints[index].point)return false;
    poseField('joint').value=String(index);
@@ -108,6 +116,8 @@ async function run() {
    if(posePick!=='limb')throw Error('Refit Limb did not enter mesh-picking mode.');
    refitSelectedLimb(target);
    if(!skeletonDirty||poseJoints.some((joint,i)=>!limb.includes(i)&&before[i]&&!joint.point.equals(before[i])))throw Error('Refit moved joints outside the selected limb.');
+   poseButton('undoRefit').click();
+   if(poseJoints.some((joint,i)=>before[i]&&!joint.point.equals(before[i])))throw Error('Undo Refit did not restore the original joint positions.');
    result.reviewTools='passed';
    const accessory=poseLayers?.ordered.find(part=>part!==poseLayers.body&&!part.fit&&part.visible);
    if(accessory&&poseJoints[2].point){
