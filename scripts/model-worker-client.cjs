@@ -4,8 +4,9 @@ function cancelOrbitModelParse() {
   activeOrbitModelParse?.();
 }
 
-function parseOrbitModel(buffer, isObj, signal) {
+function parseOrbitModel(buffer, isObj, signal, showStage) {
   if (signal?.aborted) return Promise.reject(new Error("Model load cancelled."));
+  const prepareForViewer = Boolean(showStage);
   let worker;
   const url = URL.createObjectURL(new Blob([orbitModelWorkerProgram], { type: 'text/javascript' }));
   try {
@@ -38,6 +39,10 @@ function parseOrbitModel(buffer, isObj, signal) {
       reject(new Error('Could not read the parsed mesh.'));
     };
     worker.onmessage = ({ data }) => {
+      if (data.stage) {
+        showStage?.(data.stage);
+        return;
+      }
       finish();
       if (data.error) {
         reject(new Error(data.error));
@@ -50,6 +55,7 @@ function parseOrbitModel(buffer, isObj, signal) {
           geometry.setAttribute(name, new le(attribute.array, attribute.itemSize));
         }
         geometry.boundingBox = new Vn(new N(...data.min), new N(...data.max));
+        if (data.radius !== undefined) geometry.boundingSphere = new ai(new N(), data.radius);
         geometry.groups = raw.groups;
         geometry.userData = raw.userData;
         if (raw.hasColors) {
@@ -62,7 +68,7 @@ function parseOrbitModel(buffer, isObj, signal) {
       }
     };
     try {
-      worker.postMessage({ buffer, isObj }, [buffer]);
+      worker.postMessage({ buffer, isObj, prepareForViewer }, [buffer]);
     } catch (error) {
       finish();
       reject(error);

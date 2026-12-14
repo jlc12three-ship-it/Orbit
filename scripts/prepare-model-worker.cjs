@@ -25,13 +25,16 @@ module.exports = function prepareModelWorker(source) {
     throw new Error('Could not locate Orbit model-open dispatch.');
   }
   const client = fs.readFileSync(require.resolve('./model-worker-client.cjs'), 'ascii');
-  const prelude = source.slice(0, openModel).replace(
-    'const meshOffset=orbitValidatedCenter(i);', 'const meshOffset=validatedBounds ? i.boundingBox.getCenter(new N).negate() : orbitValidatedCenter(i);'
-  ).replace('function Dh(i){const meshOffset', 'function Dh(i,validatedBounds=false){const meshOffset')
-    .replace(' : orbitValidatedCenter(i);clear175();',' : orbitValidatedCenter(i);stopPilot();clear175();');
+  const prelude = source.slice(0, openModel)
+    .replace('function Dh(i){const meshOffset=orbitValidatedCenter(i);clear175();',
+      'function Dh(i,prepared=false){const meshOffset=prepared?null:orbitValidatedCenter(i);stopPilot();clear175();')
+    .replace('resetPoseProject(),i.translate(meshOffset.x,meshOffset.y,meshOffset.z),i.computeBoundingSphere()',
+      'resetPoseProject(),(!prepared&&(i.translate(meshOffset.x,meshOffset.y,meshOffset.z),i.computeBoundingSphere()))')
+    .replace('(!i.getAttribute("normal")||!i.getAttribute("normal").array.every(Number.isFinite))',
+      '(!prepared&&(!i.getAttribute("normal")||!i.getAttribute("normal").array.every(Number.isFinite)))');
   return prelude + 'const orbitModelWorkerProgram=' + JSON.stringify(programs) + ';\n' +
     client + part
       .replace('if(!i)return;stopPilot();','if(!i)return;cancelOrbitModelParse();')
-      .replace(parse, 'const signature=rigMeshFingerprint(e);const parsed=await parseOrbitModel(e,isObj);if(t!==Rh){parsed.geometry.dispose();return;}e=parsed.buffer;Dh(parsed.geometry,!!parsed.geometry.boundingBox)')
+      .replace(parse, 'const signature=rigMeshFingerprint(e);const showStage=stage=>{if(t===Rh)Qt("tip").textContent=stage;};showStage("Starting mesh parser...");const parsed=await parseOrbitModel(e,isObj,undefined,showStage);if(t!==Rh){parsed.geometry.dispose();return;}e=parsed.buffer;Dh(parsed.geometry,!!parsed.geometry.boundingSphere)')
       .replace('signature:rigMeshFingerprint(e)','signature');
 };

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { buildMeshPickingIndex, visitMeshPickingIndex } = require('../scripts/mesh-picking.cjs');
+const { buildMeshPickingIndex, visitMeshPickingIndex, visitNearestMeshFaces } = require('../scripts/mesh-picking.cjs');
 
 function attribute(points) {
   return {
@@ -44,4 +44,21 @@ test('a ray from inside the mesh bounds retains forward candidates', () => {
     return Infinity;
   });
   assert(faces.includes(1));
+});
+
+test('nearest-face picking prunes distant triangles without requiring a camera ray', () => {
+  const points = Array.from({ length: 3000 }, (_, i) => [Math.floor(i / 3) * 10, i % 3, 0]);
+  const tree = buildMeshPickingIndex(attribute(points), null);
+  let nearest = -1, tested = 0, best = Infinity;
+  visitNearestMeshFaces(tree, { x: 4011, y: 1, z: 3 }, face => {
+    tested++;
+    const distance = (face * 10 - 4011) ** 2 + 9;
+    if (distance < best) {
+      best = distance;
+      nearest = face;
+    }
+    return best;
+  });
+  assert.equal(nearest, 401);
+  assert.ok(tested < 100);
 });

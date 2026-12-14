@@ -55,14 +55,13 @@ function sampledRigMesh(){
   }
   if(points<65||margin<8)return`);
   edit('<button data-action="manual">Place Joints</button>', '<button data-action="manual">Place Joints</button><button data-action="compareRig" hidden>Compare rig</button>');
-  edit('function startPoseGuide(suggest,keepAnchors=false){', 'function startPoseGuide(suggest,keepAnchors=false,compare=null){');
   edit(" const [kind,reason]=choice==='auto'?detectRig(mesh):[choice,'manual selection'];", ` const [detected,report]=choice==='auto'?detectRig(mesh):[choice,'manual selection'];
  const kind=compare??detected,reason=compare?'Comparison guide. Check the joints before posing':report;
  const alternate=compare?detected:mesh.comparisonRig;
  const compareButton=poseButton('compareRig');
  compareButton.hidden=!suggest||!alternate;
  compareButton.textContent='Try '+(alternate==='humanoid'?'Humanoid':'Creature');
- compareButton.onclick=()=>runRigTask('Fitting the comparison layout...',()=>startPoseGuide(true,true,alternate));`);
+ compareButton.onclick=()=>runRigTask('Fitting the comparison layout...',()=>startPoseGuide(true,true,true,alternate));`);
   edit('function resetPoseProject(restore=false,keepParts=false){', "function resetPoseProject(restore=false,keepParts=false){\n poseButton('compareRig').hidden=true;");
   edit(" ['Left Toes',10],['Right Toes',12]", " ['Left Toes',10],['Right Toes',12],['Tail Base',0],['Tail Middle',23],['Tail Tip',24]");
   edit("const rigDetail=()=>rigProfiles[activeRig].detail||poseDefs.slice(mainPoseJoints).map((_,i)=>mainPoseJoints+i);",
@@ -73,11 +72,11 @@ function sampledRigMesh(){
   probe.set`);
   edit("activeRig==='creature'?[21,20,22].filter(i=>poseJoints[i].point):[]", "(activeRig==='creature'?[21,20,22]:activeRig==='humanoid'?[23,24,25]:[]).filter(i=>poseJoints[i].point)");
   edit('   !Array.isArray(data.joints)||data.joints.length!==poseJoints.length||', '   !Array.isArray(data.joints)||![23,poseJoints.length].includes(data.joints.length)||');
-  edit("  // Pilot binds its own fallback rig after auto detection.", "  populateJointSelect();\n  // Pilot binds its own fallback rig after auto detection.");
+  edit('  const corrected=validateAutomaticJoints();', '  populateJointSelect();\n  const corrected=validateAutomaticJoints();');
   edit("  if(data.bound===true){", "  populateJointSelect();\n  if(data.bound===true){");
   edit("  joints:poseJoints.map(joint=>", "  joints:poseJoints.slice(0,poseJoints[23].point||poseJoints[24].point||poseJoints[25].point?poseJoints.length:23).map(joint=>");
   edit("poseStatus(rigProfiles[kind].label+", "poseStatus(rigProfiles[kind].label+(kind==='humanoid'&&poseJoints[25].point?' with tail':'')+");
-  edit('const sections=creatureSections(mesh,axis,side);', `const sections=creatureSections(mesh,axis,side);
+  edit('const sections=creatureSections(mesh,axis,side);', `const sections=mesh.rigSections??creatureSections(mesh,axis,side);
  mesh.rigSections=sections;
  const ground=rigGroundEvidence(sections,h);
  mesh.rigGround=ground;`);

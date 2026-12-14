@@ -8,6 +8,7 @@ module.exports = function prepareRigWorker(source) {
     }
     source = source.slice(0, index) + after + source.slice(index + before.length);
   }
+  edit('<p class="poseStatus" role="status"></p>', '<progress data-pose="bindProgress" max="100" aria-label="Skin weights progress" hidden></progress><p class="poseStatus" role="status"></p>');
   const start = source.indexOf(' const owners=new Uint8Array(position.count*4)', source.indexOf('function bindPoseMesh'));
   const setup = source.indexOf(' const hip=poseJoints[0].point', start);
   const loop = source.indexOf(' for(let vertex=0;vertex<position.count;vertex++){', setup);
@@ -17,7 +18,7 @@ module.exports = function prepareRigWorker(source) {
   const worker = kernel + `
 self.onmessage=({data})=>{
  try{
-  const result=computeRigWeights(data);
+  const result=computeRigWeights(data,progress=>self.postMessage({progress}));
   self.postMessage({...result,rest:data.rest},[result.owners.buffer,result.weights.buffer,data.rest.buffer]);
  }catch(error){self.postMessage({error:error.message});}
 };`;
@@ -52,24 +53,29 @@ self.onmessage=({data})=>{
  job.onerror=event=>{event.preventDefault();failed();};
  job.onmessageerror=failed;
  job.onmessage=({data})=>{
+  if(data.progress!==undefined){
+   if(weightWorker===job)poseProgress.value=data.progress;
+   return;
+  }
   if(data.error){failed();return;}
   if(accept())finish(data,data.rest);
  };
  poseStatus('Computing skin weights...');
+ poseProgress.value=0;poseProgress.hidden=false;
  try{job.postMessage(inputs,[rest.buffer,rigidOwners.buffer]);}
  catch{failed();}
 }
 const poseEuler`);
-  edit('function bindPoseMesh(){', kernel + `let weightWorker=null;
+  edit('function bindPoseMesh(){', kernel + `const poseProgress=poseField('bindProgress');
+let weightWorker=null;
 function stopWeightWorker(){
  weightWorker?.terminate();
  weightWorker=null;
+ poseProgress.hidden=true;
 }
 function bindPoseMesh(background=false,complete){
  stopWeightWorker();`);
   edit('function resetPoseProject(restore=false,keepParts=false){', 'function resetPoseProject(restore=false,keepParts=false){\n stopWeightWorker();');
-  edit("   bindPoseMesh();\n   const placement=", "   bindPoseMesh(true,()=>{\n   const placement=");
-  edit("reason+'.'+placement+' Refine with Edit / Show Skeleton.');", "reason+'.'+placement+' Refine with Edit / Show Skeleton.');\n   });");
   edit('function finishManualPose(){', 'function finishManualPose(complete){');
   edit(' bindPoseMesh();\n}\nfunction runRigTask', ' bindPoseMesh(true,complete);\n}\nfunction runRigTask');
   edit('()=>{finishManualPose();resumePoseIdle();}', '()=>finishManualPose(resumePoseIdle)');

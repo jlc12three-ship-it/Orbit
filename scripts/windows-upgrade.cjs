@@ -228,7 +228,25 @@ async function exerciseEditing(viewer) {
   await viewer.getByRole('tab', { name: 'Pose & Animate' }).click();
   await viewer.getByRole('combobox', { name: 'Rig type' }).selectOption('creature');
   await viewer.getByRole('button', { name: 'Auto Rig', exact: true }).click();
-  await viewer.locator('.poseStatus').filter({ hasText: /Refine with Edit/ }).waitFor({ timeout: 30000 });
+  await viewer.locator('.poseStatus').filter({ hasText: /then select Bind Mesh/ }).waitFor({ timeout: 30000 });
+  const markers = viewer.locator('.poseSkeleton circle:visible');
+  const index = await markers.evaluateAll(elements => elements.findIndex(element => {
+    const bounds = element.getBoundingClientRect();
+    return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === element;
+  }));
+  assert.ok(index >= 0, 'Auto Rig shows draggable joints before binding');
+  const joint = markers.nth(index);
+  const before = await joint.getAttribute('cx');
+  const bounds = await joint.boundingBox();
+  await viewer.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await viewer.mouse.down();
+  await viewer.mouse.move(bounds.x + bounds.width / 2 + 12, bounds.y + bounds.height / 2, { steps: 3 });
+  await viewer.mouse.up();
+  assert.notEqual(await joint.getAttribute('cx'), before);
+  await viewer.getByRole('button', { name: 'Bind Mesh', exact: true }).click();
+  await viewer.getByRole('button', { name: 'Preview Walk', exact: true }).click();
+  await viewer.getByRole('button', { name: 'Stop Walk', exact: true }).waitFor();
+  await viewer.getByRole('button', { name: 'Stop Walk', exact: true }).click();
   await viewer.getByRole('button', { name: 'Preview Idle', exact: true }).click();
   await viewer.getByRole('button', { name: 'Stop Idle', exact: true }).waitFor();
   await viewer.getByRole('button', { name: 'Freeze Frame', exact: true }).click();
@@ -377,7 +395,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.47';
+  const baselineVersion = '0.36.48';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);

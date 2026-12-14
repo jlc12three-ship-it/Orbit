@@ -23,6 +23,14 @@ function captureOrbitProject() {
   }
   const scene = { fields, lights: Array.from({ length: 6 }, (_, i) => Qt('light181' + i)?.getAttribute('aria-pressed') === 'true') };
   const rig = hasPoseJoints() ? serializeOrbitRig() : null;
+  const meshParts = rig ? undefined : serializeOrbitMeshParts();
+  const view = {
+    rotation: [pi.rotation.x, pi.rotation.y, pi.rotation.z],
+    scale: pi.scale.x / base75,
+    elevation: Qt('height75').value,
+    camera: mi.position.toArray(),
+    target: Yi.target.toArray(),
+  };
   let paint = null;
   const buffers = [];
   if (paintGeo90 === pi.geometry) {
@@ -35,7 +43,7 @@ function captureOrbitProject() {
   }
   const manifest = new TextEncoder().encode(JSON.stringify({
     version: 1, name: orbitProjectModel.name, modelBytes: orbitProjectModel.size,
-    vertices: pi.geometry.getAttribute('position').count, scene, rig, paint,
+    vertices: pi.geometry.getAttribute('position').count, scene, rig, meshParts, view, paint,
   }));
   const length = new ArrayBuffer(4);
   new DataView(length).setUint32(0, manifest.length, true);
@@ -111,15 +119,49 @@ function restoreProjectScene(scene) {
   Lh();
 }
 
+function restoreProjectView(view) {
+  if (!view || typeof view !== 'object') return;
+  const isVector = value => Array.isArray(value) && value.length === 3 &&
+    value.every(component => Number.isFinite(component) && Math.abs(component) < 1e9);
+  if (isVector(view.rotation)) {
+    const [x, y, z] = view.rotation;
+    pi.rotation.set(x, y, z);
+    const degrees = 180 / Math.PI;
+    for (const [axis, value] of [['X', x + Math.PI / 2], ['Y', -z], ['Z', y]]) {
+      Qt('rot175' + axis).value = value * degrees;
+    }
+  }
+  if (Number.isFinite(view.scale) && view.scale > 0) {
+    const scale = Qt('scale25');
+    scale.value = view.scale * 100;
+    scale.oninput();
+  }
+  if (typeof view.elevation === 'string' && Number.isFinite(Number(view.elevation))) {
+    updateHeight82();
+    Qt('height75').value = view.elevation;
+  }
+  elevation75();
+  if (isVector(view.camera) && isVector(view.target)) {
+    mi.position.fromArray(view.camera);
+    Yi.target.fromArray(view.target);
+    Yi.update();
+  }
+  gi = true;
+}
+
 async function restoreOrbitProject(project) {
   if (restoringProject) return;
   restoringProject = true;
   try {
     const { data, model, layers, base } = await readOrbitProject(project);
-    const loaded = await Uh(model, data.vertices);
-    if (!loaded) throw Error('The saved model could not open.');
-    if (data.rig) await openOrbitRig(new Blob([JSON.stringify(data.rig)]));
+    const loading = Uh(model, data.vertices);
+    const revision = Rh;
+    if (!await loading) throw Error('The saved model could not open.');
+    if (data.rig) await openOrbitRig(new Blob([JSON.stringify(data.rig)]), true);
+    else if (Array.isArray(data.meshParts) && data.meshParts.length) restoreOrbitMeshParts(data.meshParts);
+    if (revision !== Rh) throw Error('Project opening was replaced by another model.');
     restoreProjectScene(data.scene);
+    restoreProjectView(data.view);
     if (layers.length && ready90()) {
       base93 = base;
       restore90({ layers, active: data.paint.active });

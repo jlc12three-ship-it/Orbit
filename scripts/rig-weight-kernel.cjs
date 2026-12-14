@@ -1,10 +1,16 @@
-function computeRigWeights(input) {
+function computeRigWeights(input, onProgress) {
  const { vertexCount, rest, rigidOwners, joints, jointCount, parents, activeRig, span, segments, up, headForward, headHeight, headDepth, armJoints, armChains, headJoints, tailJoints, torsoJoints, planted, legIsolation, thighGate, shinGate, footwear, availableLegSegments }=input;
  const soft=Math.max(span*span*.00035,1e-12);
  const smooth=v=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t);};
  const owners=new Uint8Array(vertexCount*4),weights=new Float32Array(vertexCount*4);
  const distances=new Float64Array(jointCount),ranking=new Int8Array(4);
+ const progressStep=Math.max(1,Math.floor(vertexCount/20));
+ let nextProgress=progressStep;
  for(let vertex=0;vertex<vertexCount;vertex++){
+  if(onProgress&&vertex===nextProgress){
+   onProgress(Math.floor(100*vertex/vertexCount));
+   nextProgress+=progressStep;
+  }
   const rigid=rigidOwners[vertex];
   const slot=vertex*4;
   if(rigid>=0){owners[slot]=rigid;weights[slot]=1;continue;}

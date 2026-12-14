@@ -91,6 +91,36 @@ function visitMeshPickingIndex(tree, ray, visitFace) {
   walk(tree.root, entry(tree.root.box));
 }
 
+function visitNearestMeshFaces(tree, point, visitFace) {
+  if (!tree.root) return;
+  const coordinates = [point.x, point.y, point.z];
+  let best = Infinity;
+  function distanceToBox(box) {
+    let squared = 0;
+    for (let axis = 0; axis < 3; axis++) {
+      const gap = Math.max(box[axis] - coordinates[axis], coordinates[axis] - box[axis + 3], 0);
+      squared += gap * gap;
+    }
+    return squared;
+  }
+  function walk(node, distance) {
+    if (distance > best) return;
+    if (!node.left) {
+      for (let i = node.start; i < node.end; i++) best = Math.min(best, visitFace(tree.faces[i]));
+      return;
+    }
+    const left = distanceToBox(node.left.box), right = distanceToBox(node.right.box);
+    if (left <= right) {
+      walk(node.left, left);
+      walk(node.right, right);
+    } else {
+      walk(node.right, right);
+      walk(node.left, left);
+    }
+  }
+  walk(tree.root, distanceToBox(tree.root.box));
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { buildMeshPickingIndex, visitMeshPickingIndex };
+  module.exports = { buildMeshPickingIndex, visitMeshPickingIndex, visitNearestMeshFaces };
 }

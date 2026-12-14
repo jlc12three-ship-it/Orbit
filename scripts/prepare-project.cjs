@@ -5,7 +5,7 @@ module.exports = function prepareProject(source) {
   const end = source.indexOf('Qt("open").onclick', start);
   if (start < 0 || end < 0) throw Error('Could not locate Orbit project integration.');
   const loader = source.slice(start, end);
-  const attach = 'e=parsed.buffer;Dh(parsed.geometry,!!parsed.geometry.boundingBox)';
+  const attach = 'e=parsed.buffer;Dh(parsed.geometry,!!parsed.geometry.boundingSphere)';
   const complete = "await openOrbitRig(embedded.rig);}}catch(error)";
   if (!loader.includes(attach) || !loader.includes(complete)) throw Error('Outdated Orbit model loader.');
   const modified = loader.replace('async function Uh(i){', 'async function Uh(i,expectedVertices){')
@@ -16,10 +16,14 @@ if(expectedVertices!==undefined&&parsed.geometry.getAttribute('position').count!
 }
 // Native Collection entries are lazy objects rather than browser File instances.
 const projectFile=i instanceof Blob?i:new File([e],i.name);
-Dh(parsed.geometry,!!parsed.geometry.boundingBox);orbitProjectModel=projectFile;scheduleProjectRecovery();`)
+Dh(parsed.geometry,!!parsed.geometry.boundingSphere);orbitProjectModel=projectFile;scheduleProjectRecovery();`)
     .replace('scheduleProjectRecovery();,orbit54Points', 'scheduleProjectRecovery();orbit54Points')
     .replace('if(embedded.rig){', 'if(embedded.rig&&expectedVertices===undefined){')
     .replace(complete, 'await openOrbitRig(embedded.rig);}return true;}catch(error)');
   const runtime = fs.readFileSync(require.resolve('./project-runtime.cjs'), 'ascii');
-  return source.slice(0, start) + runtime + '\n' + modified + source.slice(end);
+  const withProject = source.slice(0, start) + runtime + '\n' + modified + source.slice(end);
+  return withProject
+    .replace('renderPoseLayers();syncPoseControls();gi=true;\n}\nfunction activePoseParent',
+      'renderPoseLayers();syncPoseControls();gi=true;scheduleProjectRecovery();\n}\nfunction activePoseParent')
+    .replace("renderPoseLayers();poseStatus('Mesh bound.", "scheduleProjectRecovery();renderPoseLayers();poseStatus('Mesh bound.");
 };

@@ -6240,11 +6240,12 @@ posePanel.innerHTML=`<summary></summary>
  <label>Z <input data-pose="rz" type="range" min="-75" max="75" value="0"><output>0°</output></label></fieldset>
  <label class="poseRange" hidden>Blend <input data-pose="blend" type="range" min="0" max="100" value="55"></label>
  <button hidden data-action="zero">Reset Pose</button>
- <h4>Idle</h4>
+ <h4>Motion Preview</h4>
  <label>Idle preset <select data-pose="idlePreset"><option value="breath">Quiet Breathing</option><option value="deep">Panting</option><option value="twist">Looking Around</option><option value="scout">Scanning</option><option value="nod">Steady Nod</option><option value="tap">Tapping</option><option value="heel">Sway to the Beat</option><option value="animalBreath">Flank Breathing</option><option value="sniff">Sniff the Air</option><option value="paw">Paw Shift</option><option value="tail">Tail Flick</option><option value="ripple">Ripple</option><option value="settle">Squash and Settle</option><option value="oozeSway">Slow Sway</option></select></label>
  <label class="poseRange">Amount <input data-pose="amount" type="range" min="0" max="125" value="32"></label>
  <label class="poseRange">Speed <input data-pose="speed" type="range" min="0.25" max="2.5" step="0.05" value="1"></label>
- <div class="poseButtons"><button data-action="idle">Preview Idle</button><button data-action="freeze">Freeze Frame</button></div>
+ <div class="poseButtons"><button data-action="idle">Preview Idle</button><button data-action="walk">Preview Walk</button></div>
+ <button data-action="freeze">Freeze Frame</button>
  <input type="checkbox" data-pose="motionGuard" hidden>
  <p class="poseStatus" role="status"></p>
  <button hidden data-action="save"></button>
@@ -6415,17 +6416,26 @@ function rigBodyFrame(mesh){
 }
 // Extract disjoint limb cross-sections from the triangles, independent of the camera.
 function creatureSections(mesh,direction,side){
+ const scan=scanCreatureSections(mesh,direction,side);
+ let step=scan.next();
+ while(!step.done)step=scan.next();
+ return step.value;
+}
+function* scanCreatureSections(mesh,direction,side){
  const geometry=pi.geometry,position=geometry.attributes.position,index=geometry.index;
  const origin=mesh.center,step=mesh.size.y/36,epsilon=step*.09;
  if(step<1e-9)return [];
  const floor=mesh.bounds.min.y, slices=Array.from({length:31},()=>[]);
  const points=[new N(),new N(),new N()],crossings=new Float64Array(6);
  const layers=poseLayers,roots=layers?.visibleRoots;
+ const fitted=new Set(layers?.ordered.filter(part=>part.fit).map(part=>part.id));
+ const world=pi.matrixWorld.clone();
  for(let face=0,count=(index?.count??position.count)/3;face<count;face++){
-  if(roots&&!layers.components.get(roots[face])?.fit)continue;
+  if(face>0&&face%4096===0)yield Math.floor(60*face/count);
+  if(roots&&!fitted.has(roots[face]))continue;
   for(let k=0;k<3;k++){
    const corner=face*3+k;
-   points[k].fromBufferAttribute(position,index?index.getX(corner):corner).applyMatrix4(pi.matrixWorld);
+   points[k].fromBufferAttribute(position,index?index.getX(corner):corner).applyMatrix4(world);
   }
   const from=Math.max(0,Math.ceil((Math.min(points[0].y,points[1].y,points[2].y)-floor)/step-.43));
   const to=Math.min(slices.length-1,Math.floor((Math.max(points[0].y,points[1].y,points[2].y)-floor)/step-.43));
@@ -6442,7 +6452,9 @@ function creatureSections(mesh,direction,side){
    if(n===4)slices[row].push(crossings[0],crossings[1],crossings[2],crossings[3]);
   }
  }
- return slices.map((segments,row)=>{
+ const sections=[];
+ for(const [row,segments] of slices.entries()){
+  yield 60+Math.floor(40*row/slices.length);
   const cells=new Map(),nodes=[];
   const root=node=>{while(node.parent!==node){node.parent=node.parent.parent;node=node.parent;}return node;};
   const connect=(a,b)=>{a=root(a);b=root(b);if(a!==b)b.parent=a;};
@@ -6459,7 +6471,10 @@ function creatureSections(mesh,direction,side){
    if(!cells.has(key))cells.set(key,[]);
    cells.get(key).push(node);return node;
   };
-  for(let i=0;i<segments.length;i+=4)connect(endpoint(segments[i],segments[i+1]),endpoint(segments[i+2],segments[i+3]));
+  for(let i=0;i<segments.length;i+=4){
+   if(i>0&&i%32768===0)yield 60+Math.floor(40*row/slices.length);
+   connect(endpoint(segments[i],segments[i+1]),endpoint(segments[i+2],segments[i+3]));
+  }
   const contours=new Map();
   for(const node of nodes){
    const key=root(node);
@@ -6468,14 +6483,15 @@ function creatureSections(mesh,direction,side){
    c.loX=Math.min(c.loX,node.x);c.hiX=Math.max(c.hiX,node.x);
    c.loZ=Math.min(c.loZ,node.z);c.hiZ=Math.max(c.hiZ,node.z);c.count++;
   }
-  return [...contours.values()].flatMap(c=>{
+  sections.push([...contours.values()].flatMap(c=>{
    const w=c.hiX-c.loX,l=c.hiZ-c.loZ;
    if(c.count<4||Math.min(w,l)<step*.12)return [];
    const x=(c.loX+c.hiX)*.5,z=(c.loZ+c.hiZ)*.5,y=floor+(row+.43)*step;
    const point=origin.clone().addScaledVector(side,x).addScaledVector(direction,z).setY(y);
    return [{point,x,z,w,l,area:w*l,row}];
-  });
- });
+  }));
+ }
+ return sections;
 }
 
 function traceCreatureLegs(mesh,direction,side){
@@ -6684,6 +6700,7 @@ for(const [index,{marker}] of poseMarkers.entries()){
   const clip=drag.clip.clone();
   clip.x+=2*(event.clientX-drag.x)/box.width;
   clip.y-=2*(event.clientY-drag.y)/box.height;
+  autoRigReview.delete(index);
   skeletonDirty=true;poseJoints[index].point.copy(pi.worldToLocal(clip.unproject(mi)));
   drawPoseSkeleton();gi=true;
  });
@@ -6692,6 +6709,7 @@ for(const [index,{marker}] of poseMarkers.entries()){
 
 let poseMesh=null,poseBinding=null,posePick='',poseIdle=null,idleResume=null,editingSkeleton=false,skeletonDirty=false,rigJob=0;
 let poseLayers=null,poseParts=null,posePart=-1,poseHighlights=null,poseRigid=null;
+const autoRigReview=new Set();
 const hasPoseJoints=()=>poseJoints.some(j=>j.point);
 const activePoseJoint=()=>Number(poseField('joint').value);
 function setPosePick(mode){
@@ -6711,20 +6729,24 @@ function syncPoseControls(){
  poseField('amount').value=Math.min(+poseField('amount').value,+poseField('amount').max);
  ['rx','ry','rz'].forEach((name,i)=>{
   const slider=poseField(name);slider.value=joint.angle[i];slider.nextElementSibling.value=Math.round(joint.angle[i])+'°';
-  slider.disabled=!pi.visible||Boolean(hasPoseJoints()&&!joint.point);
+  slider.disabled=!pi.visible||editingSkeleton||Boolean(hasPoseJoints()&&!joint.point);
  });
  posePanel.querySelector('.poseSliderHint').textContent=!pi.visible?'Open a model to activate the sliders.':!hasPoseJoints()?'Choose Auto Rig or place joints manually.':!joint.point?'Place this joint or select a joint you already placed.':!poseBinding?'Move a slider to bind the mesh and rotate this joint.':'';
  const disabled={
   guide:!pi.visible,manual:!pi.visible,
-  zero:!poseBinding,rebake:!hasPoseJoints()||posePick==='joint',idle:!poseBinding||editingSkeleton,freeze:!poseIdle,
+  zero:!poseBinding,rebake:!hasPoseJoints()||posePick==='joint',idle:!poseBinding||editingSkeleton,walk:!poseBinding||editingSkeleton||!walkPreviewLegs(),freeze:!poseIdle,
   rigid:posePart<0||!joint.point||Boolean(poseBinding),part:!pi.visible||Boolean(poseIdle),hide:posePart<0,restore:!poseLayers?.ordered.some(part=>!part.visible),save:!pi.visible
  };
  for(const [key,value] of Object.entries(disabled))poseButton(key).disabled=value;
- poseButton('idle').textContent=poseIdle?'Stop Idle':'Preview Idle';
+ for(const [mode,label] of [['idle','Idle'],['walk','Walk']]){
+  const playing=poseIdle?.mode===mode;
+  poseButton(mode).textContent=(playing?'Stop ':'Preview ')+label;
+  poseButton(mode).setAttribute('aria-pressed',String(playing));
+ }
 
  
  const editing=editingSkeleton;
- const editButton=poseButton('rebake'),editLabel=editing?'Done Editing':'Edit / Show Skeleton';
+ const editButton=poseButton('rebake'),editLabel=editing?(poseBinding?'Apply Joint Changes':'Bind Mesh'):'Edit / Show Skeleton';
  editButton.querySelector('span:last-child').textContent=editLabel;editButton.setAttribute('aria-label',editLabel);
  poseButton('rebake').setAttribute('aria-pressed',String(editing));
  poseButton('manual').setAttribute('aria-pressed',String(posePick==='joint'));
@@ -6742,6 +6764,7 @@ function resetPoseProject(restore=false,keepParts=false){
   normal.array.set(poseBinding.normals);normal.needsUpdate=true;
   pi.geometry.computeBoundingBox();pi.geometry.computeBoundingSphere();
  }
+ autoRigReview.clear();
  rigJob++;poseBinding=null;poseIdle=null;idleResume=null;editingSkeleton=false;skeletonDirty=false;poseMesh=pi.geometry;poseParts=null;posePart=-1;clearPoseHighlight();
  if(!keepParts){
   if(restore&&poseLayers?.visibilityIndex){
@@ -6870,13 +6893,133 @@ function fitHumanoidGuide(mesh){
  });
 }
 
-function startPoseGuide(suggest,keepAnchors=false){
+function startPoseGuide(suggest,keepAnchors=false,background=false,compare=null){
  resetPoseProject(true,true);
  if(!pi.visible)return;
  if(!keepAnchors)rigAnchors=[];
  anchorPicking=false;
 
  const mesh=sampledRigMesh(),choice=poseField('rig').value;
+ if(background&&pi.geometry.attributes.position.count>=60000&&(choice==='auto'||choice==='creature')){
+  const {axis}=scanRigOrbit(mesh);
+  const side=new N().crossVectors(new N(0,1,0),axis);
+  const scan=scanCreatureSections(mesh,axis,side);
+  const geometry=pi.geometry,revision=rigJob;
+  function advance(){
+   if(revision!==rigJob||geometry!==pi.geometry)return;
+   if(document.body.dataset.workspace!=='pose'){poseStatus('Rig scan cancelled. Select Auto Rig to try again.');return;}
+   if(poseField('rig').value!==choice){poseStatus('Select Auto Rig to apply the new rig type.');return;}
+   try{
+    const deadline=performance.now()+8;
+    let step;
+    do{step=scan.next();}while(!step.done&&performance.now()<deadline);
+    if(step.done){
+     mesh.rigSections=step.value;
+     completePoseGuide(mesh,choice,suggest,compare);
+    }else{
+     poseStatus('Tracing mesh contours... '+step.value+'%');
+     setTimeout(advance,0);
+    }
+   }catch(error){
+    console.error('Orbit rig scan failed',error);
+    poseStatus('Could not trace mesh contours. Try another rig type.');
+   }
+  }
+  setTimeout(advance,0);
+  return;
+ }
+ completePoseGuide(mesh,choice,suggest,compare);
+}
+// Check model-space coordinates so a joint can be validated from any camera angle.
+function validateAutomaticJoints(){
+ const geometry=pi.geometry,position=geometry.attributes.position,index=geometry.index;
+ const tree=buildMeshPickingIndex(position,index);
+ const triangle=new Gn(),ray=new oi();
+ const intersection=new N(),candidate=new N(),surface=new N(),normal=new N();
+ const directions=[new N(1,.371,.127),new N(.191,1,.413),new N(.287,.163,1)].map(axis=>axis.normalize());
+ const epsilon=Math.max(geometry.boundingSphere.radius*1e-6,1e-9);
+ const roots=poseLayers?.visibleRoots,components=poseLayers?.components;
+ const useFit=poseLayers?.ordered.some(part=>part.fit&&part.visible);
+ function include(face){
+  if(!roots)return true;
+  const part=components.get(roots[face]);
+  return part?.visible&&(!useFit||part.fit);
+ }
+ function loadTriangle(face){
+  const corner=face*3;
+  triangle.a.fromBufferAttribute(position,index?index.getX(corner):corner);
+  triangle.b.fromBufferAttribute(position,index?index.getX(corner+1):corner+1);
+  triangle.c.fromBufferAttribute(position,index?index.getX(corner+2):corner+2);
+ }
+ function crossesOdd(point,direction){
+  ray.set(point,direction);
+  const intersections=new Map();
+  visitMeshPickingIndex(tree,ray,face=>{
+   if(include(face)){
+    loadTriangle(face);
+    if(ray.intersectTriangle(triangle.a,triangle.b,triangle.c,false,intersection)){
+     const distance=intersection.distanceTo(point);
+     if(distance>epsilon){
+      const part=roots?.[face]??0;
+      if(!intersections.has(part))intersections.set(part,[]);
+      intersections.get(part).push(distance);
+     }
+    }
+   }
+   return Infinity;
+  });
+  const enclosed=new Set();
+  for(const [part,distances] of intersections){
+   distances.sort((a,b)=>a-b);
+   let count=0,last=-Infinity;
+   for(const distance of distances){
+    if(distance-last<=epsilon)continue;
+    count++;last=distance;
+   }
+   if(count%2===1)enclosed.add(part);
+  }
+  return enclosed;
+ }
+ function inside(point){
+  if(!geometry.boundingBox.containsPoint(point))return false;
+  let votes=0;
+  for(const direction of directions){
+   const front=crossesOdd(point,direction);
+   if(!front.size)continue;
+   const back=crossesOdd(point,direction.clone().negate());
+   if([...front].some(part=>back.has(part))&&++votes===2)return true;
+  }
+  return false;
+ }
+ let corrected=0;
+ for(const [jointIndex,joint] of poseJoints.entries()){
+  if(!joint.point||inside(joint.point))continue;
+  let nearest=-1,best=Infinity;
+  visitNearestMeshFaces(tree,joint.point,face=>{
+   if(!include(face))return Infinity;
+   loadTriangle(face);
+   triangle.closestPointToPoint(joint.point,candidate);
+   const gap=candidate.distanceToSquared(joint.point);
+   if(gap<best||(gap===best&&face<nearest)){
+    best=gap;nearest=face;surface.copy(candidate);
+   }
+   return best;
+  });
+  if(nearest<0){autoRigReview.add(jointIndex);continue;}
+  loadTriangle(nearest);
+  triangle.getNormal(normal);
+  let inset=false;
+  for(const side of [-1,1]){
+   candidate.copy(surface).addScaledVector(normal,side*epsilon*12);
+   if(inside(candidate)){inset=true;break;}
+  }
+  if(!inset||Math.sqrt(best)>geometry.boundingSphere.radius*.18)autoRigReview.add(jointIndex);
+  joint.point.copy(inset?candidate:surface);
+  corrected++;
+ }
+ return corrected;
+}
+function completePoseGuide(mesh,choice,suggest,compare){
  const [kind,reason]=choice==='auto'?detectRig(mesh):[choice,'manual selection'];
  if(!kind){poseStatus(reason+'. Select a rig type manually.');renderPoseLayers();syncPoseControls();gi=true;return;}
  if(activeRig!==kind){poseLayers?.attachments.clear();poseRigid=null;}
@@ -6885,11 +7028,14 @@ function startPoseGuide(suggest,keepAnchors=false){
  if(suggest){
   const traced=({humanoid:fitHumanoidGuide,creature:fitCreatureGuide,ooze:fitOozeGuide,chain:fitChainGuide})[kind](mesh);
   if(kind==='chain'&&traced<2){poseStatus('Chain fit failed: insufficient geometry.');renderPoseLayers();syncPoseControls();return;}
+  const corrected=validateAutomaticJoints();
   // Pilot binds its own fallback rig after auto detection.
   if(document.body.dataset.workspace==='pose'){
-   bindPoseMesh();
+   editingSkeleton=true;
    const placement=kind==='creature'?' '+traced+' of 4 legs traced from the mesh.'+(traced<4?' Check the remaining joints.':''):'';
-   poseStatus(rigProfiles[kind].label+' · '+reason+'.'+placement+' Refine with Edit / Show Skeleton.');
+   const retries=corrected?' '+corrected+' joint'+(corrected===1?'':'s')+' moved onto the mesh.':'';
+   const review=autoRigReview.size?' Check '+autoRigReview.size+' amber joint'+(autoRigReview.size===1?'':'s')+'.':'';
+   poseStatus(rigProfiles[kind].label+' · '+reason+'.'+placement+retries+review+' Drag any misplaced joints, then select Bind Mesh.');
   }
  }else{
   poseField('joint').value=String(rigMain()[0]);setPosePick('joint');
@@ -7075,7 +7221,7 @@ function bindPoseMesh(){
  poseBinding={geometry,rest,normals,owners,weights};
  poseBinding.guard=buildPoseGuard(poseBinding);
  poseMesh=geometry;editingSkeleton=false;setPosePick('');clearPoseHighlight();posePart=-1;
- renderPoseLayers();poseStatus('Mesh bound. Choose an idle preset and preview it.');
+ renderPoseLayers();poseStatus('Mesh bound. Preview Idle or Walk to check deformation.');
  syncPoseControls();applyPoseFrame();
 }
 const poseEuler=pi.rotation.clone(),poseDelta=pi.quaternion.clone(),poseA=new N(),poseB=new N(),poseOffset=new N();
@@ -7356,7 +7502,9 @@ function applyPoseFrame(seconds=null,refreshBounds=true){
  // Full skin blending avoids the discontinuity where adjacent vertices swap their strongest bone.
  const spread=1;
  softSquash=activeRig==='ooze'&&seconds!==null&&!pilot&&poseField('idlePreset').value==='settle'?(1-Math.cos(seconds*1.55))*.037*amount:0;
- const channels=poseJoints.map((_,i)=>idleRigAngles(i,wave,shift,amount,seconds??0,pilot?(activeRig==='creature'?'animalBreath':activeRig==='ooze'?'ripple':'breath'):undefined));
+ const channels=seconds!==null&&poseIdle?.mode==='walk'
+  ? walkPreviewAngles(poseIdle.walk,seconds,amount)
+  : poseJoints.map((_,i)=>idleRigAngles(i,wave,shift,amount,seconds??0,pilot?(activeRig==='creature'?'animalBreath':activeRig==='ooze'?'ripple':'breath'):undefined));
  if(pilot&&activeRig==='humanoid'){
   const jump=pilot.jump;
   if(jump){
@@ -7463,6 +7611,8 @@ function drawPoseSkeleton(){
   if(!j.point)return;
   const [x,y]=project(j);marker.setAttribute('cx',x);marker.setAttribute('cy',y);
   marker.classList.toggle('active',i===activePoseJoint());
+  marker.classList.toggle('needs-review',autoRigReview.has(i));
+  marker.setAttribute('aria-label',rigName(i)+(autoRigReview.has(i)?' (check placement)':''));
   if(visibleParent){const [px,py]=project(visibleParent);line.setAttribute('x1',px);line.setAttribute('y1',py);line.setAttribute('x2',x);line.setAttribute('y2',y);}
  });
 }
@@ -7489,11 +7639,11 @@ for(const [i,name] of ['rx','ry','rz'].entries()){
  };
 }
 poseField('blend').oninput=()=>applyPoseFrame(poseIdle?.seconds);
-poseButton('guide').onclick=()=>runRigTask('Scanning the model from 12 angles…',()=>startPoseGuide(true));
+poseButton('guide').onclick=()=>runRigTask('Scanning the model from 12 angles…',()=>startPoseGuide(true,false,true));
 poseField('rig').onchange=()=>poseStatus('Click Auto Rig to apply the selected rig type.');
 poseField('idlePreset').onchange=()=>{syncPoseControls();};
 poseButton('manual').onclick=()=>{
- if(posePick==='joint'){setPosePick('');poseStatus('Placement paused. Use Done Editing to finish or Place Joints to continue.');return;}
+ if(posePick==='joint'){setPosePick('');poseStatus('Placement paused. Open Edit / Show Skeleton to review, or select Place Joints to continue.');return;}
  const next=rigMain().find(index=>!poseJoints[index].point);
  if(!poseBinding&&hasPoseJoints()&&next!==undefined){
   poseField('joint').value=String(next);setPosePick('joint');poseStatus('Click '+rigName(next).toLowerCase()+' on the model.');
@@ -7531,37 +7681,82 @@ poseButton('rebake').onclick=()=>{
   if(skeletonDirty||!poseBinding){
    poseBinding=null;skeletonDirty=false;syncPoseControls();
    runRigTask('Updating skin weights…',()=>{finishManualPose();resumePoseIdle();});
-  }else{syncPoseControls();resumePoseIdle();poseStatus('Skeleton ready.');}
+  }else{applyPoseFrame();syncPoseControls();resumePoseIdle();poseStatus('Skeleton ready.');}
   return;
  }
- if(poseIdle)pausePoseIdle();
+ rigJob++;
+ if(poseIdle?.mode==='walk')stopPoseIdle();
+ else if(poseIdle)pausePoseIdle();
+ if(poseBinding){
+  const {position,normal}=pi.geometry.attributes;
+  position.array.set(poseBinding.rest);position.needsUpdate=true;
+  normal.array.set(poseBinding.normals);normal.needsUpdate=true;
+  pi.geometry.computeBoundingBox();pi.geometry.computeBoundingSphere();
+ }
  editingSkeleton=true;skeletonDirty=false;
- syncPoseControls();drawPoseSkeleton();poseStatus('Drag a joint marker, then select Done Editing.');gi=true;
+ syncPoseControls();drawPoseSkeleton();poseStatus('Drag a joint marker, then select Apply Joint Changes.');gi=true;
 };
 let posePreviewPixelRatio=null;
-function beginPoseIdle(seconds=0){
- startGpuIdle();poseIdle={start:performance.now(),last:0,seconds};
+function walkPreviewLegs(){
+ if(activeRig==='humanoid')return completeWalkLegs([[17,9,10],[18,11,12]]);
+ if(activeRig==='creature')return completeWalkLegs([[3,4,5],[6,7,8],[17,9,10],[18,11,12]]);
+ return null;
+}
+function completeWalkLegs(chains){
+ return chains.every(chain=>chain.every(i=>poseJoints[i].point))?chains:null;
+}
+function walkPreviewAngles({legs,axis},seconds,amount){
+ const angles=poseJoints.map(()=>[0,0,0]);
+ const offsets=legs.length===4?[0,.5,.75,.25]:[0,.5];
+ for(const [index,[hip,knee,ankle]] of legs.entries()){
+  const phase=(seconds/1.25+offsets[index])%1;
+  const swing=Math.sin(phase*2*Math.PI);
+  const lift=Math.max(0,swing);
+  for(const [joint,degrees] of [[hip,24*Math.cos(phase*2*Math.PI)],[knee,32*lift],[ankle,-14*lift]]){
+   angles[joint]=axis.map(component=>component*degrees*amount);
+  }
+ }
+ return angles;
+}
+function beginPoseIdle(seconds=0,mode='idle',walk=null){
+ startGpuIdle();poseIdle={start:performance.now(),last:0,seconds,mode,walk};
  posePreviewPixelRatio=Dn.getPixelRatio();
  if(posePreviewPixelRatio>1)Dn.setPixelRatio(Math.max(1,posePreviewPixelRatio*.72));
  applyPoseFrame(seconds,false);
 }
-poseButton('idle').onclick=()=>{
- if(poseIdle)stopPoseIdle();
- else{
-  if(pi.geometry.attributes.position.count>posePreviewTriangleLimit*3){poseStatus('Idle preview supports up to 1,000,000 triangles. Joint posing is available on this mesh.');return;}
-  beginPoseIdle();
- }
- syncPoseControls();
-};
+for(const mode of ['idle','walk']){
+ poseButton(mode).onclick=()=>{
+  const wasPlaying=poseIdle?.mode===mode;
+  stopPoseIdle();
+  if(!wasPlaying){
+   if(pi.geometry.attributes.position.count>posePreviewTriangleLimit*3){
+    poseStatus('Motion previews support up to 1,000,000 triangles. Joint posing is available on this mesh.');
+   }else if(mode==='walk'){
+    const legs=walkPreviewLegs();
+    if(legs){
+     const forward=activeRig==='creature'&&poseJoints[1].point&&poseJoints[0].point
+      ?poseJoints[1].point.clone().sub(poseJoints[0].point):new N(0,-1,0);
+     const axis=new N(-forward.y,forward.x,0);
+     if(axis.lengthSq()<1e-8)axis.set(1,0,0);
+     beginPoseIdle(0,mode,{legs,axis:axis.normalize().toArray()});
+     poseStatus('Walk preview plays in place.');
+    }
+   }else beginPoseIdle();
+  }
+  syncPoseControls();
+ };
+}
 
 function freezePoseFrame(){
  if(!poseIdle)return;
  const t=poseIdle.seconds,amount=+poseField('amount').value/100;
  const wave=Math.sin(t*Math.PI*.46),shift=Math.sin(t*Math.PI*.27);
- const angles=poseJoints.map((_,i)=>idleRigAngles(i,wave,shift,amount,t).map(angle=>angle*motionGuardScales[motionRegionByJoint[i]]));
+ const {mode,walk}=poseIdle;
+ const channels=mode==='walk'?walkPreviewAngles(walk,t,amount):poseJoints.map((_,i)=>idleRigAngles(i,wave,shift,amount,t));
+ const angles=channels.map((channel,i)=>channel.map(angle=>angle*motionGuardScales[motionRegionByJoint[i]]));
  endGpuIdle();poseIdle=null;
  poseJoints.forEach((joint,i)=>angles[i].forEach((delta,axis)=>joint.angle[axis]+=delta));
- applyPoseFrame();syncPoseControls();poseStatus('Idle frame held as a static pose.');
+ applyPoseFrame();syncPoseControls();poseStatus((mode==='walk'?'Walk':'Idle')+' frame held as a static pose.');
 }
 poseButton('freeze').onclick=freezePoseFrame;
 poseButton('save').onclick=()=>{freezePoseFrame();export175();poseStatus('Exported the current pose as STL.');};
@@ -7954,14 +8149,17 @@ function rigMeshFingerprint(buffer){
  for(let i=0;i<bytes.length;i+=step)hash=Math.imul(hash^bytes[i],16777619);
  return bytes.length+':'+(hash>>>0).toString(16);
 }
+function serializeOrbitMeshParts(){
+ return poseLayers?poseLayers.ordered.map(part=>({id:part.id,name:part.name,customName:Boolean(part.customName),fit:part.fit,visible:part.visible,joint:poseLayers.attachments.get(part.id)??null})):[];
+}
 function serializeOrbitRig(){
  const settings={};
  for(const key of ['blend','speed','amount','idlePreset','motionGuard']){
   const field=poseField(key);if(field)settings[key]=field.type==='checkbox'?field.checked:field.value;
  }
- return {format:'orbit-rig',version:1,mesh:loadedRigMesh,profile:activeRig,bound:!!poseBinding,
+ return {format:'orbit-rig',version:1,mesh:loadedRigMesh,profile:activeRig,bound:!!poseBinding&&!skeletonDirty,
   joints:poseJoints.map(joint=>joint.point?{point:joint.point.toArray(),angle:joint.angle.slice()}:null),
-  settings,parts:poseLayers?poseLayers.ordered.map(part=>({id:part.id,name:part.name,customName:Boolean(part.customName),fit:part.fit,visible:part.visible,joint:poseLayers.attachments.get(part.id)??null})):[]};
+  settings,parts:serializeOrbitMeshParts()};
 }
 function saveOrbitRig(){
  if(!pi.visible||!loadedRigMesh||!hasPoseJoints()){poseStatus('Set up a rig before saving.');return;}
@@ -7969,7 +8167,25 @@ function saveOrbitRig(){
  anchor.href=url;anchor.download=loadedRigMesh.name.replace(/\.[^.]+$/,'')+'.orbit-rig.json';
  anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1500);poseStatus('Rig saved. Keep it with the original model.');
 }
-async function openOrbitRig(file){
+function restoreOrbitMeshParts(parts){
+ const layers=ensurePoseLayers();
+ if(!layers)return;
+ for(const row of parts){
+  const part=row&&layers.components.get(row.id);
+  if(!part)continue;
+  if(typeof row.name==='string'&&(row.customName===true||(row.customName===undefined&&!/^(Main Body|(?:Possible Weapon|Part|Accessory) \d+)$/.test(row.name)))){
+   part.name=row.name.slice(0,60);part.customName=true;
+  }
+  if(typeof row.fit==='boolean')part.fit=row.fit;
+  if(typeof row.visible==='boolean')part.visible=row.visible;
+  if(Number.isInteger(row.joint)&&poseJoints[row.joint]?.point)layers.attachments.set(part.id,row.joint);
+ }
+ if(!layers.ordered.some(part=>part.visible))layers.ordered[0].visible=true;
+ refreshLayerAttachments();
+ if(layers.ordered.some(part=>!part.visible))applyPoseLayers();
+ else{renderPoseLayers();syncPoseControls();gi=true;}
+}
+async function openOrbitRig(file,reportError=false){
  if(!file)return;
  const current=loadedRigMesh;
  try{
@@ -8003,31 +8219,19 @@ async function openOrbitRig(file){
     if(field.tagName!=='SELECT'||[...field.options].some(option=>option.value===value))field.value=value;
    }
   }
-  const layers=ensurePoseLayers();
-  if(layers){
-   for(const row of parts){
-    const part=row&&layers.components.get(row.id);
-    if(!part)continue;
-    if(typeof row.name==='string'&&(row.customName===true||(row.customName===undefined&&!/^(Main Body|(?:Possible Weapon|Part|Accessory) \d+)$/.test(row.name)))){
-     part.name=row.name.slice(0,60);part.customName=true;
-    }
-    if(typeof row.fit==='boolean')part.fit=row.fit;
-    if(typeof row.visible==='boolean')part.visible=row.visible;
-    if(Number.isInteger(row.joint)&&poseJoints[row.joint]?.point)layers.attachments.set(part.id,row.joint);
-   }
-   if(!layers.ordered.some(part=>part.visible))layers.ordered[0].visible=true;
-   refreshLayerAttachments();
-   if(layers.ordered.some(part=>!part.visible))applyPoseLayers();
-  }
+  restoreOrbitMeshParts(parts);
   if(data.bound===true){
   if(activeRig==='creature'&&poseJoints[0].point)for(const [hip,knee] of [[17,9],[18,11]]){
    if(!poseJoints[hip].point&&poseJoints[knee].point)poseJoints[hip].point=poseJoints[0].point.clone().lerp(poseJoints[knee].point,.30);
   }
   bindPoseMesh();
- }
+ }else editingSkeleton=true;
   previewedRigGeometry=pi.geometry;renderPoseLayers();syncPoseControls();gi=true;
   poseStatus('Rig opened for '+current.name+(poseBinding?'. Ready to animate.':'. Ready to edit or bind.'));
- }catch(error){poseStatus('Could not open rig. '+error.message);}
+ }catch(error){
+  poseStatus('Could not open rig. '+error.message);
+  if(reportError)throw Error('Could not restore the project rig. '+error.message);
+ }
 }
 poseButton('saveRig').onclick=saveOrbitRig;
 const orbitRigInput=posePanel.querySelector('[data-pose="rigFile"]');
@@ -8082,7 +8286,7 @@ function stopPoseIdle(){
 }
 function pausePoseIdle(){
  if(!poseIdle)return;
- const seconds=poseIdle.seconds;
+ const seconds=poseIdle.mode==='idle'?poseIdle.seconds:null;
  stopPoseIdle();idleResume=seconds;
 }
 function resumePoseIdle(){
@@ -8127,6 +8331,7 @@ canvas.posePicking{cursor:crosshair!important}
 #panel .guardNote:empty{display:none}
 #panel .jointViews{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 #panel .posePartGroup{display:flex;gap:5px;align-items:center;color:#a3e0d1;margin:0}
+.poseSkeleton circle.needs-review{stroke:#ffb84f;stroke-width:3px}
 #panel .jointDragTip{color:#adbfcb;line-height:1.35}
 #panel .poseContent select{margin-top:3px}
 #panel .poseContent [data-action=guide],#panel .poseContent [data-action=idle]{background:#285b57;color:#e7fcf5;border-color:#4e827b;font-weight:600}
