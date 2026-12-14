@@ -330,7 +330,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.42';
+  const baselineVersion = '0.36.43';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -463,6 +463,7 @@ async function runCandidateUpgrade(root) {
         }, azimuth, { timeout: 30000 });
         console.log('Forest first frame %s ms, zoom response %s ms, orbit response %s ms.', firstFrameMs, zoomMs, Date.now() - orbitStarted);
         await scenery.filter({ hasText: 'Forest · Ready' }).waitFor({ state: 'attached', timeout: 90000 });
+        await viewer.locator('#envStatus122[data-preview-quality="full"]').waitFor({ state: 'attached', timeout: 30000 });
       } catch (error) {
         console.error('Forest cold-load diagnostics:', await scenery.evaluate(status => ({
           text: status.textContent, title: status.title, ...status.dataset,

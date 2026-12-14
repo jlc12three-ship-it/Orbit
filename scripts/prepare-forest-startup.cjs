@@ -10,17 +10,63 @@ module.exports = function prepareForestStartup(source) {
   edit('let envToken122=0;', `let envToken122=0;
 let forestFrame;
 let forestGrassJob;
+let forestLastInput=0;
+let forestButtons=0;
+
+function markForestInput(event){
+ if(!forestFrame)return;
+ if(event.type.startsWith('pointer'))forestButtons=event.buttons;
+ if(event.type==='wheel'||event.type!=='pointermove'||forestButtons)forestLastInput=performance.now();
+}
+for(const event of ['pointerdown','pointermove','wheel'])Dn.domElement.addEventListener(event,markForestInput,{capture:true,passive:true});
+for(const event of ['pointerup','pointercancel'])window.addEventListener(event,markForestInput,true);
+window.addEventListener('blur',()=>{forestButtons=0;});
+
+function forestAfterQuiet(frame, delay, run){
+ const earliest=performance.now()+delay;
+ function check(){
+  if(frame!==forestFrame||frame.token!==envToken122)return;
+  const wait=Math.max(earliest-performance.now(),700-(performance.now()-forestLastInput));
+  if(forestButtons||wait>0){
+   frame.timer=setTimeout(check,Math.max(120,wait));
+   return;
+  }
+  run();
+ }
+ frame.timer=setTimeout(check,delay);
+}
+
+function finishForestPreview(token){
+ const frame=forestFrame;
+ if(!frame||frame.token!==token)return;
+ forestAfterQuiet(frame,700,()=>{
+  frame.preview=false;
+  Qt('envStatus122').dataset.previewQuality='full';
+  gi=true;
+  if(Qt('ground').checked)void applyPhotoAssets('Forest',token);
+ });
+}
+
+function forestFastPreview(){
+ return !!forestFrame?.preview&&forestFrame.token===envToken122&&setName123==='Forest'&&
+  ['viewer','scene'].includes(document.body.dataset.workspace);
+}
+
 
 function beginForestFrame(name, token) {
  const status=Qt('envStatus122');
- for(const key of ['firstFrameMs','cameraDistance','cameraAzimuth','frameSerial'])delete status.dataset[key];
+ for(const key of ['firstFrameMs','cameraDistance','cameraAzimuth','frameSerial','previewQuality'])delete status.dataset[key];
+ clearTimeout(forestFrame?.timer);
  forestFrame?.finish(false);
  forestFrame=undefined;
  if(name!=='Forest')return;
  const started=performance.now();
  let finish;
  const rendered=new Promise(resolve=>{finish=resolve;});
- forestFrame={token,started,rendered,finish,serial:0};
+ forestLastInput=0;
+ forestButtons=0;
+ status.dataset.previewQuality='interactive';
+ forestFrame={token,started,rendered,finish,serial:0,preview:true};
 }
 
 function recordForestFrame() {
@@ -69,16 +115,29 @@ function restoreForestGrass(token){
  };
  if(name==='Forest'){
   sceneLoadStatus(token,'frame','Preparing Forest preview...');
-  void forestFrame.rendered.then(rendered=>{if(rendered)loadTerrain();});
+  const frame=forestFrame;
+  void frame.rendered.then(rendered=>{if(rendered)forestAfterQuiet(frame,2200,loadTerrain);});
  }else loadTerrain();
 }
 function match17()`);
   edit("const bytes=Uint8Array.from(atob(data.hdr),c=>c.charCodeAt(0));",
     "const decoded=atob(data.hdr),bytes=new Uint8Array(decoded.length);for(let i=0;i<decoded.length;i++)bytes[i]=decoded.charCodeAt(i);");
   edit("sceneLoadStatus(token,'ready',name+' \\u00b7 Ready');\n  void applyPhotoAssets(name,token);", `sceneLoadStatus(token,'ready',name+' \\u00b7 Ready');
-  if(name==='Forest'){
-   requestAnimationFrame(()=>setTimeout(()=>{if(token===envToken122)void applyPhotoAssets(name,token);},0));
-  }else void applyPhotoAssets(name,token);`);
+  if(name==='Forest')finishForestPreview(token);
+  else void applyPhotoAssets(name,token);`);
+  edit("Qt('envStatus122').title=error.message;\n  void applyPhotoAssets(name,token);",
+    "Qt('envStatus122').title=error.message;\n  if(name==='Forest')finishForestPreview(token);else void applyPhotoAssets(name,token);");
+  edit("let w=Dn.domElement.width,h=Dn.domElement.height;orbit54Target.setSize(w,h);",
+    "const quality=forestFastPreview()?.65:1;let w=Math.max(1,Math.round(Dn.domElement.width*quality)),h=Math.max(1,Math.round(Dn.domElement.height*quality));orbit54Target.setSize(w,h);");
+  edit("Dn.setRenderTarget(orbit54Target);renderScene23();Dn.setRenderTarget(null);",
+    "Dn.setRenderTarget(orbit54Target);const shadows=Dn.shadowMap.enabled;if(forestFastPreview())Dn.shadowMap.enabled=false;try{renderScene23();}finally{Dn.shadowMap.enabled=shadows;Dn.setRenderTarget(null);}");
+  edit("function restoreForestGrass(token){", `Qt('ground').addEventListener('change',()=>{
+ const frame=forestFrame;
+ if(frame&&!frame.preview&&frame.token===envToken122&&Qt('ground').checked&&!photoMaps?.length){
+  void applyPhotoAssets('Forest',frame.token);
+ }
+});
+function restoreForestGrass(token){`);
   edit('orbit72Render();draw75();', 'orbit72Render();recordForestFrame();draw75();');
   return source;
 };
