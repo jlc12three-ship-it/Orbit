@@ -354,6 +354,20 @@ function chooseLimbBend(root, current, tip, alternatives, isInside, radius) {
   return { point: best, confidence: bestCoverage, changed: best !== current };
 }
 
+// A valid local section has an odd count in both directions. Merge near
+// duplicates where a ray passes through the shared edge of two triangles.
+function rigDepthInterval(front, back, epsilon, reach) {
+  function nearestInside(hits) {
+    const sorted = hits.filter(hit => hit > epsilon).sort((a, b) => a - b);
+    const distinct = sorted.filter((hit, index) => index === 0 || hit - sorted[index - 1] > epsilon);
+    return distinct.length % 2 === 1 ? distinct[0] : Infinity;
+  }
+  const forward = nearestInside(front);
+  const backward = nearestInside(back);
+  if (forward > reach || backward > reach) return null;
+  return { offset: (forward - backward) / 2 };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides, limbRefitWeights, chooseLimbBend, assignCreatureLegs };
+  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides, limbRefitWeights, chooseLimbBend, assignCreatureLegs, rigDepthInterval };
 }

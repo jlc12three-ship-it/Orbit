@@ -222,3 +222,10 @@ test('global leg fitting chooses distinct tracks over a duplicate high-scoring f
   assert.equal(fit.get(1),actualRight);
   assert.equal(assignCreatureLegs([[frontLeft],[duplicateRight],[],[]],1).size,1);
 });
+
+test('depth scans center a joint between local surfaces and reject gaps', () => {
+  const { rigDepthInterval } = require('../scripts/rig-scan.cjs');
+  assert.deepEqual(rigDepthInterval([4, 4.00001], [2], 0.001, 6), { offset: 1 });
+  assert.equal(rigDepthInterval([4, 5], [2], 0.001, 6), null);
+  assert.equal(rigDepthInterval([9], [2], 0.001, 6), null);
+});

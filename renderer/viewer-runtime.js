@@ -6262,6 +6262,7 @@ posePanel.innerHTML=`<summary></summary>
  <button type="button" data-rig-answer="parts">Review mesh parts</button>
  </div></fieldset>
  <p class="poseStatus" role="status"></p>
+ <details class="poseScanReport" hidden><summary>Initial 3D scan details</summary><ul></ul></details>
  <button hidden data-action="save"></button>
 </div>`;
 const meshPartsPanel=document.createElement('details');
@@ -6301,6 +6302,17 @@ for(const button of rigAnatomyPrompt.querySelectorAll('button')){
  };
 }
 const poseStatus=message=>posePanel.querySelector('.poseStatus').textContent=message;
+const poseScanReport=posePanel.querySelector('.poseScanReport');
+function showPoseScan(segments=[]){
+ const list=poseScanReport.querySelector('ul');
+ list.replaceChildren();
+ poseScanReport.hidden=!segments.length;
+ for(const {index,parent,supported} of segments){
+  const item=document.createElement('li');
+  item.textContent=rigName(parent)+' → '+rigName(index)+' · '+(supported?'Mesh supported':'Check placement');
+  list.append(item);
+ }
+}
 const meshPartStatus=message=>meshPartsPanel.querySelector('.meshPartStatus').textContent=message;
 const poseDefs=[
  ['Hips',-1],['Chest',13],['Head',14],
@@ -6840,6 +6852,7 @@ function resetPoseProject(restore=false,keepParts=false){
   pi.geometry.computeBoundingBox();pi.geometry.computeBoundingSphere();
  }
  autoRigReview.clear();
+ showPoseScan();
  rigJob++;poseBinding=null;poseIdle=null;idleResume=null;editingSkeleton=false;skeletonDirty=false;poseMesh=pi.geometry;poseParts=null;posePart=-1;clearPoseHighlight();
  if(!keepParts){
   if(restore&&poseLayers?.visibilityIndex){
@@ -7026,7 +7039,7 @@ function startPoseGuide(suggest,keepAnchors=false,background=false,compare=null)
  completePoseGuide(mesh,choice,suggest,compare);
 }
 // Check model-space coordinates so a joint can be validated from any camera angle.
-function validateAutomaticJoints(only=null,groundedBiped=null){
+function validateAutomaticJoints(only=null,groundedBiped=null,scan=null){
  const geometry=pi.geometry,position=geometry.attributes.position,index=geometry.index;
  const tree=buildMeshPickingIndex(position,index);
  const triangle=new Gn(),ray=new oi();
@@ -7077,6 +7090,21 @@ function validateAutomaticJoints(only=null,groundedBiped=null){
    if(count%2===1)enclosed.add(part);
   }
   return enclosed;
+ }
+ // Measure local thickness along independent axes. Keep each interval on
+ // one mesh component so a second nearby limb cannot provide its far wall.
+ function scanJointDepth(point,reach){
+  const centers=[];
+  for(const axis of scan.axes){
+   const front=collectCrossings(point,axis);
+   const back=collectCrossings(point,axis.clone().negate());
+   for(const [part,crossings] of front){
+    if(!back.has(part))continue;
+    const interval=rigDepthInterval(crossings,back.get(part),epsilon,reach);
+    if(interval)centers.push(point.clone().addScaledVector(axis,interval.offset));
+   }
+  }
+  return centers;
  }
  function inside(point){
   if(!geometry.boundingBox.containsPoint(point))return false;
@@ -7217,6 +7245,10 @@ function validateAutomaticJoints(only=null,groundedBiped=null){
     // Preserve strong bends while correcting their depth or lateral position.
     if(originalSide.length()<=radius*.65||possible.clone().sub(middle).dot(originalSide)>=0)alternatives.push(possible.toArray());
    }
+   if(scan)for(const center of scanJointDepth(bend,radius*2)){
+    if(center.distanceTo(bend)<=radius&&(originalSide.length()<=radius*.65||
+     center.clone().sub(middle).dot(originalSide)>=0))alternatives.push(center.toArray());
+   }
    const result=chooseLimbBend(root.toArray(),bend.toArray(),tip.toArray(),alternatives,hasInterior,radius+epsilon);
    if(result.changed){
     bend.fromArray(result.point);
@@ -7227,16 +7259,19 @@ function validateAutomaticJoints(only=null,groundedBiped=null){
  }
  // A knee or elbow can sit on the mesh while the bone itself crosses empty space.
  const distalBones=radialRigChains[activeRig]?.flatMap(chain=>chain.slice(1))??
-  (activeRig==='humanoid'||activeRig==='creature'?[4,5,7,8,9,10,11,12]:[]);
+  (activeRig==='humanoid'?[4,5,7,8,9,10,11,12,19,20,21,22,23,24,25]:
+   activeRig==='creature'?[4,5,7,8,9,10,11,12,21,20,22]:activeRig==='chain'?chainOrder.slice(1):[]);
  for(const index of distalBones){
   if(only&&!only.has(index))continue;
-  const point=poseJoints[index].point,parent=poseJoints[activePoseParent(index)]?.point;
+  const parentIndex=activePoseParent(index);
+  const point=poseJoints[index].point,parent=poseJoints[parentIndex]?.point;
   if(!point||!parent)continue;
   let unsupported=0;
   for(const fraction of [.25,.5,.75]){
    if(!inside(candidate.copy(parent).lerp(point,fraction)))unsupported++;
   }
-  if(unsupported>=2)autoRigReview.add(index);
+  if(scan)scan.segments.push({index,parent:parentIndex,supported:unsupported<2});
+  if(unsupported>=2&&(scan||[4,5,7,8,9,10,11,12].includes(index)||radialRigChains[activeRig]))autoRigReview.add(index);
  }
  return corrected.size;
 }
@@ -7267,14 +7302,22 @@ function completePoseGuide(mesh,choice,suggest,compare){
    const floor=pi.worldToLocal(new N(mesh.center.x,mesh.bounds.min.y,mesh.center.z)).dot(up);
    groundedBiped={up,floor,height:mesh.size.y/pi.scale.x};
   }
-  const corrected=validateAutomaticJoints(null,groundedBiped);
+  const scan=document.body.dataset.workspace==='pose'?{
+   axes:[new N(1,0,0),new N(0,1,0),new N(0,0,1),...[
+    [1,1,0],[1,0,1],[0,1,1]
+   ].map(axis=>new N(...axis).normalize())],segments:[]
+  }:null;
+  const corrected=validateAutomaticJoints(null,groundedBiped,scan);
   // Pilot binds its own fallback rig after auto detection.
   if(document.body.dataset.workspace==='pose'){
    editingSkeleton=true;
    const placement=kind==='creature'?' '+traced+' of 4 legs traced from the mesh.'+(traced<4?' Check the remaining joints.':''):'';
+   showPoseScan(scan?.segments);
+   const coverage=scan?.segments.length?' 3D scan supported '+scan.segments.filter(segment=>segment.supported).length+
+    ' of '+scan.segments.length+' limb or appendage segments.':'';
    const retries=corrected?' '+corrected+' joint'+(corrected===1?'':'s')+' adjusted to fit the mesh.':'';
    const review=autoRigReview.size?' Check '+autoRigReview.size+' amber joint'+(autoRigReview.size===1?'':'s')+'.':'';
-   poseStatus(rigProfiles[kind].label+' · '+reason+'.'+placement+retries+review+' Drag any misplaced joints, then select Bind Mesh.');
+   poseStatus(rigProfiles[kind].label+' · '+reason+'.'+placement+coverage+retries+review+' Drag any misplaced joints, then select Bind Mesh.');
   }
  }else{
   poseField('joint').value=String(rigMain()[0]);setPosePick('joint');
