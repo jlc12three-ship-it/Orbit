@@ -12,6 +12,7 @@ let projectRecovery;
 let previousProjectRecovery;
 let projectSaveTimer = 0;
 let projectSaveTask = Promise.resolve();
+let savedPreviousCheckpoint = false;
 
 function captureOrbitProject() {
   if (!orbitProjectModel || !pi.visible) return null;
@@ -161,14 +162,14 @@ function saveProjectRecovery() {
     const previous = await recoveryTransaction('readwrite', store => {
       const latest = store.get('latest');
       latest.onsuccess = () => {
-        if (latest.result instanceof Blob) store.put(latest.result, 'previous');
+        if (!savedPreviousCheckpoint && latest.result instanceof Blob) store.put(latest.result, 'previous');
         store.put(project, 'latest');
       };
       return latest;
     });
-    projectRecovery = project;
-    if (previous instanceof Blob) previousProjectRecovery = previous;
-    updateRecoveryButtons();
+    if (previous instanceof Blob) savedPreviousCheckpoint = true;
+    // The restore buttons keep the snapshots present when this window opened.
+    // An OS-opened model can autosave before the user chooses to restore one.
   });
   return projectSaveTask;
 }
