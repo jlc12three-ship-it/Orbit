@@ -449,3 +449,38 @@ html #collectionView button.collection-primary {
   #collectionView #collectionFolders { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   #collectionView .collection-file-date { display: none; }
 }
+
+#overlapPanel {
+  padding: 12px;
+  background: var(--orbit-panel, #172630);
+  border: 1px solid var(--orbit-line, #8da9c52e);
+  border-radius: 12px;
+  color: var(--orbit-text, #edf5fa);
+}
+body:not([data-workspace="inspector"]) #overlapPanel { display: none; }
+#overlapPanel summary { cursor: pointer; font-weight: 650; }
+#overlapPanel label { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-block: 7px; }
+#overlapPanel input[type="number"] {
+  width: 6em;
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--orbit-line, #8da9c548);
+  border-radius: 5px;
+  background: var(--orbit-control, #243644);
+  color: inherit;
+}
+#overlapPanel .overlap-offsets { display: flex; flex-wrap: wrap; gap: 0 8px; }
+#overlapPanel .overlap-offsets label { flex: 1 1 55px; flex-direction: column; align-items: start; }
+#overlapPanel .overlap-offsets input { width: 100%; }
+#overlapPanel .overlap-legend { display: flex; justify-content: space-between; gap: 5px; margin-top: 10px; font-size: 11px; }
+#overlapPanel .overlap-legend::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 5px;
+  margin-top: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #20c8ac, #f5bc58, #ec5171);
+}
+#overlapPanel .overlap-legend { position: relative; }
+#overlapStatus { color: var(--muted); font-size: 12px; margin: 16px 0 0; }

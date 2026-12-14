@@ -310,9 +310,27 @@ async function exerciseCollection(app, viewer, root) {
   console.log('Verified Collection folders, layouts, filtering, hover, pins, last location and recursive search with model opening.');
 }
 
+async function exerciseOverlap(viewer) {
+  await selectStudio(viewer);
+  const fixture = {name:'Overlap primary.obj', mimeType:'text/plain', buffer:creatureFixture()};
+  await viewer.locator('#input').setInputFiles(fixture);
+  await viewer.locator('#fileName').filter({hasText:'Overlap primary.obj'}).waitFor();
+  await viewer.locator('#compareFile72').setInputFiles({...fixture,name:'Overlap reference.obj'});
+  const panel = viewer.locator('#overlapPanel');
+  await panel.getByRole('checkbox', {name:'Show heatmap'}).check();
+  const status = panel.getByRole('status');
+  await status.filter({hasText:'100.0% of face samples'}).waitFor({timeout:12000});
+  await panel.locator('#overlapX').fill('50');
+  await status.filter({hasText:/^0.0% of face samples/}).waitFor({timeout:12000});
+  await panel.getByRole('button', {name:'Reset offsets'}).click();
+  await status.filter({hasText:'100.0% of face samples'}).waitFor({timeout:12000});
+  await panel.getByRole('checkbox', {name:'Show heatmap'}).uncheck();
+  console.log('Verified overlap worker, matching surfaces, offset and reset.');
+}
+
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.39';
+  const baselineVersion = '0.36.40';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -575,6 +593,7 @@ async function runCandidateUpgrade(root) {
       await viewer.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
       await exerciseCollection(app, viewer, root);
       await exerciseEditing(viewer);
+      await exerciseOverlap(viewer);
 
     } finally {
       await app.close().catch(() => {});

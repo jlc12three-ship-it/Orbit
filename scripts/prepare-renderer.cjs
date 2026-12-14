@@ -89,6 +89,7 @@ async function prepareRenderer() {
     require('./prepare-model-worker.cjs'),
     require('./prepare-project.cjs'),
     require('./prepare-inspect-cache.cjs'),
+    require('./prepare-overlap.cjs'),
     require('./prepare-scene-performance.cjs'),
     require('./prepare-cinema-export.cjs'),
     require('./prepare-rig-worker.cjs'),
