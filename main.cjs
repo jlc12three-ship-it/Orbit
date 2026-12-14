@@ -140,7 +140,7 @@ function handleOrbit(channel, handler) {
 }
 
 let collectionFolders;
-for (const name of ['state', 'choose', 'browse', 'pin', 'read', 'search', 'cancelSearch']) {
+for (const name of ['state', 'choose', 'browse', 'pin', 'read', 'search', 'cancelSearch', 'readPreview', 'getThumbnail', 'saveThumbnail']) {
   ipcMain.handle('orbit-collection-' + name, async (event, ...args) => {
     if (!fromOrbit(event) || event.sender !== desktopWindow?.webContents) throw Error('Collection is unavailable.');
     if (!collectionFolders) {
