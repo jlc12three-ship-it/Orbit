@@ -92,7 +92,7 @@ test('several contours cannot borrow persistence from the same neighboring leg',
   const feet = [-0.22, 0.22].map(x => ({ x, z: 0, w: 0.04, l: 0.04 }));
   const split = feet.flatMap(foot => [-0.025, 0, 0.025].map(z => ({ ...foot, z })));
   const rows = Array.from({ length: 11 }, (_, row) => row % 2 === 0 ? split : feet);
-  assert.deepEqual(rigGroundEvidence(rows, 1), { two: 1, three: 0, four: 0, many: 0 });
+  assert.deepEqual(rigGroundEvidence(rows, 1), { one: 0, two: 1, three: 0, four: 0, many: 0 });
 });
 
 test('a raised paw counts when its leg reaches the body and transient geometry does not', () => {
@@ -147,4 +147,15 @@ test('biped ankle fitting uses distinct tracks that reach the knee', () => {
   const ankles = [{ x: -1, z: 0 }, { x: 1.1, z: 0 }];
   assert.deepEqual(matchBipedLegs([short, right, left], ankles, 10), [left.path, right.path]);
   assert.equal(matchBipedLegs([short, left], ankles, 10), null);
+});
+
+test('persistent floor supports settle a fit only when body proportions agree', () => {
+  const candidates = [['creature', 72], ['humanoid', 69], ['ooze', 63], ['chain', 61]];
+  const two = { one: 0, two: .72, three: 0, four: .14, many: 0 };
+  const single = { one: .86, two: 0, three: 0, four: 0, many: 0 };
+  assert.equal(rigAnatomyChoice(candidates, two, 1.1).preferred, 'humanoid');
+  assert.equal(rigAnatomyChoice(candidates, two, .65).preferred, null);
+  assert.equal(rigAnatomyChoice(candidates, single, 3).preferred, 'chain');
+  assert.equal(rigAnatomyChoice(candidates, single, .55, 0, .82).preferred, 'ooze');
+  assert.equal(rigAnatomyChoice(candidates, single, 1.2).preferred, null);
 });

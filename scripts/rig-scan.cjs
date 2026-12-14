@@ -110,6 +110,7 @@ function rigGroundEvidence(sections, height) {
   const fraction = predicate => supports.filter(predicate).length / Math.max(1, supports.length);
   const quadrants = row => new Set(row.map(part => Number(part.x >= 0) + 2 * Number(part.z >= 0))).size;
   return {
+    one: fraction(row => row.length === 1),
     two: fraction(row => row.length === 2),
     three: fraction(row => row.length === 3 && quadrants(row) === 3),
     four: fraction(row => row.length === 4 && quadrants(row) === 4),
@@ -204,10 +205,20 @@ function rigAnatomyChoice(candidates, ground, heightToLength, tracedLegs = 0, br
   const planted = ground.four >= 0.42 && ground.four > ground.two;
   const raised = ground.three >= 0.42 && ground.three > ground.two && tracedLegs === 4;
   const quadruped = planted || raised;
+  const biped = ground.two >= 0.57 && ground.two > ground.four && heightToLength >= 0.88;
+  const single = ground.one >= 0.57 && ground.one > ground.two && ground.one > ground.four;
+  let preferred = null;
+  if (ranked[0][0] !== 'arachnid') {
+    if (quadruped) preferred = 'creature';
+    else if (biped) preferred = 'humanoid';
+    else if (single && heightToLength >= 2.6) preferred = 'chain';
+    else if (single && breadthToLength >= .7 && heightToLength <= .7) preferred = 'ooze';
+  }
   return {
     ranked,
     raisedArachnid,
-    preferred: quadruped && ranked[0][0] !== 'arachnid' ? 'creature' : null,
+    preferred,
+    support: preferred==='creature' ? 4 : preferred==='humanoid' ? 2 : single ? 1 : null,
     raised: raised && !planted
   };
 }

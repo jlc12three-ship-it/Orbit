@@ -6247,6 +6247,14 @@ posePanel.innerHTML=`<summary></summary>
  <div class="poseButtons"><button data-action="idle">Preview Idle</button><button data-action="walk">Preview Walk</button></div>
  <button data-action="freeze">Freeze Frame</button>
  <input type="checkbox" data-pose="motionGuard" hidden>
+ <fieldset class="rigAnatomyPrompt" hidden><legend>How is this model built?</legend>
+ <div class="poseButtons">
+ <button type="button" data-rig-answer="humanoid">Two legs</button>
+ <button type="button" data-rig-answer="creature">Four legs</button>
+ <button type="button" data-rig-answer="ooze">One compact body</button>
+ <button type="button" data-rig-answer="chain">One flexible chain</button>
+ <button type="button" data-rig-answer="other">More legs / other</button>
+ </div></fieldset>
  <p class="poseStatus" role="status"></p>
  <button hidden data-action="save"></button>
 </div>`;
@@ -6266,6 +6274,18 @@ const poseField=name=>name==='joint'?poseJointSelection:posePanel.querySelector(
 const poseButton=name=>posePanel.querySelector(`[data-action="${name}"]`)||meshPartsPanel.querySelector(`[data-action="${name}"]`);
 for(const [key,path] of Object.entries({guide:'M5 4h4M5 4v4m14-4h-4m4 0v4M5 20h4m-4 0v-4m14 4h-4m4 0v-4M12 7l4 5-4 5-4-5z',manual:'M12 3v5m0 8v5M3 12h5m8 0h5 M12 8l4 4-4 4-4-4z',rebake:'M4 20h16 M6 16l1-4L17 2l4 4-10 10z M14 5l4 4',loadRig:'M2 6h8l2 2h10v13H2z',saveRig:'M4 3h13l3 3v15H4z M8 3v6h8V3',part:'M4 4h16v16H4z M4 4l8 8 8-8 M12 12v8'})){
  const button=poseButton(key);iconButton9(button,button.textContent,path);
+}
+const rigAnatomyPrompt=posePanel.querySelector('.rigAnatomyPrompt');
+for(const button of rigAnatomyPrompt.querySelectorAll('button')){
+ button.onclick=()=>{
+  const answer=button.dataset.rigAnswer;
+  if(answer==='other'){
+   poseStatus('Orbit needs a dedicated rig for this limb layout.');
+   return;
+  }
+  poseField('rig').value=answer;
+  runRigTask('Fitting the selected anatomy...',()=>startPoseGuide(true,false,true));
+ };
 }
 const poseStatus=message=>posePanel.querySelector('.poseStatus').textContent=message;
 const meshPartStatus=message=>meshPartsPanel.querySelector('.meshPartStatus').textContent=message;
@@ -6759,6 +6779,7 @@ function clearPoseHighlight(){
  if(!poseHighlights)return;pi.remove(poseHighlights);poseHighlights.geometry.dispose();poseHighlights.material.dispose();poseHighlights=null;
 }
 function resetPoseProject(restore=false,keepParts=false){
+ rigAnatomyPrompt.hidden=true;
  endGpuIdle();
  if(restore&&poseBinding?.geometry===pi.geometry){
   const {position,normal}=pi.geometry.attributes;
@@ -7088,7 +7109,11 @@ function validateAutomaticJoints(){
 }
 function completePoseGuide(mesh,choice,suggest,compare){
  const [kind,reason]=choice==='auto'?detectRig(mesh):[choice,'manual selection'];
- if(!kind){poseStatus(reason+'. Select a rig type manually.');renderPoseLayers();syncPoseControls();gi=true;return;}
+ if(!kind){
+  rigAnatomyPrompt.hidden=!suggest||document.body.dataset.workspace!=='pose';
+  poseStatus(reason+'.');
+  renderPoseLayers();syncPoseControls();gi=true;return;
+ }
  if(activeRig!==kind){poseLayers?.attachments.clear();poseRigid=null;}
  activeRig=kind;populateJointSelect();previewedRigGeometry=pi.geometry;
  for(const [i,{marker}] of poseMarkers.entries()){marker.setAttribute('aria-label',rigName(i));}
