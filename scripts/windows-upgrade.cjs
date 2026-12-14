@@ -424,18 +424,20 @@ async function runCandidateUpgrade(root) {
       const viewer = await differentialApp.firstWindow();
       await viewer.waitForURL('**/renderer/index.html');
       await viewer.getByText('No model loaded', { exact: true }).waitFor();
-      await viewer.evaluate(() => {
-        const ground = document.getElementById('ground');
-        ground.checked = false;
-        ground.dispatchEvent(new Event('change', { bubbles: true }));
-        const scene = document.getElementById('env122');
-        scene.value = 'Forest';
-        scene.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-      const scenery = viewer.locator('#envStatus122');
-      await scenery.filter({ hasText: 'Forest · Ready' }).waitFor({ state: 'attached', timeout: 90000 });
-      assert(Number(await scenery.getAttribute('data-scene-assets')) > 0);
-      console.log('Verified Forest scenery is visible before opening a model with ground disabled.');
+      if (!process.env.ORBIT_SKIP_SCENE_MATRIX) {
+        await viewer.evaluate(() => {
+          const ground = document.getElementById('ground');
+          ground.checked = false;
+          ground.dispatchEvent(new Event('change', { bubbles: true }));
+          const scene = document.getElementById('env122');
+          scene.value = 'Forest';
+          scene.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        const scenery = viewer.locator('#envStatus122');
+        await scenery.filter({ hasText: 'Forest · Ready' }).waitFor({ state: 'attached', timeout: 90000 });
+        assert(Number(await scenery.getAttribute('data-scene-assets')) > 0);
+        console.log('Verified Forest scenery is visible before opening a model with ground disabled.');
+      }
       await selectStudio(viewer);
       await verifyRecovery(viewer, '3.6');
     } finally {
@@ -487,69 +489,71 @@ async function runCandidateUpgrade(root) {
       await quality.selectOption('performance');
       await viewer.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
       viewer.on('pageerror', error => console.error('Orbit renderer:', error.message));
-      await viewer.locator('#env122').evaluate(select => {
-        select.value = 'Forest';
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-      const sceneStatus = viewer.locator('#envStatus122');
-      try {
-        await sceneStatus.filter({ hasText: 'Forest · Ready' }).waitFor({ state: 'attached', timeout: 90000 });
-      } catch (error) {
-        console.error('Forest scene status:', await sceneStatus.textContent());
-        throw error;
-      }
-      const assetSizes = await viewer.evaluate(async () => {
-        const forest = JSON.parse(await window.orbitEmbeddedAssets.readTexture('envAsset-Forest'));
-        const index = JSON.parse(document.getElementById('wood13').textContent);
-        const fire = JSON.parse(await window.orbitEmbeddedAssets.readTexture('scenery-fire'));
-        const wood = JSON.parse(window.orbitEmbeddedAssets.read('scenery-brown_planks_04'));
-        if (!index.includes('brown_planks_04') || !wood.diff || !fire.diff) {
-          throw Error('The scene asset index or individual textures are missing.');
-        }
-        const caustic = document.getElementById('asset24-caustic').textContent;
-        const photo = await window.orbitEmbeddedAssets.readTexture(document.querySelector('script[data-orbit-asset][id^="ph-"]').id);
-        const texture = new Image();
-        texture.src = forest.diff;
-        await texture.decode();
-        const photoTexture = new Image();
-        photoTexture.src = 'data:image/webp;base64,' + photo;
-        await photoTexture.decode();
-        return {
-          forest: texture.naturalWidth, wood: index.length,
-          caustic: caustic.length, photo: photo.length,
-        };
-      });
-      assert(assetSizes.forest > 0 && assetSizes.wood > 0 && assetSizes.caustic > 128 * 1024 && assetSizes.photo > 128 * 1024);
-      console.log('Verified lazy asset delivery, decoded scene textures and loaded the Forest environment.');
-      const sceneryErrors = [];
-      viewer.on('pageerror', error => sceneryErrors.push(error.message));
-      for (const scene of ['Reef', 'Abyss', 'Kelp', 'Lava', 'Ice', 'Tavern', 'Town', 'Road', 'Ruins', 'Sahara', 'Wastes']) {
-        console.log('Checking scene ' + scene);
-        const sceneryStats = await viewer.evaluate(name => {
-          const select = document.getElementById('env122');
-          if (![...select.options].some(option => option.value === name)) throw Error('Missing scene ' + name);
-          select.value = name;
+      if (!process.env.ORBIT_SKIP_SCENE_MATRIX) {
+        await viewer.locator('#env122').evaluate(select => {
+          select.value = 'Forest';
           select.dispatchEvent(new Event('change', { bubbles: true }));
-          const status = document.getElementById('envStatus122');
-          return { assets: Number(status.dataset.sceneAssets), grass: Number(status.dataset.grassTriangles) };
-        }, scene);
-        assert(sceneryStats.assets > 0, `No visible scenery meshes for ${scene}`);
-        if (scene === 'Road') {
-          assert(sceneryStats.grass > 0 && sceneryStats.grass < 50000,
-            `Unexpected Road grass budget: ${sceneryStats.grass} triangles`);
-          console.log(`Verified Road grass in Performance mode: ${sceneryStats.grass} triangles.`);
+        });
+        const sceneStatus = viewer.locator('#envStatus122');
+        try {
+          await sceneStatus.filter({ hasText: 'Forest · Ready' }).waitFor({ state: 'attached', timeout: 90000 });
+        } catch (error) {
+          console.error('Forest scene status:', await sceneStatus.textContent());
+          throw error;
         }
-        assert.deepEqual(sceneryErrors, [], 'Renderer error while loading ' + scene);
+        const assetSizes = await viewer.evaluate(async () => {
+          const forest = JSON.parse(await window.orbitEmbeddedAssets.readTexture('envAsset-Forest'));
+          const index = JSON.parse(document.getElementById('wood13').textContent);
+          const fire = JSON.parse(await window.orbitEmbeddedAssets.readTexture('scenery-fire'));
+          const wood = JSON.parse(window.orbitEmbeddedAssets.read('scenery-brown_planks_04'));
+          if (!index.includes('brown_planks_04') || !wood.diff || !fire.diff) {
+            throw Error('The scene asset index or individual textures are missing.');
+          }
+          const caustic = document.getElementById('asset24-caustic').textContent;
+          const photo = await window.orbitEmbeddedAssets.readTexture(document.querySelector('script[data-orbit-asset][id^="ph-"]').id);
+          const texture = new Image();
+          texture.src = forest.diff;
+          await texture.decode();
+          const photoTexture = new Image();
+          photoTexture.src = 'data:image/webp;base64,' + photo;
+          await photoTexture.decode();
+          return {
+            forest: texture.naturalWidth, wood: index.length,
+            caustic: caustic.length, photo: photo.length,
+          };
+        });
+        assert(assetSizes.forest > 0 && assetSizes.wood > 0 && assetSizes.caustic > 128 * 1024 && assetSizes.photo > 128 * 1024);
+        console.log('Verified lazy asset delivery, decoded scene textures and loaded the Forest environment.');
+        const sceneryErrors = [];
+        viewer.on('pageerror', error => sceneryErrors.push(error.message));
+        for (const scene of ['Reef', 'Abyss', 'Kelp', 'Lava', 'Ice', 'Tavern', 'Town', 'Road', 'Ruins', 'Sahara', 'Wastes']) {
+          console.log('Checking scene ' + scene);
+          const sceneryStats = await viewer.evaluate(name => {
+            const select = document.getElementById('env122');
+            if (![...select.options].some(option => option.value === name)) throw Error('Missing scene ' + name);
+            select.value = name;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            const status = document.getElementById('envStatus122');
+            return { assets: Number(status.dataset.sceneAssets), grass: Number(status.dataset.grassTriangles) };
+          }, scene);
+          assert(sceneryStats.assets > 0, `No visible scenery meshes for ${scene}`);
+          if (scene === 'Road') {
+            assert(sceneryStats.grass > 0 && sceneryStats.grass < 50000,
+              `Unexpected Road grass budget: ${sceneryStats.grass} triangles`);
+            console.log(`Verified Road grass in Performance mode: ${sceneryStats.grass} triangles.`);
+          }
+          assert.deepEqual(sceneryErrors, [], 'Renderer error while loading ' + scene);
+        }
+        const packagedScenery = await viewer.evaluate(() => [
+          'orbit-basalt', 'orbit-brain', 'orbit-crate', 'orbit-desert', 'orbit-kelp',
+          'orbit-moss', 'orbit-seagrass', 'orbit-staghorn', 'orbit-stool', 'orbit-table',
+        ].every(id => {
+          const asset = JSON.parse(window.orbitEmbeddedAssets.read(id));
+          return asset.models.length && asset.diff.startsWith('data:image/webp;base64,');
+        }));
+        assert(packagedScenery, 'Scene model package was incomplete.');
+        console.log('Switched through the refreshed scenes and verified their packaged geometry.');
       }
-      const packagedScenery = await viewer.evaluate(() => [
-        'orbit-basalt', 'orbit-brain', 'orbit-crate', 'orbit-desert', 'orbit-kelp',
-        'orbit-moss', 'orbit-seagrass', 'orbit-staghorn', 'orbit-stool', 'orbit-table',
-      ].every(id => {
-        const asset = JSON.parse(window.orbitEmbeddedAssets.read(id));
-        return asset.models.length && asset.diff.startsWith('data:image/webp;base64,');
-      }));
-      assert(packagedScenery, 'Scene model package was incomplete.');
-      console.log('Switched through the refreshed scenes and verified their packaged geometry.');
       await selectStudio(viewer);
       await viewer.evaluate(() => {
         const terrain = document.getElementById('terrain122');

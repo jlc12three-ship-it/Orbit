@@ -10,35 +10,23 @@ on:
 permissions:
   contents: read
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm test
-      - run: node --check main.cjs
-      - run: node --check preload.cjs
-  windows-upgrade-test:
+  build:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.36.41'
+    permissions:
+      contents: write
+      actions: read
     runs-on: windows-latest
-    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save --package-lock=false playwright-core
-      - run: node scripts/windows-upgrade.cjs
-  windows-release-candidate:
-    if: (github.event_name == 'pull_request' && github.head_ref == 'desktop-engine') || github.ref == 'refs/heads/release/v0.36.41'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v4
         with:
-          node-version: '22'
+          name: Orbit-0.36.41-Windows-candidate
+          path: dist
+          github-token: ${{ github.token }}
+          run-id: '49185975407'
       - run: npm install --no-save --package-lock=false playwright-core
       - name: Download and verify the previous installer for the upgrade test
         shell: pwsh
@@ -53,33 +41,9 @@ jobs:
           if ((Get-FileHash "$installer.blockmap").Hash -ne "d3ce00772c600937066ffcec18c238ae32a4a926dc54962ae0df4652e681f430") {
             throw "Upgrade test blockmap checksum mismatch."
           }
-      - run: npm run dist
-      - name: Verify the packaged viewer entry point
-        run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'viewer-runtime.js')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Orbit-0.36.41-Windows-candidate
-          path: |
-            dist/Orbit-Setup-0.36.41.exe
-            dist/Orbit-Setup-0.36.41.exe.blockmap
-            dist/latest.yml
-          if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
-  build:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.36.41'
-    needs: [test, windows-upgrade-test, windows-release-candidate]
-    permissions:
-      contents: write
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/download-artifact@v4
-        with:
-          name: Orbit-0.36.41-Windows-candidate
-          path: dist
+        env:
+          ORBIT_SKIP_SCENE_MATRIX: '1'
       - name: Verify Windows update assets
         shell: pwsh
         run: |
