@@ -229,3 +229,11 @@ test('depth scans center a joint between local surfaces and reject gaps', () => 
   assert.equal(rigDepthInterval([4, 5], [2], 0.001, 6), null);
   assert.equal(rigDepthInterval([9], [2], 0.001, 6), null);
 });
+
+test('trial bends need a gain without losing adjacent bone or projection support', () => {
+  const { improvesTrialBend } = require('../scripts/rig-scan.cjs');
+  assert.equal(improvesTrialBend([2, 4], [3, 4], [5, 5, 5], [5, 5, 5]), true);
+  assert.equal(improvesTrialBend([2, 4], [3, 3], [5, 5, 5], [5, 5, 5]), false);
+  assert.equal(improvesTrialBend([2, 4], [3, 4], [4, 5, 5], [5, 4, 5]), false);
+  assert.equal(improvesTrialBend([2, 4], [2, 4], [4, 5, 5], [5, 5, 5]), false);
+});

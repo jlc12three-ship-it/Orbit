@@ -334,10 +334,14 @@ function limbRefitWeights(points, anchor) {
 
 // Compare whole adjacent bone segments. A surface hit alone can still put
 // an elbow on another limb or on the opposite wall of a concavity.
-function chooseLimbBend(root, current, tip, alternatives, isInside, radius) {
+function limbBendCoverage(root, point, tip, isInside) {
   const span = (start, end) => [.2, .4, .6, .8].reduce((count, fraction) =>
     count + Number(isInside(start.map((value, axis) => value + (end[axis] - value) * fraction))), 0);
-  const evaluate = point => Math.min(span(root, point), span(point, tip));
+  return [span(root, point), span(point, tip)];
+}
+
+function chooseLimbBend(root, current, tip, alternatives, isInside, radius) {
+  const evaluate = point => Math.min(...limbBendCoverage(root, point, tip, isInside));
   const initial = evaluate(current);
   if (initial === 4) return { point: current, confidence: initial, changed: false };
   let best = current, bestCoverage = initial, bestDistance = Infinity;
@@ -368,6 +372,14 @@ function rigDepthInterval(front, back, epsilon, reach) {
   return { offset: (forward - backward) / 2 };
 }
 
+// A trial must strengthen at least one bone without weakening its neighbor
+// or losing supporting silhouettes at the joint or either bone midpoint.
+function improvesTrialBend(current, candidate, currentViews, candidateViews) {
+  return candidate.every((count, index) => count >= current[index])
+    && candidate.some((count, index) => count > current[index])
+    && candidateViews.every((count, index) => count >= currentViews[index]);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides, limbRefitWeights, chooseLimbBend, assignCreatureLegs, rigDepthInterval };
+  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides, limbRefitWeights, chooseLimbBend, assignCreatureLegs, rigDepthInterval, limbBendCoverage, improvesTrialBend };
 }

@@ -7228,7 +7228,7 @@ function validateAutomaticJoints(only=null,groundedBiped=null,scan=null){
    if(!cache.has(key))cache.set(key,inside(probe.fromArray(point)));
    return cache.get(key);
   };
-  for(const [rootIndex,bendIndex,tipIndex] of sections){
+  for(const [rootIndex,bendIndex,tipIndex] of limbs){
    const root=poseJoints[rootIndex].point,bend=poseJoints[bendIndex].point,tip=poseJoints[tipIndex].point;
    if(!root||!bend||!tip)continue;
    const span=root.distanceTo(bend)+bend.distanceTo(tip);
@@ -7255,41 +7255,55 @@ function validateAutomaticJoints(only=null,groundedBiped=null,scan=null){
      center.clone().sub(middle).dot(originalSide)>=0))alternatives.push(center.toArray());
    }
    const start=root.toArray(),current=bend.toArray(),end=tip.toArray();
-   let result=chooseLimbBend(start,current,end,alternatives,hasInterior,radius+epsilon);
-   if(scan?.trial&&result.confidence<4){
-    scan.trial.considered++;
-    const traced=[root,bend,tip];
-    const nudges=[];
-    for(let section=0;section<2;section++){
-     for(const fraction of [.35,.65]){
-      const probe=traced[section].clone().lerp(traced[section+1],fraction);
-      const centers=scanJointDepth(probe,radius*2).filter(point=>point.distanceTo(probe)<radius&&inside(point));
-      if(!centers.length)continue;
-      const shift=centers.reduce((sum,point)=>sum.add(point),new N()).divideScalar(centers.length).sub(probe);
-      nudges.push(shift,...centers.map(point=>point.clone().sub(probe)));
-     }
-    }
-    if(nudges.length){
-     const shift=nudges.reduce((sum,offset)=>sum.add(offset),new N()).divideScalar(nudges.length);
-     const candidates=[...nudges,shift,shift.clone().multiplyScalar(2)].map(offset=>bend.clone().add(offset))
-      .filter(point=>originalSide.length()<=radius*.65||point.clone().sub(middle).dot(originalSide)>=0)
-      .map(point=>point.toArray());
-     const alternative=chooseLimbBend(start,current,end,candidates,hasInterior,radius+epsilon);
-     const support=point=>{
-      const p=new N().fromArray(point);
-      return [root.clone().lerp(p,.5),p,p.clone().lerp(tip,.5)].reduce((sum,mark)=>sum+scan.projection.support(mark),0);
-     };
-     if(alternative.confidence>result.confidence&&support(alternative.point)>=support(result.point)){
-      result=alternative;
-      scan.trial.accepted++;
-     }
-    }
-   }
+   const result=chooseLimbBend(start,current,end,alternatives,hasInterior,radius+epsilon);
    if(result.changed){
     bend.fromArray(result.point);
     corrected.add(bendIndex);
    }
    if(result.confidence<3)autoRigReview.add(bendIndex);
+  }
+  if(scan?.trial)for(const [rootIndex,bendIndex,tipIndex] of sections){
+   const root=poseJoints[rootIndex].point,bend=poseJoints[bendIndex].point,tip=poseJoints[tipIndex].point;
+   if(!root||!bend||!tip)continue;
+   const radius=Math.min((root.distanceTo(bend)+bend.distanceTo(tip))*.21,geometry.boundingSphere.radius*.115);
+   if(radius<=epsilon)continue;
+   const start=root.toArray(),end=tip.toArray();
+   const coverage=limbBendCoverage(start,bend.toArray(),end,hasInterior);
+   if(coverage.every(count=>count===4))continue;
+   scan.trial.considered++;
+   const nudges=[];
+   for(const [from,to] of [[root,bend],[bend,tip]]){
+    for(const fraction of [.35,.65]){
+     const sample=from.clone().lerp(to,fraction);
+     for(const center of scanJointDepth(sample,radius*2)){
+      if(center.distanceTo(sample)<radius&&inside(center))nudges.push(center.sub(sample));
+     }
+    }
+   }
+   if(!nudges.length)continue;
+   const mean=nudges.reduce((sum,offset)=>sum.add(offset),new N()).divideScalar(nudges.length);
+   const along=tip.clone().sub(root).normalize();
+   const middle=root.clone().lerp(tip,.5);
+   const side=bend.clone().sub(middle);
+   side.addScaledVector(along,-side.dot(along));
+   const candidates=[...nudges,mean,mean.clone().multiplyScalar(2)]
+    .map(offset=>bend.clone().add(offset))
+    .filter(point=>point.distanceTo(bend)<=radius&&inside(point)&&
+     (side.length()<=radius*.65||point.clone().sub(middle).dot(side)>=0))
+    .map(point=>({point,coverage:limbBendCoverage(start,point.toArray(),end,hasInterior)}))
+    .filter(candidate=>candidate.coverage.every((count,i)=>count>=coverage[i])&&
+     candidate.coverage.some((count,i)=>count>coverage[i]));
+   if(!candidates.length)continue;
+   const views=point=>[root.clone().lerp(point,.5),point,point.clone().lerp(tip,.5)].map(scan.projection.support);
+   const originalViews=views(bend);
+   candidates.sort((a,b)=>Math.min(...b.coverage)-Math.min(...a.coverage)||
+    b.coverage[0]+b.coverage[1]-a.coverage[0]-a.coverage[1]||
+    a.point.distanceToSquared(bend)-b.point.distanceToSquared(bend));
+   const winner=candidates.find(candidate=>improvesTrialBend(coverage,candidate.coverage,originalViews,views(candidate.point)));
+   if(!winner)continue;
+   bend.copy(winner.point);
+   corrected.add(bendIndex);
+   scan.trial.accepted++;
   }
  }
  // A knee or elbow can sit on the mesh while the bone itself crosses empty space.
