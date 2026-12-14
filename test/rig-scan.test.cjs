@@ -187,3 +187,25 @@ test('limb refits taper by distance and keep the unselected endpoints pinned', (
   assert.deepEqual(limbRefitWeights(points, 4), [0, .125, .5, .625, 1]);
   assert.deepEqual(limbRefitWeights(Array(3).fill([0, 0, 0]), 2), [0, .5, 1]);
 });
+
+test('leg tracking prefers a persistent low paw over a longer contour that starts higher', () => {
+  const sections = Array.from({ length: 31 }, (_, row) => {
+    const contours = [];
+    if (row < 17) contours.push({ row, x: -.24, z: .35, w: .09, l: .12, area: .0108 });
+    if (row >= 6) contours.push({ row, x: -.08, z: .19, w: .035, l: .08, area: .0028 });
+    return contours;
+  });
+  const leg = traceCreatureLegs(sections, 1).get(0);
+  assert.equal(leg.path[0].row, 0);
+  assert.equal(leg.path[0].z, .35);
+});
+
+test('bend recovery compares both bone segments and leaves a supported fit alone', () => {
+  const { chooseLimbBend } = require('../scripts/rig-scan.cjs');
+  const root = [0, 0, 0], tip = [2, 0, 0];
+  const current = [1, 0, 0], supported = [1, 1, 0], wrongLimb = [1, -1, 0];
+  const inside = ([x, y]) => Math.abs(y - Math.min(x, 2 - x)) < .13 || (x === 1 && y === -1);
+  assert.equal(chooseLimbBend(root, current, tip, [wrongLimb, supported], inside, 1.1).point, supported);
+  assert.equal(chooseLimbBend(root, supported, tip, [wrongLimb], inside, 2).changed, false);
+  assert.equal(chooseLimbBend(root, current, tip, [supported], inside, .6).changed, false);
+});

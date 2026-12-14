@@ -10,6 +10,7 @@ async function run() {
   const args = process.argv.slice(2);
   const review = args.includes('--review');
   const motion = review || args.includes('--motion');
+  const landmarks = process.env.ORBIT_FIXTURE_LANDMARKS === '1';
   const [folder, repeat = '1'] = args.filter(argument => !['--motion', '--review'].includes(argument));
   const passes = Number(repeat);
   if (!folder || !Number.isSafeInteger(passes) || passes < 1) {
@@ -49,6 +50,14 @@ async function run() {
  const result={triangles:Ph,profile:hasPoseJoints()?activeRig:null,joints:poseJoints.filter(j=>j.point).length,
   review:[...autoRigReview].map(rigName),milliseconds:Math.round(performance.now()-started),
   status:posePanel.querySelector('.poseStatus').textContent};
+ if(${JSON.stringify(landmarks)}&&result.profile){
+  const bounds=new Vn().setFromObject(pi),extent=bounds.getSize(new N()).max(new N(1e-9,1e-9,1e-9));
+  result.landmarks=Object.fromEntries(poseJoints.flatMap((joint,index)=>{
+   if(!joint.point)return [];
+   const point=pi.localToWorld(joint.point.clone()).sub(bounds.min).divide(extent);
+   return [[rigName(index),point.toArray().map(value=>Number(value.toFixed(4)))]];
+  }));
+ }
  if(!motion)return result;
  if(!result.profile)return {...result,motion:'no guide'};
  if(Ph>motionTriangleLimit())return {...result,motion:'above preview limit'};

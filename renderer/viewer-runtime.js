@@ -6582,10 +6582,10 @@ function traceCreatureLegs(mesh,direction,side){
 
 function creatureLegLandmarks(path,front,height){
  const low=path[Math.min(2,Math.floor(path.length*.18))];
- const high=path.at(-1);
+ const high=path.filter(part=>part.row<=23).at(-1)||path.at(-1);
  const paw=low.point.clone();
  const ground=path[0];
- if(ground.row<=low.row&&ground.row<=4)paw.lerp(ground.point,.35);
+ if(ground.row<=low.row&&ground.row<=4)paw.lerp(ground.point,.65);
  const root=high.point.clone();
  const chord=root.clone().sub(paw).normalize();
  const candidates=path.filter(p=>p.row>low.row+(high.row-low.row)*.32&&p.row<low.row+(high.row-low.row)*.84);
@@ -6623,7 +6623,7 @@ function fitCreatureGuide(mesh){
  const rear=samples.filter(p=>p.clone().sub(center).dot(direction)<-.26*length&&p.y>bounds.min.y+size.y*.27);
  const markedTail=poseLayers?.ordered.some(part=>part.visible&&part.anatomyRole==='tail');
  const hasTail=markedTail||rear.some(p=>p.clone().sub(center).dot(direction)<-.43*length&&Math.abs(p.clone().sub(center).dot(side))<width*.25);
- if(poseField('tailHint').value!=='none'&&(hasTail||/\b(wolf|dragon|cat|lion|tiger|tail)\b/i.test(Ih.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[^a-z ]/gi,' ')))){
+ if(poseField('tailHint').value!=='none'&&hasTail){
   const tail=rear.filter(p=>Math.abs(p.clone().sub(center).dot(side))<width*.28);
   for(const [id,l,h] of [[21,-.29,.64],[20,-.40,.63],[22,-.48,.61]]){
    const target=point(l,h),near=tail.filter(p=>Math.abs(p.clone().sub(target).dot(direction))<length*.085);
@@ -6642,6 +6642,11 @@ function fitCreatureGuide(mesh){
  for(const [key,{path}] of legs){
   const front=key<2;
   const joints=creatureLegLandmarks(path,front,size.y);
+  const priorRoot=poseJoints[chains[key][0]].point;
+  if(priorRoot&&joints[0].y<bounds.min.y+size.y*.48){
+   const bodyRoot=pi.localToWorld(priorRoot.clone());
+   if(bodyRoot.y>joints[0].y)joints[0].lerp(bodyRoot,.7);
+  }
   chains[key].forEach((joint,i)=>{poseJoints[joint].point=pi.worldToLocal(joints[i].clone());});
   centers[front?1:0].push(joints[0]);
  }
@@ -6910,11 +6915,14 @@ function fitHumanoidGuide(mesh){
   const wrist=contact?contact.map((value,i)=>value*.83+estimate[i]*.17):estimate;
   const gripShift=Math.hypot(...wrist.map((value,i)=>value-estimate[i]));
   // A grip chiefly locates the distal joint; a large correction should not pull the elbow off its observed bend.
-  const elbowGuide=gripShift>.19?estimate:wrist;
+  const hangingGrip=contact&&wrist[1]<shoulder[1]-.17&&distance(wrist)>.09;
+  const elbowGuide=gripShift>.19&&!hangingGrip?estimate:wrist;
   const elbowFraction=contact&&gripShift<=.19?.55:.5;
   const elbowX=shoulder[0]+(elbowGuide[0]-shoulder[0])*elbowFraction;
   const elbowY=shoulder[1]+(elbowGuide[1]-shoulder[1])*elbowFraction;
-  const elbowPatch=arm.filter(p=>Math.abs(p[0]-elbowX)<.07&&Math.abs(p[1]-elbowY)<.14);
+  const elbowDepth=(shoulder[2]+wrist[2])*.5;
+  const elbowPatch=hangingGrip?samples.filter(p=>distance(p)>.08&&Math.abs(p[0]-elbowX)<.065&&Math.abs(p[1]-elbowY)<.085&&Math.abs(p[2]-elbowDepth)<.18):
+   arm.filter(p=>Math.abs(p[0]-elbowX)<.07&&Math.abs(p[1]-elbowY)<.14);
   const elbow=[median(elbowPatch,0,elbowX),median(elbowPatch,1,elbowY),median(elbowPatch,2,(shoulder[2]+wrist[2])*.5)];
   const leg=y=>{
    const section=band(y,.085).filter(p=>distance(p)>.015&&distance(p)<.39);
@@ -7015,7 +7023,7 @@ function startPoseGuide(suggest,keepAnchors=false,background=false,compare=null)
  completePoseGuide(mesh,choice,suggest,compare);
 }
 // Check model-space coordinates so a joint can be validated from any camera angle.
-function validateAutomaticJoints(only=null){
+function validateAutomaticJoints(only=null,groundedBiped=null){
  const geometry=pi.geometry,position=geometry.attributes.position,index=geometry.index;
  const tree=buildMeshPickingIndex(position,index);
  const triangle=new Gn(),ray=new oi();
@@ -7087,21 +7095,56 @@ function validateAutomaticJoints(only=null){
   for(const [left,right] of pairs){opposite.set(left,right);opposite.set(right,left);}
  }
  const delta=new N(),sideAxis=new N(),midpoint=new N(),inward=new N();
- let corrected=0;
+ const separated=new Map();
+ const hipMid=new N(),hipAxis=new N();
+ if(!only&&activeRig==='humanoid'&&estimated[17]&&estimated[18]){
+  hipMid.copy(estimated[17]).lerp(estimated[18],.5);
+  hipAxis.subVectors(estimated[17],estimated[18]);
+  const spacing=hipAxis.length();
+  if(spacing>epsilon){
+   hipAxis.normalize();
+   for(const [left,right] of [[9,11],[10,12],[21,22]]){
+    if(!estimated[left]||!estimated[right])continue;
+    const signLeft=delta.subVectors(estimated[left],hipMid).dot(hipAxis);
+    const signRight=delta.subVectors(estimated[right],hipMid).dot(hipAxis);
+    // Preserve clearly crossed limbs. A pair collapsed onto one side of
+    // the pelvis needs a second fit and an explicit review marker.
+    if(signLeft*signRight<=0)continue;
+    separated.set(signLeft<0?left:right,{sign:signLeft<0?1:-1,margin:spacing*.19});
+   }
+  }
+ }
+ const corrected=new Set();
  for(const [jointIndex,joint] of poseJoints.entries()){
-  if((only&&!only.has(jointIndex))||!joint.point||inside(joint.point))continue;
+  if((only&&!only.has(jointIndex))||!joint.point)continue;
+  const constraint=separated.get(jointIndex);
+  const ground=groundedBiped&&[10,12,21,22].includes(jointIndex)?groundedBiped:null;
+  const cap=ground?ground.floor+ground.height*(jointIndex<20?.16:.09):Infinity;
   const counterpart=estimated[opposite.get(jointIndex)];
-  if(counterpart){
+  if(constraint){
+   sideAxis.copy(hipAxis).multiplyScalar(constraint.sign);
+   midpoint.copy(hipMid).addScaledVector(sideAxis,constraint.margin);
+   const shift=-delta.subVectors(joint.point,midpoint).dot(sideAxis);
+   if(shift>0)joint.point.addScaledVector(sideAxis,shift);
+   autoRigReview.add(jointIndex);
+  }
+  if(ground&&joint.point.dot(ground.up)>cap){
+   joint.point.addScaledVector(ground.up,cap-joint.point.dot(ground.up));
+   autoRigReview.add(jointIndex);
+  }
+  if(inside(joint.point)){if(constraint||ground&&!joint.point.equals(estimated[jointIndex]))corrected.add(jointIndex);continue;}
+  if(!constraint&&counterpart){
    midpoint.copy(joint.point).lerp(counterpart,.5);
    sideAxis.copy(joint.point).sub(counterpart).normalize();
   }
   let nearest=-1,best=Infinity;
-  function findSurface(sameSide){
+  function findSurface(sameSide,nearFloor){
    visitNearestMeshFaces(tree,joint.point,face=>{
     if(!include(face))return Infinity;
     loadTriangle(face);
     triangle.closestPointToPoint(joint.point,candidate);
     if(sameSide&&delta.subVectors(candidate,midpoint).dot(sideAxis)<-epsilon)return Infinity;
+    if(nearFloor&&candidate.dot(ground.up)>cap+epsilon)return Infinity;
     const gap=candidate.distanceToSquared(joint.point);
     if(gap<best||(gap===best&&face<nearest)){
      best=gap;nearest=face;surface.copy(candidate);
@@ -7109,10 +7152,11 @@ function validateAutomaticJoints(only=null){
     return best;
    });
   }
-  if(counterpart)findSurface(true);
+  if(counterpart||constraint||ground)findSurface(Boolean(counterpart||constraint),Boolean(ground));
   if(nearest<0){
-   if(counterpart)autoRigReview.add(jointIndex);
-   findSurface(false);
+   if(counterpart||constraint||ground)autoRigReview.add(jointIndex);
+   if(ground)findSurface(false,true);
+   if(nearest<0)findSurface(false,false);
   }
   if(nearest<0){autoRigReview.add(jointIndex);continue;}
   loadTriangle(nearest);
@@ -7128,14 +7172,55 @@ function validateAutomaticJoints(only=null){
    if(distances?.length){
     const depth=distances.reduce((min,distance)=>Math.min(min,distance),Infinity);
     candidate.copy(insetPoint).addScaledVector(inward,Math.min(depth*.5,geometry.boundingSphere.radius*.06));
-    const sameSide=!counterpart||delta.subVectors(candidate,midpoint).dot(sideAxis)>=-epsilon;
-    if(sameSide&&inside(candidate))insetPoint.copy(candidate);
+    const sameSide=(!counterpart&&!constraint)||delta.subVectors(candidate,midpoint).dot(sideAxis)>=-epsilon;
+    if(sameSide&&(!ground||candidate.dot(ground.up)<=cap+epsilon)&&inside(candidate))insetPoint.copy(candidate);
    }
    break;
   }
   if(!inset||Math.sqrt(best)>geometry.boundingSphere.radius*.18)autoRigReview.add(jointIndex);
   joint.point.copy(inset?insetPoint:surface);
-  corrected++;
+  corrected.add(jointIndex);
+ }
+ // Compare local joint placements against both adjacent bone segments.
+ if(!only){
+  const limbs=radialRigChains[activeRig]||(activeRig==='humanoid'?[[3,4,5],[6,7,8],[17,9,10],[18,11,12]]:
+   activeRig==='creature'?[[3,4,5],[6,7,8],[17,9,10],[18,11,12]]:[]);
+  const cache=new Map();
+  const probe=new N();
+  const hasInterior=point=>{
+   const key=point.map(value=>Math.round(value/(epsilon*6))).join(':');
+   if(!cache.has(key))cache.set(key,inside(probe.fromArray(point)));
+   return cache.get(key);
+  };
+  for(const [rootIndex,bendIndex,tipIndex] of limbs){
+   const root=poseJoints[rootIndex].point,bend=poseJoints[bendIndex].point,tip=poseJoints[tipIndex].point;
+   if(!root||!bend||!tip)continue;
+   const span=root.distanceTo(bend)+bend.distanceTo(tip);
+   const radius=Math.min(span*.21,geometry.boundingSphere.radius*.115);
+   if(radius<=epsilon)continue;
+   const along=tip.clone().sub(root).normalize();
+   const cross=new N(0,0,1).cross(along);
+   if(cross.lengthSq()<.02)cross.set(0,1,0).cross(along);
+   cross.normalize();
+   const diagonal=along.clone().cross(cross).normalize();
+   const alternatives=[];
+   const middle=root.clone().lerp(tip,.5);
+   const originalSide=bend.clone().sub(middle);
+   originalSide.addScaledVector(along,-originalSide.dot(along));
+   for(const fraction of [.45,1])for(let i=0;i<8;i++){
+    const angle=i*Math.PI/4;
+    const possible=bend.clone().addScaledVector(cross,Math.cos(angle)*radius*fraction)
+     .addScaledVector(diagonal,Math.sin(angle)*radius*fraction);
+    // Preserve strong bends while correcting their depth or lateral position.
+    if(originalSide.length()<=radius*.65||possible.clone().sub(middle).dot(originalSide)>=0)alternatives.push(possible.toArray());
+   }
+   const result=chooseLimbBend(root.toArray(),bend.toArray(),tip.toArray(),alternatives,hasInterior,radius+epsilon);
+   if(result.changed){
+    bend.fromArray(result.point);
+    corrected.add(bendIndex);
+   }
+   if(result.confidence<3)autoRigReview.add(bendIndex);
+  }
  }
  // A knee or elbow can sit on the mesh while the bone itself crosses empty space.
  const distalBones=radialRigChains[activeRig]?.flatMap(chain=>chain.slice(1))??
@@ -7150,7 +7235,7 @@ function validateAutomaticJoints(only=null){
   }
   if(unsupported>=2)autoRigReview.add(index);
  }
- return corrected;
+ return corrected.size;
 }
 function completePoseGuide(mesh,choice,suggest,compare){
  const [kind,reason]=choice==='auto'?detectRig(mesh):[choice==='crouched'?'humanoid':choice,'manual selection'];
@@ -7165,7 +7250,7 @@ function completePoseGuide(mesh,choice,suggest,compare){
  for(const [i,{marker}] of poseMarkers.entries()){marker.setAttribute('aria-label',rigName(i));}
  if(suggest){
   const radial=Boolean(radialRigChains[kind]);
-  const traced=radial?fitRadialGuide(mesh,kind):({humanoid:fitHumanoidGuide,creature:fitCreatureGuide,ooze:fitOozeGuide,chain:fitChainGuide})[kind](mesh);
+  const traced=mesh.crouched?fitKnuckleSupportedBiped(mesh):radial?fitRadialGuide(mesh,kind):({humanoid:fitHumanoidGuide,creature:fitCreatureGuide,ooze:fitOozeGuide,chain:fitChainGuide})[kind](mesh);
   if(radial&&traced<8){
    poseJoints.forEach(joint=>{joint.point=null;});
    rigAnatomyPrompt.hidden=false;
@@ -7173,12 +7258,18 @@ function completePoseGuide(mesh,choice,suggest,compare){
    renderPoseLayers();syncPoseControls();gi=true;return;
   }
   if(kind==='chain'&&traced<2){poseStatus('Chain fit failed: insufficient geometry.');renderPoseLayers();syncPoseControls();return;}
-  const corrected=validateAutomaticJoints();
+  let groundedBiped=null;
+  if(kind==='humanoid'&&!mesh.crouched&&mesh.rigGround?.two>=.28){
+   const up=new N(0,1,0).applyQuaternion(pi.quaternion.clone().invert());
+   const floor=pi.worldToLocal(new N(mesh.center.x,mesh.bounds.min.y,mesh.center.z)).dot(up);
+   groundedBiped={up,floor,height:mesh.size.y/pi.scale.x};
+  }
+  const corrected=validateAutomaticJoints(null,groundedBiped);
   // Pilot binds its own fallback rig after auto detection.
   if(document.body.dataset.workspace==='pose'){
    editingSkeleton=true;
    const placement=kind==='creature'?' '+traced+' of 4 legs traced from the mesh.'+(traced<4?' Check the remaining joints.':''):'';
-   const retries=corrected?' '+corrected+' joint'+(corrected===1?'':'s')+' moved onto the mesh.':'';
+   const retries=corrected?' '+corrected+' joint'+(corrected===1?'':'s')+' adjusted to fit the mesh.':'';
    const review=autoRigReview.size?' Check '+autoRigReview.size+' amber joint'+(autoRigReview.size===1?'':'s')+'.':'';
    poseStatus(rigProfiles[kind].label+' · '+reason+'.'+placement+retries+review+' Drag any misplaced joints, then select Bind Mesh.');
   }

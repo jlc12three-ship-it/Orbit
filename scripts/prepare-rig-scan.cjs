@@ -73,7 +73,7 @@ function sampledRigMesh(){
   probe.set`);
   edit("activeRig==='creature'?[21,20,22].filter(i=>poseJoints[i].point):[]", "(activeRig==='creature'?[21,20,22]:activeRig==='humanoid'?[23,24,25]:[]).filter(i=>poseJoints[i].point)");
   edit('   !Array.isArray(data.joints)||data.joints.length!==poseJoints.length||', '   !Array.isArray(data.joints)||![23,poseJoints.length].includes(data.joints.length)||');
-  edit('  const corrected=validateAutomaticJoints();', '  populateJointSelect();\n  const corrected=validateAutomaticJoints();');
+  edit('  let groundedBiped=null;', '  populateJointSelect();\n  let groundedBiped=null;');
   edit("  if(data.bound===true){", "  populateJointSelect();\n  if(data.bound===true){");
   edit("  joints:poseJoints.map(joint=>", "  joints:poseJoints.slice(0,poseJoints[23].point||poseJoints[24].point||poseJoints[25].point?poseJoints.length:23).map(joint=>");
   edit("poseStatus(rigProfiles[kind].label+", "poseStatus(rigProfiles[kind].label+(kind==='humanoid'&&poseJoints[25].point?' with tail':'')+");

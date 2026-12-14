@@ -158,10 +158,18 @@ function traceCreatureLegs(sections,height){
   const path=track.path,base=path[2],last=path.at(-1);
   // Classify the leg by its attachment near the body. Paw and knee positions can cross the centreline.
   const attachment = path.slice(-3);
-  const front = attachment.filter(point => point.z >= 0).length >= 2;
-  const left = attachment.filter(point => point.x < 0).length >= 2;
+  const distal=path.slice(0,3);
+  const distalZ=distal.reduce((sum,point)=>sum+point.z,0)/distal.length;
+  const front=Math.abs(distalZ)>height*.14?distalZ>=0:attachment.filter(point=>point.z>=0).length>=2;
+  const distalX=distal.reduce((sum,point)=>sum+point.x,0)/distal.length;
+  const left=Math.abs(distalX)>height*.16?distalX<0:attachment.filter(point=>point.x<0).length>=2;
   const key=(front?0:2)+(left?0:1);
-  const score=path.length+(last.row-base.row)*.35-base.row*.65;
+  const bottom=path[0].row;
+  const pawArea=distal.reduce((sum,point)=>sum+point.area,0)/distal.length;
+  const span=Math.min(last.row-base.row,19);
+  // Long fur or torso contours can survive for many slices. At similar
+  // heights prefer a substantial, persistent distal section.
+  const score=span*.65-bottom*2.7+Math.min(10,Math.sqrt(pawArea)/height*62)+Math.min(5,Math.abs(distalX)/height*19);
   if((legs.get(key)?.score??-Infinity)<score)legs.set(key,{path,score});
  }
  return legs;
@@ -291,6 +299,28 @@ function limbRefitWeights(points, anchor) {
   });
 }
 
+// Compare whole adjacent bone segments. A surface hit alone can still put
+// an elbow on another limb or on the opposite wall of a concavity.
+function chooseLimbBend(root, current, tip, alternatives, isInside, radius) {
+  const span = (start, end) => [.2, .4, .6, .8].reduce((count, fraction) =>
+    count + Number(isInside(start.map((value, axis) => value + (end[axis] - value) * fraction))), 0);
+  const evaluate = point => Math.min(span(root, point), span(point, tip));
+  const initial = evaluate(current);
+  if (initial === 4) return { point: current, confidence: initial, changed: false };
+  let best = current, bestCoverage = initial, bestDistance = Infinity;
+  for (const point of alternatives) {
+    const distance = Math.hypot(...point.map((value, axis) => value - current[axis]));
+    if (distance > radius || !isInside(point)) continue;
+    const coverage = evaluate(point);
+    if (coverage > bestCoverage || (coverage === bestCoverage && coverage > initial && distance < bestDistance)) {
+      best = point;
+      bestCoverage = coverage;
+      bestDistance = distance;
+    }
+  }
+  return { point: best, confidence: bestCoverage, changed: best !== current };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides, limbRefitWeights };
+  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides, limbRefitWeights, chooseLimbBend };
 }

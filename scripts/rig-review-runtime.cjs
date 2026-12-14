@@ -144,3 +144,28 @@ function applyAnatomyAttachments() {
  }
  refreshLayerAttachments();
 }
+
+function fitKnuckleSupportedBiped(mesh) {
+ fitHumanoidGuide(mesh);
+ const original=poseJoints.map(joint=>joint.point?.clone()??null);
+ const legs=fitCreatureGuide(mesh);
+ if(legs!==4){
+  poseJoints.forEach((joint,i)=>{joint.point=original[i];});
+  return legs;
+ }
+ // The forward contact pair is the hands on a knuckle-supported biped.
+ for(const [shoulder,elbow,wrist,hand,hip,knee,ankle,toe,collar] of [
+  [3,4,5,19,17,9,10,21,15],[6,7,8,20,18,11,12,22,16]
+ ]){
+  const armEnd=poseJoints[wrist].point;
+  const foot=poseJoints[ankle].point;
+  const armDirection=armEnd.clone().sub(poseJoints[elbow].point);
+  const footDirection=foot.clone().sub(poseJoints[knee].point);
+  poseJoints[hand].point=armEnd.clone().addScaledVector(armDirection,.12);
+  footDirection.z=0;
+  poseJoints[toe].point=foot.clone().addScaledVector(footDirection,.12);
+  poseJoints[collar].point=poseJoints[1].point.clone().lerp(poseJoints[shoulder].point,.55);
+ }
+ poseJoints[13].point=poseJoints[0].point.clone().lerp(poseJoints[1].point,.5);
+ return legs;
+}

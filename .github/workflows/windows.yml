@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
   push:
-    branches: [main, release/v0.36.55]
+    branches: [main, release/v0.36.56]
     tags:
       - 'v*'
 permissions:
@@ -31,9 +31,9 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright-core
       - run: node scripts/windows-upgrade.cjs
   windows-release-candidate:
-    if: (github.event_name == 'pull_request' && github.head_ref == 'desktop-engine') || github.ref == 'refs/heads/release/v0.36.55'
+    if: (github.event_name == 'pull_request' && github.head_ref == 'desktop-engine') || github.ref == 'refs/heads/release/v0.36.56'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,15 +59,15 @@ jobs:
         run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'viewer-runtime.js')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.55-Windows-candidate
+          name: Orbit-0.36.56-Windows-candidate
           path: |
-            dist/Orbit-Setup-0.36.55.exe
-            dist/Orbit-Setup-0.36.55.exe.blockmap
+            dist/Orbit-Setup-0.36.56.exe
+            dist/Orbit-Setup-0.36.56.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
   build:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.36.55'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.36.56'
     needs: [test, windows-upgrade-test, windows-release-candidate]
     permissions:
       contents: write
@@ -79,7 +79,7 @@ jobs:
           node-version: '22'
       - uses: actions/download-artifact@v4
         with:
-          name: Orbit-0.36.55-Windows-candidate
+          name: Orbit-0.36.56-Windows-candidate
           path: dist
       - name: Verify Windows update assets
         shell: pwsh
@@ -120,5 +120,5 @@ jobs:
           if ($LASTEXITCODE -eq 0) { Write-Host "Release already exists; bump package version to publish a new build."; exit 0 }
           $installer = "dist/Orbit-Setup-$version.exe"
           $assets = @($installer, "$installer.blockmap", "dist/latest.yml")
-          gh release create $tag @assets --target $env:GITHUB_SHA --title "Orbit $tag" --notes "Rig choices describe anatomy: Eight legs or Six legs + two claws. Limb refits preserve unselected endpoints and can be undone before binding." --latest
+          gh release create $tag @assets --target $env:GITHUB_SHA --title "Orbit $tag" --notes "Auto Rig scores alternate bends using bone support inside the mesh and improves ground-contact placement. Anatomy-based rig labels and reversible limb refits are included." --latest
           if ($LASTEXITCODE -ne 0) { throw "Release publication failed" }
