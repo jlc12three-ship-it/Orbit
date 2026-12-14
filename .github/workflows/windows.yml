@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
   push:
-    branches: [main, release/v0.36.53]
+    branches: [main, release/v0.36.54]
     tags:
       - 'v*'
 permissions:
@@ -31,7 +31,7 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright-core
       - run: node scripts/windows-upgrade.cjs
   windows-release-candidate:
-    if: (github.event_name == 'pull_request' && github.head_ref == 'desktop-engine') || github.ref == 'refs/heads/release/v0.36.53'
+    if: (github.event_name == 'pull_request' && github.head_ref == 'desktop-engine') || github.ref == 'refs/heads/release/v0.36.54'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -44,14 +44,14 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path release-baseline -Force | Out-Null
-          $installer = "release-baseline/Orbit-Setup-0.36.52.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.52/Orbit-Setup-0.36.52.exe" -OutFile $installer
+          $installer = "release-baseline/Orbit-Setup-0.36.53.exe"
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.53/Orbit-Setup-0.36.53.exe" -OutFile $installer
           $baselineHash = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash $installer -Algorithm SHA512).Hash))
-          if ($baselineHash -cne "66r86f/caymBD5l524Eyndv5NviMFDEGwXII5f4jnn7ygxnFIpGuNvs55Vcn38a/oZFk9aM9dNFDbI5PqdJMaA==") {
+          if ($baselineHash -cne "5ifTS1kmCPH7taAKEzBaA6k9/k4jmutJS35x+u5zJKBrae6XzvwokVAJxGKEzDpTuq5ZOFCAOAbMK4eiMboJCw==") {
             throw "Upgrade test installer checksum mismatch."
           }
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.52/Orbit-Setup-0.36.52.exe.blockmap" -OutFile "$installer.blockmap"
-          if ((Get-FileHash "$installer.blockmap").Hash -ne "6fbb63007cff6ff27d4e6751ffd8536a5de2a4297193a6468780a8a7e78402d2") {
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.53/Orbit-Setup-0.36.53.exe.blockmap" -OutFile "$installer.blockmap"
+          if ((Get-FileHash "$installer.blockmap").Hash -ne "146a5dc67600cff294ef63bf31f03c362df884757dbe127a163ac4466c2fbad7") {
             throw "Upgrade test blockmap checksum mismatch."
           }
       - run: npm run dist
@@ -59,15 +59,15 @@ jobs:
         run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'viewer-runtime.js')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.53-Windows-candidate
+          name: Orbit-0.36.54-Windows-candidate
           path: |
-            dist/Orbit-Setup-0.36.53.exe
-            dist/Orbit-Setup-0.36.53.exe.blockmap
+            dist/Orbit-Setup-0.36.54.exe
+            dist/Orbit-Setup-0.36.54.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
   build:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.36.53'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.36.54'
     needs: [test, windows-upgrade-test, windows-release-candidate]
     permissions:
       contents: write
@@ -79,7 +79,7 @@ jobs:
           node-version: '22'
       - uses: actions/download-artifact@v4
         with:
-          name: Orbit-0.36.53-Windows-candidate
+          name: Orbit-0.36.54-Windows-candidate
           path: dist
       - name: Verify Windows update assets
         shell: pwsh
@@ -120,5 +120,5 @@ jobs:
           if ($LASTEXITCODE -eq 0) { Write-Host "Release already exists; bump package version to publish a new build."; exit 0 }
           $installer = "dist/Orbit-Setup-$version.exe"
           $assets = @($installer, "$installer.blockmap", "dist/latest.yml")
-          gh release create $tag @assets --target $env:GITHUB_SHA --title "Orbit $tag" --notes "Auto Rig uses persistent ground supports alongside body proportions, and asks what kind of body to fit when the anatomy is unclear." --latest
+          gh release create $tag @assets --target $env:GITHUB_SHA --title "Orbit $tag" --notes "Refit one limb, inspect joint weights with Test Bend, and identify detached accessories. Adds spider and Crab Folk crawl profiles and a crouched-biped fit." --latest
           if ($LASTEXITCODE -ne 0) { throw "Release publication failed" }

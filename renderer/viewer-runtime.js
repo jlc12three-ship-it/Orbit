@@ -6230,9 +6230,12 @@ Qt('cinemaTab').after(poseTab);
 const posePanel=document.createElement('details');posePanel.className='section96 posePanel';posePanel.open=true;posePanel.hidden=true;
 posePanel.innerHTML=`<summary></summary>
 <div class="poseContent">
- <label>Rig type <select data-pose="rig"><option value="auto">Auto Detect</option><option value="humanoid">Posed Humanoid</option><option value="creature">Creature / Limb</option><option value="ooze">Ooze / Soft Body</option><option value="chain">Flexible Chain</option></select></label>
+ <label>Rig type <select data-pose="rig"><option value="auto">Auto Detect</option><option value="humanoid">Posed Humanoid</option><option value="crouched">Crouched biped</option><option value="spider">Spider / Eight legs</option><option value="crab">Crab Folk</option><option value="creature">Creature / Limb</option><option value="ooze">Ooze / Soft Body</option><option value="chain">Flexible Chain</option></select></label>
  <div class="poseButtons"><button data-action="guide">Auto Rig</button><button data-action="manual">Place Joints</button></div>
  <button data-action="rebake">Edit Skeleton</button>
+ <label class="rigJointRow" hidden>Joint <span data-pose="jointHost"></span></label>
+ <div class="poseButtons"><button data-action="refitLimb" hidden>Refit Limb</button><button data-action="influence" hidden>Joint Influence</button><button data-action="testBend" hidden>Test Bend</button></div>
+ <label>Tail <select data-pose="tailHint"><option value="auto">Auto detect</option><option value="none">No tail</option></select></label>
  <div class="poseButtons"><button data-action="loadRig">Open Rig</button><button data-action="saveRig">Save Rig</button></div><input type="file" data-pose="rigFile" accept=".json" hidden>
  <fieldset hidden><legend>Joint rotation</legend><small class="poseSliderHint"></small>
  <label>X <input data-pose="rx" type="range" min="-75" max="75" value="0"><output>0°</output></label>
@@ -6253,7 +6256,10 @@ posePanel.innerHTML=`<summary></summary>
  <button type="button" data-rig-answer="creature">Four legs</button>
  <button type="button" data-rig-answer="ooze">One compact body</button>
  <button type="button" data-rig-answer="chain">One flexible chain</button>
- <button type="button" data-rig-answer="other">More legs / other</button>
+ <button type="button" data-rig-answer="crouched">Crouched biped</button>
+ <button type="button" data-rig-answer="spider">Eight legs</button>
+ <button type="button" data-rig-answer="crab">Claws and legs</button>
+ <button type="button" data-rig-answer="parts">Review mesh parts</button>
  </div></fieldset>
  <p class="poseStatus" role="status"></p>
  <button hidden data-action="save"></button>
@@ -6263,14 +6269,19 @@ meshPartsPanel.className='section96 posePanel';meshPartsPanel.hidden=true;
 meshPartsPanel.innerHTML=`<summary></summary><div class="poseContent">
  <div class="poseLayerRows" aria-label="Mesh part layers"></div>
  <div class="poseButtons"><button data-action="part">Pick Mesh Part</button><button hidden data-action="hide"></button><button hidden data-action="rigid"></button><button hidden data-action="restore"></button></div>
+ <label class="anatomyPartRole" hidden>Selected part <select data-pose="partRole">
+ <option value="auto">Auto classify</option><option value="body">Body or limb</option><option value="tail">Tail</option>
+ <option value="head">Horn / head detail</option><option value="cape">Cape / clothing</option><option value="prop">Held object</option>
+ </select></label>
  <p class="meshPartStatus" role="status"></p>
 </div>`;
 Qt('panel').append(posePanel,meshPartsPanel);
 header94(meshPartsPanel.firstElementChild,'Mesh Parts','Identify, select and hide parts','M12 3l8 4-8 4-8-4z M4 11l8 4 8-4 M4 15l8 4 8-4');
 header94(posePanel.firstElementChild,'Pose & Animate','Fit joints and preview movement','M12 3l8 4v10l-8 4-8-4V7z M8 14l4-6 4 6-4 3z M12 8V3 M8 14l-4 3m12-3 4 3');
 const poseJointSelection=document.createElement('select');
+posePanel.querySelector('[data-pose=jointHost]').append(poseJointSelection);
 
-const poseField=name=>name==='joint'?poseJointSelection:posePanel.querySelector('[data-pose="'+name+'"]');
+const poseField=name=>name==='joint'?poseJointSelection:(posePanel.querySelector('[data-pose="'+name+'"]')||meshPartsPanel.querySelector('[data-pose="'+name+'"]'));
 const poseButton=name=>posePanel.querySelector(`[data-action="${name}"]`)||meshPartsPanel.querySelector(`[data-action="${name}"]`);
 for(const [key,path] of Object.entries({guide:'M5 4h4M5 4v4m14-4h-4m4 0v4M5 20h4m-4 0v-4m14 4h-4m4 0v-4M12 7l4 5-4 5-4-5z',manual:'M12 3v5m0 8v5M3 12h5m8 0h5 M12 8l4 4-4 4-4-4z',rebake:'M4 20h16 M6 16l1-4L17 2l4 4-10 10z M14 5l4 4',loadRig:'M2 6h8l2 2h10v13H2z',saveRig:'M4 3h13l3 3v15H4z M8 3v6h8V3',part:'M4 4h16v16H4z M4 4l8 8 8-8 M12 12v8'})){
  const button=poseButton(key);iconButton9(button,button.textContent,path);
@@ -6279,8 +6290,10 @@ const rigAnatomyPrompt=posePanel.querySelector('.rigAnatomyPrompt');
 for(const button of rigAnatomyPrompt.querySelectorAll('button')){
  button.onclick=()=>{
   const answer=button.dataset.rigAnswer;
-  if(answer==='other'){
-   poseStatus('Orbit needs a dedicated rig for this limb layout.');
+  if(answer==='parts'){
+   meshPartsPanel.open=true;
+   meshPartsPanel.scrollIntoView({block:'nearest'});
+   meshPartStatus('Select a part to mark it as a limb, tail, horn, cape or held object.');
    return;
   }
   poseField('rig').value=answer;
@@ -6300,7 +6313,19 @@ const poseDefs=[
 ];
 const mainPoseJoints=13;
 const chainOrder=[0,13,1,14,2,15,3,4,5,19,16,6,7,8,17,9,10,21,20,18,11,12,22];
+const eightLimbs=Array.from({length:8},(_,i)=>[i*3+2,i*3+3,i*3+4]);
+const radialRigChains={spider:eightLimbs,crab:eightLimbs};
+function radialProfile(label,claws){
+ const labels={0:'Body',1:'Head'};
+ for(const [i,chain] of eightLimbs.entries()){
+  const name=claws&&i<2?(i===0?'Left Claw':'Right Claw'):'Leg '+(i+1-(claws?2:0));
+  chain.forEach((joint,part)=>{labels[joint]=name+' '+['Base','Bend','Tip'][part];});
+ }
+ return {label,labels,main:[0,1,...eightLimbs.flat()],detail:[]};
+}
 const rigProfiles={
+ spider:radialProfile('Spider / Eight legs',false),
+ crab:radialProfile('Crab Folk',true),
  chain:{label:'Flexible Chain',labels:Object.fromEntries(chainOrder.map((id,i)=>[id,i===0?'Root':'Chain '+i])),main:chainOrder,detail:[]},
  humanoid:{label:'Posed Humanoid',labels:{}},
  creature:{label:'Creature / Limb',labels:{0:'Rear Body',1:'Front Body',3:'Left Foreleg',4:'Left Foreleg Elbow',5:'Left Front Paw',6:'Right Foreleg',7:'Right Foreleg Elbow',8:'Right Front Paw',9:'Left Hind Knee',17:'Left Hind Hip',18:'Right Hind Hip',10:'Left Rear Paw',11:'Right Hind Knee',12:'Right Rear Paw',14:'Neck',20:'Tail Middle',21:'Tail Base',22:'Tail Tip'},detail:[14,17,18,21,20,22]},
@@ -6596,8 +6621,9 @@ function fitCreatureGuide(mesh){
  };
  const layout={0:[-.25,.62],1:[.21,.65],2:[.40,.85],14:[.29,.73],17:[-.26,.56,-.25],18:[-.26,.56,.25]};
  const rear=samples.filter(p=>p.clone().sub(center).dot(direction)<-.26*length&&p.y>bounds.min.y+size.y*.27);
- const hasTail=rear.some(p=>p.clone().sub(center).dot(direction)<-.43*length&&Math.abs(p.clone().sub(center).dot(side))<width*.25);
- if(hasTail||/\b(wolf|dragon|cat|lion|tiger|tail)\b/i.test(Ih.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[^a-z ]/gi,' '))){
+ const markedTail=poseLayers?.ordered.some(part=>part.visible&&part.anatomyRole==='tail');
+ const hasTail=markedTail||rear.some(p=>p.clone().sub(center).dot(direction)<-.43*length&&Math.abs(p.clone().sub(center).dot(side))<width*.25);
+ if(poseField('tailHint').value!=='none'&&(hasTail||/\b(wolf|dragon|cat|lion|tiger|tail)\b/i.test(Ih.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[^a-z ]/gi,' ')))){
   const tail=rear.filter(p=>Math.abs(p.clone().sub(center).dot(side))<width*.28);
   for(const [id,l,h] of [[21,-.29,.64],[20,-.40,.63],[22,-.48,.61]]){
    const target=point(l,h),near=tail.filter(p=>Math.abs(p.clone().sub(target).dot(direction))<length*.085);
@@ -6660,6 +6686,7 @@ function fitOozeGuide(mesh){
 
 const poseHierarchy=[0,13,1,14,2,15,3,4,5,19,16,6,7,8,17,9,10,21,20,18,11,12,22];
 const posePreviewTriangleLimit=1_000_000;
+const motionTriangleLimit=()=>activeRig==='crab'?1_050_000:posePreviewTriangleLimit;
 const poseJoints=poseDefs.map(()=>({point:null,angle:[0,0,0],rotation:pi.quaternion.clone().identity(),target:new N()}));
 function populateJointSelect(){
  const select=poseField('joint'),previous=select.value;
@@ -6730,6 +6757,7 @@ for(const [index,{marker}] of poseMarkers.entries()){
 }
 
 let poseMesh=null,poseBinding=null,posePick='',poseIdle=null,idleResume=null,editingSkeleton=false,skeletonDirty=false,rigJob=0;
+let jointInfluence=false,testBendJoint=-1,jointInfluenceMesh=null;
 let poseLayers=null,poseParts=null,posePart=-1,poseHighlights=null,poseRigid=null;
 const autoRigReview=new Set();
 const hasPoseJoints=()=>poseJoints.some(j=>j.point);
@@ -6739,6 +6767,17 @@ function setPosePick(mode){
 }
 function syncPoseControls(){
  const joint=poseJoints[activePoseJoint()];
+ posePanel.querySelector('.rigJointRow').hidden=!hasPoseJoints();
+ const part=poseLayers?.components.get(posePart);
+ const partRole=poseField('partRole');
+ partRole.closest('label').hidden=!part||part===poseLayers?.body;
+ partRole.disabled=Boolean(poseBinding&&!editingSkeleton);
+ partRole.value=part?.anatomyRole||'auto';
+ poseButton('refitLimb').hidden=!editingSkeleton||!selectedRigLimb()?.length;
+ for(const key of ['influence','testBend'])poseButton(key).hidden=!poseBinding||editingSkeleton||Boolean(poseIdle);
+ poseButton('influence').setAttribute('aria-pressed',String(jointInfluence));
+ poseButton('testBend').setAttribute('aria-pressed',String(testBendJoint>=0));
+ poseButton('testBend').disabled=!joint?.point;
  const idlePreset=poseField('idlePreset');
  const animal=['animalBreath','sniff','paw','tail'],soft=['ripple','settle','oozeSway'];
  for(const option of idlePreset.options){
@@ -6760,7 +6799,7 @@ function syncPoseControls(){
   rigid:posePart<0||!joint.point||Boolean(poseBinding),part:!pi.visible||Boolean(poseIdle),hide:posePart<0,restore:!poseLayers?.ordered.some(part=>!part.visible),save:!pi.visible
  };
  for(const [key,value] of Object.entries(disabled))poseButton(key).disabled=value;
- for(const [mode,label] of [['idle','Idle'],['walk','Walk']]){
+ for(const [mode,label] of [['idle','Idle'],['walk',radialRigChains[activeRig]?'Crawl':'Walk']]){
   const playing=poseIdle?.mode===mode;
   poseButton(mode).textContent=(playing?'Stop ':'Preview ')+label;
   poseButton(mode).setAttribute('aria-pressed',String(playing));
@@ -6780,6 +6819,8 @@ function clearPoseHighlight(){
 }
 function resetPoseProject(restore=false,keepParts=false){
  rigAnatomyPrompt.hidden=true;
+ stopJointInspection();
+ if(!keepParts)poseField('tailHint').value='auto';
  endGpuIdle();
  if(restore&&poseBinding?.geometry===pi.geometry){
   const {position,normal}=pi.geometry.attributes;
@@ -6802,7 +6843,7 @@ function resetPoseProject(restore=false,keepParts=false){
 }
 // Estimate landmarks in upright scene coordinates. Joint positions are stored in mesh space.
 function fitHumanoidGuide(mesh){
- const {up,right,anchors}=rigBodyFrame(mesh);
+ const {up,right,anchors}=mesh.crouched?{up:new N(0,1,0),right:scanRigOrbit(mesh).axis.clone()}:rigBodyFrame(mesh);
  const forward=new N().crossVectors(right,up).normalize();
  const relative=point=>new N(point.dot(right),point.dot(up),point.dot(forward));
  const worldBounds=new Vn().setFromPoints(mesh.samples.map(relative));
@@ -6859,7 +6900,7 @@ function fitHumanoidGuide(mesh){
   const shoulderPatch=shoulderBand.filter(p=>Math.abs(p[0]-shoulderX)<.085);
   const shoulder=[shoulderX,median(shoulderPatch,1,.72),median(shoulderPatch,2,coreDepth)];
   const contact=grips.get(side)?.grip;
-  const arm=samples.filter(p=>p[1]>.34&&p[1]<.86&&distance(p)>shoulderDistance+.025);
+  const arm=samples.filter(p=>p[1]>(mesh.crouched?.07:.34)&&p[1]<.86&&distance(p)>shoulderDistance+.025);
   const reach=arm.length>=8?quantile(arm.map(distance),.91):shoulderDistance+.17;
   const outer=arm.filter(p=>distance(p)>reach-(reach-shoulderDistance)*.30);
   const estimate=[median(outer,0,mid+side*Math.min(.46,shoulderDistance+.13)),median(outer,1,.45),median(outer,2,coreDepth)];
@@ -6971,7 +7012,7 @@ function startPoseGuide(suggest,keepAnchors=false,background=false,compare=null)
  completePoseGuide(mesh,choice,suggest,compare);
 }
 // Check model-space coordinates so a joint can be validated from any camera angle.
-function validateAutomaticJoints(){
+function validateAutomaticJoints(only=null){
  const geometry=pi.geometry,position=geometry.attributes.position,index=geometry.index;
  const tree=buildMeshPickingIndex(position,index);
  const triangle=new Gn(),ray=new oi();
@@ -7045,7 +7086,7 @@ function validateAutomaticJoints(){
  const delta=new N(),sideAxis=new N(),midpoint=new N(),inward=new N();
  let corrected=0;
  for(const [jointIndex,joint] of poseJoints.entries()){
-  if(!joint.point||inside(joint.point))continue;
+  if((only&&!only.has(jointIndex))||!joint.point||inside(joint.point))continue;
   const counterpart=estimated[opposite.get(jointIndex)];
   if(counterpart){
    midpoint.copy(joint.point).lerp(counterpart,.5);
@@ -7094,9 +7135,10 @@ function validateAutomaticJoints(){
   corrected++;
  }
  // A knee or elbow can sit on the mesh while the bone itself crosses empty space.
- const distalBones=activeRig==='humanoid'?[4,5,7,8,9,10,11,12]:
-  activeRig==='creature'?[4,5,7,8,9,10,11,12]:[];
+ const distalBones=radialRigChains[activeRig]?.flatMap(chain=>chain.slice(1))??
+  (activeRig==='humanoid'||activeRig==='creature'?[4,5,7,8,9,10,11,12]:[]);
  for(const index of distalBones){
+  if(only&&!only.has(index))continue;
   const point=poseJoints[index].point,parent=poseJoints[activePoseParent(index)]?.point;
   if(!point||!parent)continue;
   let unsupported=0;
@@ -7108,7 +7150,8 @@ function validateAutomaticJoints(){
  return corrected;
 }
 function completePoseGuide(mesh,choice,suggest,compare){
- const [kind,reason]=choice==='auto'?detectRig(mesh):[choice,'manual selection'];
+ const [kind,reason]=choice==='auto'?detectRig(mesh):[choice==='crouched'?'humanoid':choice,'manual selection'];
+ mesh.crouched=choice==='crouched';
  if(!kind){
   rigAnatomyPrompt.hidden=!suggest||document.body.dataset.workspace!=='pose';
   poseStatus(reason+'.');
@@ -7118,7 +7161,14 @@ function completePoseGuide(mesh,choice,suggest,compare){
  activeRig=kind;populateJointSelect();previewedRigGeometry=pi.geometry;
  for(const [i,{marker}] of poseMarkers.entries()){marker.setAttribute('aria-label',rigName(i));}
  if(suggest){
-  const traced=({humanoid:fitHumanoidGuide,creature:fitCreatureGuide,ooze:fitOozeGuide,chain:fitChainGuide})[kind](mesh);
+  const radial=Boolean(radialRigChains[kind]);
+  const traced=radial?fitRadialGuide(mesh,kind):({humanoid:fitHumanoidGuide,creature:fitCreatureGuide,ooze:fitOozeGuide,chain:fitChainGuide})[kind](mesh);
+  if(radial&&traced<8){
+   poseJoints.forEach(joint=>{joint.point=null;});
+   rigAnatomyPrompt.hidden=false;
+   poseStatus('Could not find eight separate limb directions. Try the anatomy options or place joints manually.');
+   renderPoseLayers();syncPoseControls();gi=true;return;
+  }
   if(kind==='chain'&&traced<2){poseStatus('Chain fit failed: insufficient geometry.');renderPoseLayers();syncPoseControls();return;}
   const corrected=validateAutomaticJoints();
   // Pilot binds its own fallback rig after auto detection.
@@ -7136,7 +7186,8 @@ function completePoseGuide(mesh,choice,suggest,compare){
  renderPoseLayers();syncPoseControls();gi=true;
 }
 function activePoseParent(i){
- const parentOf=index=>activeRig==='chain'?(chainOrder[chainOrder.indexOf(index)-1]??-1):activeRig==='creature'&&index===21?0:activeRig==='creature'&&index===20?21:activeRig==='creature'&&index===22?20:poseDefs[index][1];
+ const radial=radialRigChains[activeRig];
+ const parentOf=index=>radial?(index===0?-1:index===1?0:(index-2)%3===0?(activeRig==='crab'&&index<8?1:0):index-1):activeRig==='chain'?(chainOrder[chainOrder.indexOf(index)-1]??-1):activeRig==='creature'&&index===21?0:activeRig==='creature'&&index===20?21:activeRig==='creature'&&index===22?20:poseDefs[index][1];
  let parent=parentOf(i);
  while(parent>=0&&!poseJoints[parent].point)parent=parentOf(parent);
  return parent;
@@ -7144,6 +7195,7 @@ function activePoseParent(i){
 function bindPoseMesh(){
  const geometry=pi.geometry;
  const position=geometry.getAttribute('position');
+ applyAnatomyAttachments();
  const roots=poseLayers?.roots,sourceIndex=poseLayers?poseLayers.originalIndex:geometry.index;
  if(poseLayers)classifyMeshParts(poseLayers.ordered,poseLayers.body);
 
@@ -7429,6 +7481,8 @@ function addUpperArmFlex(matrix,i){
 }
 
 function idleRigAngles(i,wave,shift,amount,seconds,preset=poseField('idlePreset').value){
+ if(radialRigChains[activeRig])return i===1?[wave*4*amount,shift*2*amount,0]:
+  activeRig==='crab'&&(i===3||i===6)?[0,Math.sin(seconds*1.4+(i===3?0:1.3))*11*amount,0]:[0,0,0];
  if(activeRig==='chain'){const k=chainOrder.indexOf(i);return k>0?[Math.sin(seconds*2-k*.55)*3*amount,0,Math.sin(seconds*1.6-k*.45)*2*amount]:[0,0,0];}
  if(activeRig==='ooze'){
   if(preset==='settle'){
@@ -7628,13 +7682,14 @@ function applyPoseFrame(seconds=null,refreshBounds=true){
  const calculate=()=>{
 
  flexAmount.fill(0);
- for(const i of poseHierarchy){
+ for(const i of radialRigChains[activeRig]?[0,1,...radialRigChains[activeRig].flat()]:poseHierarchy){
   const j=poseJoints[i];if(!j.point)continue;
   const parent=poseJoints[activePoseParent(i)];
   const [x,y,z]=j.angle;
+  const inspection=i===testBendJoint&&seconds===null?20:0;
   const [rx,ry,rz]=channels[i],motionScale=motionGuardScales[motionRegionByJoint[i]];
-  poseEuler.set((x+rx*motionScale)*Math.PI/180,(y+ry*motionScale)*Math.PI/180,(z+rz*motionScale)*Math.PI/180,'XYZ');
-  if(!elbowMotion(i,x+rx*motionScale))poseDelta.setFromEuler(poseEuler);
+  poseEuler.set((x+inspection+rx*motionScale)*Math.PI/180,(y+ry*motionScale)*Math.PI/180,(z+rz*motionScale)*Math.PI/180,'XYZ');
+  if(!elbowMotion(i,x+inspection+rx*motionScale))poseDelta.setFromEuler(poseEuler);
  if(gaitRotations.has(i))poseDelta.multiply(gaitRotations.get(i));
   if(parent){
    j.rotation.copy(parent.rotation).multiply(poseDelta);
@@ -7677,7 +7732,7 @@ function applyPoseFrame(seconds=null,refreshBounds=true){
   motionGuardScales[i]+=(motionGuardTargets[i]-motionGuardScales[i])*(motionGuardTargets[i]<motionGuardScales[i]?.46:.16);
  calculate();
  if(idleMaterials){Dn.shadowMap.needsUpdate=true;return;}
- const restFrame=seconds===null&&!pilot&&poseJoints.every(j=>j.angle.every(v=>v===0));
+ const restFrame=seconds===null&&!pilot&&testBendJoint<0&&poseJoints.every(j=>j.angle.every(v=>v===0));
  if(restFrame){positions.array.set(rest);normal.array.set(normals);}
  for(let v=0;!restFrame&&v<positions.count;v++){
   const k=v*3;
@@ -7686,6 +7741,7 @@ function applyPoseFrame(seconds=null,refreshBounds=true){
  }
  positions.needsUpdate=true;normal.needsUpdate=true;
  if(refreshBounds){geometry.computeBoundingBox();geometry.computeBoundingSphere();}
+ if(jointInfluence)drawJointInfluence();
  gi=true;
 }
 function drawPoseSkeleton(){
@@ -7693,6 +7749,7 @@ function drawPoseSkeleton(){
  if(poseSvg.style.display==='none')return;
  pi.updateWorldMatrix(true,false);
  const project=j=>project25(pi.localToWorld((poseBinding&&!editingSkeleton?j.target:j.point).clone()));
+ const highlighted=posePick==='limb'?selectedRigLimb():null;
  poseMarkers.forEach(({line,marker},i)=>{
   const j=poseJoints[i];
   const visible=j.point&&jointInPicker(i);
@@ -7703,6 +7760,7 @@ function drawPoseSkeleton(){
   if(!j.point)return;
   const [x,y]=project(j);marker.setAttribute('cx',x);marker.setAttribute('cy',y);
   marker.classList.toggle('active',i===activePoseJoint());
+  line.classList.toggle('limb-refit',Boolean(highlighted?.includes(i)&&highlighted.includes(parentIndex)));
   marker.classList.toggle('needs-review',autoRigReview.has(i));
   marker.setAttribute('aria-label',rigName(i)+(autoRigReview.has(i)?' (check placement)':''));
   if(visibleParent){const [px,py]=project(visibleParent);line.setAttribute('x1',px);line.setAttribute('y1',py);line.setAttribute('x2',x);line.setAttribute('y2',y);}
@@ -7718,7 +7776,25 @@ function tickPose(now){
  if(orbit60Playing||!poseIdle.frame||now-poseIdle.frame>=(pi.geometry.attributes.position.count>1_200_000?28:14)){poseIdle.frame=now;applyPoseFrame(poseIdle.seconds,false);}
 
 }
-poseField('joint').onchange=()=>{syncPoseControls();gi=true;};
+poseField('joint').onchange=()=>{
+ if(posePick==='limb')setPosePick('');
+ if(testBendJoint>=0){testBendJoint=-1;applyPoseFrame();}
+ syncPoseControls();
+ if(jointInfluence)drawJointInfluence();
+ gi=true;
+};
+poseButton('refitLimb').onclick=()=>{
+ if(posePick==='limb'){setPosePick('');gi=true;return;}
+ setPosePick('limb');gi=true;
+ poseStatus('Click the correct location for '+rigName(activePoseJoint())+' on the mesh.');
+};
+poseButton('influence').onclick=()=>{
+ jointInfluence=!jointInfluence;drawJointInfluence();syncPoseControls();gi=true;
+};
+poseButton('testBend').onclick=()=>{
+ testBendJoint=testBendJoint>=0?-1:activePoseJoint();
+ applyPoseFrame();syncPoseControls();
+};
 for(const [i,name] of ['rx','ry','rz'].entries()){
  poseField(name).oninput=e=>{
   const slider=e.target,value=+slider.value;
@@ -7741,7 +7817,7 @@ poseButton('manual').onclick=()=>{
   poseField('joint').value=String(next);setPosePick('joint');poseStatus('Click '+rigName(next).toLowerCase()+' on the model.');
  }else startPoseGuide(false);
 };
-poseButton('zero').onclick=()=>{endGpuIdle();poseIdle=null;poseJoints.forEach(j=>{j.angle=[0,0,0];});applyPoseFrame();syncPoseControls();};
+poseButton('zero').onclick=()=>{endGpuIdle();poseIdle=null;testBendJoint=-1;poseJoints.forEach(j=>{j.angle=[0,0,0];});applyPoseFrame();syncPoseControls();};
 function finishManualPose(){
  const main=rigMain().filter(i=>poseJoints[i].point);
  if(activeRig==='humanoid'){
@@ -7777,6 +7853,7 @@ poseButton('rebake').onclick=()=>{
   return;
  }
  rigJob++;
+ stopJointInspection();
  if(poseIdle?.mode==='walk')stopPoseIdle();
  else if(poseIdle)pausePoseIdle();
  if(poseBinding){
@@ -7790,6 +7867,7 @@ poseButton('rebake').onclick=()=>{
 };
 let posePreviewPixelRatio=null;
 function walkPreviewLegs(){
+ if(radialRigChains[activeRig])return completeWalkLegs(activeRig==='crab'?eightLimbs.slice(2):eightLimbs);
  if(activeRig==='humanoid')return completeWalkLegs([[17,9,10],[18,11,12]]);
  if(activeRig==='creature')return completeWalkLegs([[3,4,5],[6,7,8],[17,9,10],[18,11,12]]);
  return null;
@@ -7799,18 +7877,23 @@ function completeWalkLegs(chains){
 }
 function walkPreviewAngles({legs,axis},seconds,amount){
  const angles=poseJoints.map(()=>[0,0,0]);
- const offsets=legs.length===4?[0,.5,.75,.25]:[0,.5];
+ const offsets=legs.length===4?[0,.5,.75,.25]:legs.map((_,index)=>index%2*.5);
  for(const [index,[hip,knee,ankle]] of legs.entries()){
   const phase=(seconds/1.25+offsets[index])%1;
   const swing=Math.sin(phase*2*Math.PI);
   const lift=Math.max(0,swing);
+  const radial=legs.length>4;
+  const outward=radial?poseJoints[ankle].point.clone().sub(poseJoints[hip].point):null;
+  const legAxis=radial?new N(-outward.y,outward.x,0).normalize().toArray():axis;
+  const stride=radial?.53:1;
   for(const [joint,degrees] of [[hip,24*Math.cos(phase*2*Math.PI)],[knee,32*lift],[ankle,-14*lift]]){
-   angles[joint]=axis.map(component=>component*degrees*amount);
+   angles[joint]=legAxis.map(component=>component*degrees*amount*stride);
   }
  }
  return angles;
 }
 function beginPoseIdle(seconds=0,mode='idle',walk=null){
+ const wasBending=testBendJoint>=0;stopJointInspection();if(wasBending)applyPoseFrame();
  startGpuIdle();poseIdle={start:performance.now(),last:0,seconds,mode,walk};
  posePreviewPixelRatio=Dn.getPixelRatio();
  if(posePreviewPixelRatio>1)Dn.setPixelRatio(Math.max(1,posePreviewPixelRatio*.72));
@@ -7821,8 +7904,8 @@ for(const mode of ['idle','walk']){
   const wasPlaying=poseIdle?.mode===mode;
   stopPoseIdle();
   if(!wasPlaying){
-   if(pi.geometry.attributes.position.count>posePreviewTriangleLimit*3){
-    poseStatus('Motion previews support up to 1,000,000 triangles. Joint posing is available on this mesh.');
+   if(pi.geometry.attributes.position.count>motionTriangleLimit()*3){
+    poseStatus('Motion previews support up to '+motionTriangleLimit().toLocaleString()+' triangles. Joint posing is available on this mesh.');
    }else if(mode==='walk'){
     const legs=walkPreviewLegs();
     if(legs){
@@ -7831,7 +7914,7 @@ for(const mode of ['idle','walk']){
      const axis=new N(-forward.y,forward.x,0);
      if(axis.lengthSq()<1e-8)axis.set(1,0,0);
      beginPoseIdle(0,mode,{legs,axis:axis.normalize().toArray()});
-     poseStatus('Walk preview plays in place.');
+     poseStatus(radialRigChains[activeRig]?'Crawl preview plays in place.':'Walk preview plays in place.');
     }
    }else beginPoseIdle();
   }
@@ -7848,7 +7931,7 @@ function freezePoseFrame(){
  const angles=channels.map((channel,i)=>channel.map(angle=>angle*motionGuardScales[motionRegionByJoint[i]]));
  endGpuIdle();poseIdle=null;
  poseJoints.forEach((joint,i)=>angles[i].forEach((delta,axis)=>joint.angle[axis]+=delta));
- applyPoseFrame();syncPoseControls();poseStatus((mode==='walk'?'Walk':'Idle')+' frame held as a static pose.');
+ applyPoseFrame();syncPoseControls();poseStatus((mode==='walk'?(radialRigChains[activeRig]?'Crawl':'Walk'):'Idle')+' frame held as a static pose.');
 }
 poseButton('freeze').onclick=freezePoseFrame;
 poseButton('save').onclick=()=>{freezePoseFrame();export175();poseStatus('Exported the current pose as STL.');};
@@ -8168,6 +8251,19 @@ function refreshLayerAttachments(){
  poseRigid=poseLayers?.attachments.size?Int8Array.from(poseLayers.roots,id=>poseLayers.attachments.get(id)??-1):null;
 }
 
+poseField('partRole').onchange=()=>{
+ const part=poseLayers?.components.get(posePart);
+ if(!part||part===poseLayers.body)return;
+ const role=poseField('partRole').value;
+ if(part.autoFit===undefined)part.autoFit=part.fit;
+ part.anatomyRole=role==='auto'?undefined:role;
+ part.fit=role==='auto'?part.autoFit:role==='body'||role==='tail';
+ poseLayers.attachments.delete(part.id);
+ applyAnatomyAttachments();
+ skeletonDirty=Boolean(poseBinding);
+ renderPoseLayers();syncPoseControls();
+ meshPartStatus(part.fit?'Included in the next Auto Rig fit.':'Excluded from landmark fitting. Applied during binding.');
+};
 poseButton('part').onclick=()=>{
  if(posePick==='part'){setPosePick('');meshPartStatus('');return;}
  if(!ensurePoseLayers())return;
@@ -8195,12 +8291,13 @@ poseButton('restore').onclick=()=>{
 Dn.domElement.addEventListener('pointerdown',event=>{
  if(!posePick||event.button!==0||document.body.dataset.workspace!=='pose')return;
  event.preventDefault();event.stopImmediatePropagation();
- const hit=modelHit11(event,true,posePick==='part',posePick==='joint');
+ const hit=modelHit11(event,true,posePick==='part',posePick==='joint'||posePick==='limb');
  if(!hit){poseStatus('Click directly on the model surface.');return;}
  if(posePick==='part'){
   posePart=poseParts.roots[hit.face];drawPosePart();setPosePick('');renderPoseLayers();
   meshPartStatus('Part selected · '+poseParts.sizes.get(posePart).toLocaleString()+' triangles.');return;
  }
+ if(posePick==='limb'){refitSelectedLimb(hit);return;}
  const index=activePoseJoint();poseJoints[index].point=hit;
  const next=rigMain().find(i=>!poseJoints[i].point);
  if(next!==undefined){
@@ -8218,6 +8315,7 @@ orbit56Workspace=function(mode){
  const previous=document.body.dataset.workspace;
  if(poseIdle&&!canPlayIdle(mode))pausePoseIdle();
  if(previous==='pose'&&mode!=='pose'){
+  const wasBending=testBendJoint>=0;stopJointInspection();if(wasBending)applyPoseFrame();
   setPosePick('');clearPoseHighlight();posePart=-1;
  }
  switchWorkspacePose(mode);
@@ -8242,11 +8340,11 @@ function rigMeshFingerprint(buffer){
  return bytes.length+':'+(hash>>>0).toString(16);
 }
 function serializeOrbitMeshParts(){
- return poseLayers?poseLayers.ordered.map(part=>({id:part.id,name:part.name,customName:Boolean(part.customName),fit:part.fit,visible:part.visible,joint:poseLayers.attachments.get(part.id)??null})):[];
+ return poseLayers?poseLayers.ordered.map(part=>({id:part.id,name:part.name,customName:Boolean(part.customName),fit:part.fit,visible:part.visible,role:part.anatomyRole,joint:poseLayers.attachments.get(part.id)??null})):[];
 }
 function serializeOrbitRig(){
  const settings={};
- for(const key of ['blend','speed','amount','idlePreset','motionGuard']){
+ for(const key of ['blend','speed','amount','idlePreset','motionGuard','tailHint']){
   const field=poseField(key);if(field)settings[key]=field.type==='checkbox'?field.checked:field.value;
  }
  return {format:'orbit-rig',version:1,mesh:loadedRigMesh,profile:activeRig,bound:!!poseBinding&&!skeletonDirty,
@@ -8268,6 +8366,7 @@ function restoreOrbitMeshParts(parts){
   if(typeof row.name==='string'&&(row.customName===true||(row.customName===undefined&&!/^(Main Body|(?:Possible Weapon|Part|Accessory) \d+)$/.test(row.name)))){
    part.name=row.name.slice(0,60);part.customName=true;
   }
+  if(['body','tail','head','cape','prop'].includes(row.role)){part.autoFit=part.fit;part.anatomyRole=row.role;}
   if(typeof row.fit==='boolean')part.fit=row.fit;
   if(typeof row.visible==='boolean')part.visible=row.visible;
   if(Number.isInteger(row.joint)&&poseJoints[row.joint]?.point)layers.attachments.set(part.id,row.joint);
@@ -8301,7 +8400,7 @@ async function openOrbitRig(file,reportError=false){
    poseJoints[i].point=new N(...joint.point);
    poseJoints[i].angle=joint.angle.map(value=>Math.max(-360,Math.min(360,value)));
   }
-  for(const key of ['blend','speed','amount','idlePreset','motionGuard']){
+  for(const key of ['blend','speed','amount','idlePreset','motionGuard','tailHint']){
    const field=poseField(key),saved=data.settings?.[key];
    const value=key==='idlePreset'?({alert:'scout',relaxed:'breath'}[saved]??saved):saved;
    if(key==='amount'&&Number(saved)>125)field.max=144;
@@ -8423,6 +8522,7 @@ canvas.posePicking{cursor:crosshair!important}
 #panel .guardNote:empty{display:none}
 #panel .jointViews{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 #panel .posePartGroup{display:flex;gap:5px;align-items:center;color:#a3e0d1;margin:0}
+.poseSkeleton line.limb-refit{stroke:#59ebc9;stroke-width:4px}
 .poseSkeleton circle.needs-review{stroke:#ffb84f;stroke-width:3px}
 #panel .jointDragTip{color:#adbfcb;line-height:1.35}
 #panel .poseContent select{margin-top:3px}

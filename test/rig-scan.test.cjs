@@ -159,3 +159,23 @@ test('persistent floor supports settle a fit only when body proportions agree', 
   assert.equal(rigAnatomyChoice(candidates, single, .55, 0, .82).preferred, 'ooze');
   assert.equal(rigAnatomyChoice(candidates, single, 1.2).preferred, null);
 });
+
+test('radial fitting preserves eight independent limb directions', () => {
+  const { radialLimbGuides } = require('../scripts/rig-scan.cjs');
+  const points = [];
+  for (let limb = 0; limb < 8; limb++) {
+    const angle = (limb + .25) * Math.PI / 4;
+    for (const radius of [.34, .42, .61, .72, .90, 1]) {
+      points.push([Math.cos(angle) * radius, .5 - radius * .3, Math.sin(angle) * radius]);
+    }
+  }
+  const guides = radialLimbGuides(points, [0, .5, 0], 1);
+  assert.equal(guides.length, 8);
+  for (const [index, guide] of guides.entries()) {
+    const [root, knee, tip] = guide;
+    const radius = ([x, , z]) => Math.hypot(x, z);
+    assert.ok(radius(root) < radius(knee) && radius(knee) < radius(tip));
+    const angle = (Math.atan2(tip[2], tip[0]) + 2 * Math.PI) % (2 * Math.PI);
+    assert.ok(Math.abs(angle / (Math.PI / 4) - index - .25) < .01);
+  }
+});

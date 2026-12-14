@@ -232,6 +232,45 @@ function quadrupedFitHeight(sections, height) {
   return height * Math.min(1, Math.max(0.65, deck + 0.13));
 }
 
+function radialLimbGuides(points, center, height, count = 8) {
+  const bins = 72;
+  const step = 2 * Math.PI / bins;
+  const samples = points.map(([x, y, z]) => {
+    const dx = x - center[0], dz = z - center[2];
+    return { point: [x, y, z], angle: (Math.atan2(dz, dx) + 2 * Math.PI) % (2 * Math.PI),
+      radius: Math.hypot(dx, dz) };
+  }).filter(sample => sample.point[1] <= center[1] + height * .33);
+  const maximum = Math.max(...samples.map(point => point.radius));
+  if (!(maximum > 0)) return [];
+  const envelope = new Float64Array(bins);
+  for (const sample of samples) {
+    const bin = Math.floor(sample.angle / step);
+    envelope[bin] = Math.max(envelope[bin], sample.radius);
+  }
+  const wrappedDistance = (a, b) => Math.min(Math.abs(a - b), bins - Math.abs(a - b));
+  const peaks = [];
+  for (const bin of Array.from(envelope.keys()).sort((a, b) => envelope[b] - envelope[a])) {
+    if (envelope[bin] < maximum * .20 || peaks.some(other => wrappedDistance(other, bin) < 4)) continue;
+    peaks.push(bin);
+    if (peaks.length === count) break;
+  }
+  const middle = points => [0, 1, 2].map(axis =>
+    points.reduce((sum, point) => sum + point[axis], 0) / points.length);
+  return peaks.sort((a, b) => a - b).flatMap(bin => {
+    const nearby = samples.filter(sample => wrappedDistance(sample.angle / step, bin + .5) <= 3);
+    const length = envelope[bin];
+    const guides = [.40, .68, .94].map(fraction => {
+      const target = length * fraction;
+      const band = nearby.filter(sample => Math.abs(sample.radius - target) <= length * .15);
+      if (band.length) return middle(band.map(sample => sample.point));
+      const closest = nearby.reduce((best, sample) =>
+        Math.abs(best.radius - target) <= Math.abs(sample.radius - target) ? best : sample);
+      return closest.point;
+    });
+    return [guides];
+  });
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs };
+  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides };
 }

@@ -55,7 +55,8 @@ function sampledRigMesh(){
   }
   if(points<65||margin<8)return`);
   edit('<button data-action="manual">Place Joints</button>', '<button data-action="manual">Place Joints</button><button data-action="compareRig" hidden>Compare rig</button>');
-  edit(" const [kind,reason]=choice==='auto'?detectRig(mesh):[choice,'manual selection'];", ` const [detected,report]=choice==='auto'?detectRig(mesh):[choice,'manual selection'];
+  edit(" const [kind,reason]=choice==='auto'?detectRig(mesh):[choice==='crouched'?'humanoid':choice,'manual selection'];\n mesh.crouched=choice==='crouched';", ` const [detected,report]=choice==='auto'?detectRig(mesh):[choice==='crouched'?'humanoid':choice,'manual selection'];
+ mesh.crouched=choice==='crouched';
  const kind=compare??detected,reason=compare?'Comparison guide. Check the joints before posing':report;
  const alternate=compare?detected:mesh.comparisonRig;
  const compareButton=poseButton('compareRig');
@@ -66,7 +67,7 @@ function sampledRigMesh(){
   edit(" ['Left Toes',10],['Right Toes',12]", " ['Left Toes',10],['Right Toes',12],['Tail Base',0],['Tail Middle',23],['Tail Tip',24]");
   edit("const rigDetail=()=>rigProfiles[activeRig].detail||poseDefs.slice(mainPoseJoints).map((_,i)=>mainPoseJoints+i);",
     "const rigDetail=()=>rigProfiles[activeRig].detail||poseDefs.slice(mainPoseJoints).map((_,i)=>mainPoseJoints+i).filter(i=>i<23||poseJoints[i].point);");
-  edit(' points.forEach((point,i)=>{\n  probe.set', ` const tail=scanBipedTail(samples,points[0],coreDepth,range.toArray());
+  edit(' points.forEach((point,i)=>{\n  probe.set', ` const tail=poseField('tailHint').value==='none'?[]:scanBipedTail(samples,points[0],coreDepth,range.toArray());
  points.push(...tail);
  points.forEach((point,i)=>{
   probe.set`);
@@ -86,7 +87,7 @@ function sampledRigMesh(){
  const [kind,points]=ranked[0],margin=points-ranked[1][1];`);
   edit("const report=candidates.map", "const report=ranked.map");
   edit('mesh.rigRanking={candidates,margin,features:', 'mesh.rigRanking={candidates:ranked,margin,ground,features:');
-  edit("if(kind==='arachnid')return", "if(raisedArachnid)return [null,'Several raised leg pairs detected. This model needs an eight-leg rig'];\n if(preferred)return [preferred,(raised?'Four leg tracks, including a raised paw':groundSupport===4?'Four persistent ground supports':groundSupport===2?'Two persistent ground supports':'One persistent ground support with matching body proportions')+' · '+report];\n if(kind==='arachnid')return");
+  edit("if(kind==='arachnid')return", "if(raisedArachnid)return ['spider','Several raised leg pairs detected'];\n if(preferred)return [preferred,(raised?'Four leg tracks, including a raised paw':groundSupport===4?'Four persistent ground supports':groundSupport===2?'Two persistent ground supports':'One persistent ground support with matching body proportions')+' · '+report];\n if(kind==='arachnid')return");
   edit('provisionalRig(candidates,mesh.rigRanking.features)', 'provisionalRig(ranked,mesh.rigRanking.features)');
   edit('const feet2=persistence(2),feet4=persistence(4),feet8=lower.length?lower.filter(x=>x>=6).length/lower.length:0;',
     'const feet2=ground.two,feet4=ground.four,feet8=ground.many;');
@@ -112,5 +113,7 @@ function sampledRigMesh(){
   &&largest.size.length()>overall*.65&&!largest.elongated;
  const body=(groundedCore?largest:null)??ordered.find(part=>substantial(part)&&part.bounds.min.z<floor+height*.36&&part.size.z>height*.35)
   ??ordered.find(substantial)`);
+  const review = fs.readFileSync(require.resolve('./rig-review-runtime.cjs'), 'ascii');
+  edit('function completePoseGuide(', review + '\nfunction completePoseGuide(');
   return source;
 };
