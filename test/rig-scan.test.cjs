@@ -123,3 +123,19 @@ test('a creature leg that crosses the centreline keeps its body attachment side'
   assert(legs.get(0).path.at(-1).x < 0);
   assert(legs.get(1).path.every(point => point.x > 0.2));
 });
+
+test('a broad, low mesh with recurring raised leg pairs needs an eight-leg rig', () => {
+  const candidates = [['creature', 89], ['arachnid', 61], ['humanoid', 25]];
+  const ground = { two: 0, three: 0, four: .86, many: .14 };
+  const sections = Array.from({ length: 31 }, (_, row) =>
+    row >= 8 && row < 21 ? Array.from({ length: 8 }, (_, i) => ({ x: i < 4 ? -1 : 1 })) : []);
+  const evidence = rigAnatomyChoice(candidates, ground, .31, 0, .69, sections);
+  assert.equal(evidence.raisedArachnid, true);
+});
+
+test('fragmented sections on a narrow animal do not trigger an eight-leg rig', () => {
+  const candidates = [['arachnid', 79], ['creature', 77], ['humanoid', 38]];
+  const ground = { two: 0, three: 0, four: 0, many: 1 };
+  const evidence = rigAnatomyChoice(candidates, ground, .43, 0, .48);
+  assert.equal(evidence.ranked[0][0], 'creature');
+});

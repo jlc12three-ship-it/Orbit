@@ -6935,7 +6935,7 @@ function validateAutomaticJoints(){
  const geometry=pi.geometry,position=geometry.attributes.position,index=geometry.index;
  const tree=buildMeshPickingIndex(position,index);
  const triangle=new Gn(),ray=new oi();
- const intersection=new N(),candidate=new N(),surface=new N(),normal=new N();
+ const intersection=new N(),candidate=new N(),surface=new N(),normal=new N(),insetPoint=new N();
  const directions=[new N(1,.371,.127),new N(.191,1,.413),new N(.287,.163,1)].map(axis=>axis.normalize());
  const epsilon=Math.max(geometry.boundingSphere.radius*1e-6,1e-9);
  const roots=poseLayers?.visibleRoots,components=poseLayers?.components;
@@ -6951,11 +6951,11 @@ function validateAutomaticJoints(){
   triangle.b.fromBufferAttribute(position,index?index.getX(corner+1):corner+1);
   triangle.c.fromBufferAttribute(position,index?index.getX(corner+2):corner+2);
  }
- function crossesOdd(point,direction){
+ function collectCrossings(point,direction,onlyPart){
   ray.set(point,direction);
   const intersections=new Map();
   visitMeshPickingIndex(tree,ray,face=>{
-   if(include(face)){
+   if(include(face)&&(onlyPart===undefined||(roots?.[face]??0)===onlyPart)){
     loadTriangle(face);
     if(ray.intersectTriangle(triangle.a,triangle.b,triangle.c,false,intersection)){
      const distance=intersection.distanceTo(point);
@@ -6968,8 +6968,11 @@ function validateAutomaticJoints(){
    }
    return Infinity;
   });
+  return intersections;
+ }
+ function crossesOdd(point,direction){
   const enclosed=new Set();
-  for(const [part,distances] of intersections){
+  for(const [part,distances] of collectCrossings(point,direction)){
    distances.sort((a,b)=>a-b);
    let count=0,last=-Infinity;
    for(const distance of distances){
@@ -6991,31 +6994,76 @@ function validateAutomaticJoints(){
   }
   return false;
  }
+ // Keep left and right retries on their fitted side before falling back to any face.
+ const estimated=poseJoints.map(joint=>joint.point?.clone());
+ const opposite=new Map();
+ if(activeRig==='humanoid'||activeRig==='creature'){
+  const pairs=[[3,6],[4,7],[5,8],[9,11],[10,12],[17,18]];
+  if(activeRig==='humanoid')pairs.push([15,16],[19,20],[21,22]);
+  for(const [left,right] of pairs){opposite.set(left,right);opposite.set(right,left);}
+ }
+ const delta=new N(),sideAxis=new N(),midpoint=new N(),inward=new N();
  let corrected=0;
  for(const [jointIndex,joint] of poseJoints.entries()){
   if(!joint.point||inside(joint.point))continue;
+  const counterpart=estimated[opposite.get(jointIndex)];
+  if(counterpart){
+   midpoint.copy(joint.point).lerp(counterpart,.5);
+   sideAxis.copy(joint.point).sub(counterpart).normalize();
+  }
   let nearest=-1,best=Infinity;
-  visitNearestMeshFaces(tree,joint.point,face=>{
-   if(!include(face))return Infinity;
-   loadTriangle(face);
-   triangle.closestPointToPoint(joint.point,candidate);
-   const gap=candidate.distanceToSquared(joint.point);
-   if(gap<best||(gap===best&&face<nearest)){
-    best=gap;nearest=face;surface.copy(candidate);
-   }
-   return best;
-  });
+  function findSurface(sameSide){
+   visitNearestMeshFaces(tree,joint.point,face=>{
+    if(!include(face))return Infinity;
+    loadTriangle(face);
+    triangle.closestPointToPoint(joint.point,candidate);
+    if(sameSide&&delta.subVectors(candidate,midpoint).dot(sideAxis)<-epsilon)return Infinity;
+    const gap=candidate.distanceToSquared(joint.point);
+    if(gap<best||(gap===best&&face<nearest)){
+     best=gap;nearest=face;surface.copy(candidate);
+    }
+    return best;
+   });
+  }
+  if(counterpart)findSurface(true);
+  if(nearest<0){
+   if(counterpart)autoRigReview.add(jointIndex);
+   findSurface(false);
+  }
   if(nearest<0){autoRigReview.add(jointIndex);continue;}
   loadTriangle(nearest);
   triangle.getNormal(normal);
+  const part=roots?.[nearest]??0;
   let inset=false;
   for(const side of [-1,1]){
-   candidate.copy(surface).addScaledVector(normal,side*epsilon*12);
-   if(inside(candidate)){inset=true;break;}
+   inward.copy(normal).multiplyScalar(side);
+   insetPoint.copy(surface).addScaledVector(inward,epsilon*12);
+   if(!inside(insetPoint))continue;
+   inset=true;
+   const distances=collectCrossings(insetPoint,inward,part).get(part);
+   if(distances?.length){
+    const depth=distances.reduce((min,distance)=>Math.min(min,distance),Infinity);
+    candidate.copy(insetPoint).addScaledVector(inward,Math.min(depth*.5,geometry.boundingSphere.radius*.06));
+    const sameSide=!counterpart||delta.subVectors(candidate,midpoint).dot(sideAxis)>=-epsilon;
+    if(sameSide&&inside(candidate))insetPoint.copy(candidate);
+   }
+   break;
   }
   if(!inset||Math.sqrt(best)>geometry.boundingSphere.radius*.18)autoRigReview.add(jointIndex);
-  joint.point.copy(inset?candidate:surface);
+  joint.point.copy(inset?insetPoint:surface);
   corrected++;
+ }
+ // A knee or elbow can sit on the mesh while the bone itself crosses empty space.
+ const distalBones=activeRig==='humanoid'?[4,5,7,8,9,10,11,12]:
+  activeRig==='creature'?[4,5,7,8,9,10,11,12]:[];
+ for(const index of distalBones){
+  const point=poseJoints[index].point,parent=poseJoints[activePoseParent(index)]?.point;
+  if(!point||!parent)continue;
+  let unsupported=0;
+  for(const fraction of [.25,.5,.75]){
+   if(!inside(candidate.copy(parent).lerp(point,fraction)))unsupported++;
+  }
+  if(unsupported>=2)autoRigReview.add(index);
  }
  return corrected;
 }

@@ -162,14 +162,21 @@ function traceCreatureLegs(sections,height){
  return legs;
 }
 
-function rigAnatomyChoice(candidates, ground, heightToLength, tracedLegs = 0) {
-  const arachnid = ground.many >= 0.57 && heightToLength <= 0.85;
+function rigAnatomyChoice(candidates, ground, heightToLength, tracedLegs = 0, breadthToLength = 1, sections = []) {
+  // A low spider may rest on four feet while its other legs are held above them.
+  const middle = sections.slice(8, 21);
+  const raisedPairs = middle.filter(row => row.length >= 8 && row.length <= 16 &&
+    row.filter(part => part.x < 0).length >= 3 && row.filter(part => part.x >= 0).length >= 3);
+  const broadLowBody = breadthToLength >= 0.62 && heightToLength <= 0.47;
+  const raisedArachnid = broadLowBody && raisedPairs.length >= 6;
+  const arachnid = raisedArachnid || (ground.many >= 0.57 && breadthToLength >= 0.62 && heightToLength <= 0.85);
   const ranked = candidates.filter(([kind]) => kind !== 'arachnid' || arachnid);
   const planted = ground.four >= 0.42 && ground.four > ground.two;
   const raised = ground.three >= 0.42 && ground.three > ground.two && tracedLegs === 4;
   const quadruped = planted || raised;
   return {
     ranked,
+    raisedArachnid,
     preferred: quadruped && ranked[0][0] !== 'arachnid' ? 'creature' : null,
     raised: raised && !planted
   };

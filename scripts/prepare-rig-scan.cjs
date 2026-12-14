@@ -81,12 +81,12 @@ function sampledRigMesh(){
  const ground=rigGroundEvidence(sections,h);
  mesh.rigGround=ground;`);
   edit('const [kind,points]=candidates[0],margin=points-candidates[1][1];', `if(ground.three>=.42&&ground.three>ground.two)mesh.rigLegTracks=traceCreatureLegs(sections,h);
- const {ranked,preferred,raised}=rigAnatomyChoice(candidates,ground,h/l,mesh.rigLegTracks?.size);
+ const {ranked,preferred,raised,raisedArachnid}=rigAnatomyChoice(candidates,ground,h/l,mesh.rigLegTracks?.size,b/l,sections);
  mesh.rigRaisedPaw=raised&&preferred==='creature';
  const [kind,points]=ranked[0],margin=points-ranked[1][1];`);
   edit("const report=candidates.map", "const report=ranked.map");
   edit('mesh.rigRanking={candidates,margin,features:', 'mesh.rigRanking={candidates:ranked,margin,ground,features:');
-  edit("if(kind==='arachnid')return", "if(preferred)return [preferred,(raised?'Four leg tracks, including a raised paw':'Four grounded leg tracks')+' · '+report];\n if(kind==='arachnid')return");
+  edit("if(kind==='arachnid')return", "if(raisedArachnid)return [null,'Several raised leg pairs detected. This model needs an eight-leg rig'];\n if(preferred)return [preferred,(raised?'Four leg tracks, including a raised paw':'Four grounded leg tracks')+' · '+report];\n if(kind==='arachnid')return");
   edit('provisionalRig(candidates,mesh.rigRanking.features)', 'provisionalRig(ranked,mesh.rigRanking.features)');
   edit('const feet2=persistence(2),feet4=persistence(4),feet8=lower.length?lower.filter(x=>x>=6).length/lower.length:0;',
     'const feet2=ground.two,feet4=ground.four,feet8=ground.many;');
@@ -106,7 +106,11 @@ function sampledRigMesh(){
   edit('const body=ordered.find(part=>!part.elongated&&!isSheet(part)&&!outlyingShapes.has(shape(part))&&part.size.length()>overall*.35)', `const floor=geometry.boundingBox.min.z;
  const height=geometry.boundingBox.max.z-floor;
  const substantial=part=>!part.elongated&&!isSheet(part)&&!outlyingShapes.has(shape(part))&&part.size.length()>overall*.35;
- const body=ordered.find(part=>substantial(part)&&part.bounds.min.z<floor+height*.36&&part.size.z>height*.35)
+ const largest=ordered[0];
+ const groundedCore=largest.area>=2.5*(ordered[1]?.area??0)
+  &&largest.bounds.min.z<floor+height*.1&&largest.size.z>height*.55
+  &&largest.size.length()>overall*.65&&!largest.elongated;
+ const body=(groundedCore?largest:null)??ordered.find(part=>substantial(part)&&part.bounds.min.z<floor+height*.36&&part.size.z>height*.35)
   ??ordered.find(substantial)`);
   return source;
 };
