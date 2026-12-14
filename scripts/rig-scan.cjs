@@ -380,6 +380,19 @@ function improvesTrialBend(current, candidate, currentViews, candidateViews) {
     && candidateViews.every((count, index) => count >= currentViews[index]);
 }
 
+// Keep the core moving while limiting motion driven by questionable pivots.
+const idleRigSupportChains = {
+  humanoid: [[15, 3, 4, 5, 19], [16, 6, 7, 8, 20], [17, 9, 10, 21], [18, 11, 12, 22]],
+  creature: [[3, 4, 5], [6, 7, 8], [17, 9, 10], [18, 11, 12], [21, 20, 22]]
+};
+
+function idleJointGain(rig, joint, review, radialChains, chainOrder) {
+  const chains = radialChains || (rig === 'chain' ? [chainOrder] : idleRigSupportChains[rig]);
+  const chain = chains?.find(indices => indices.includes(joint));
+  if (chain?.some(index => review.has(index))) return .2;
+  return review.has(joint) ? .5 : 1;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides, limbRefitWeights, chooseLimbBend, assignCreatureLegs, rigDepthInterval, limbBendCoverage, improvesTrialBend };
+  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides, limbRefitWeights, chooseLimbBend, assignCreatureLegs, rigDepthInterval, limbBendCoverage, improvesTrialBend, idleJointGain };
 }

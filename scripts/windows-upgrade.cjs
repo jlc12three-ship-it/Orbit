@@ -243,6 +243,9 @@ async function exerciseEditing(viewer) {
   });
   await snapshots.getByRole('button', { name: 'Close', exact: true }).click();
   await viewer.getByRole('combobox', { name: 'Rig type' }).selectOption('creature');
+  await viewer.getByRole('button', { name: 'Auto Idle', exact: true }).click();
+  await viewer.getByRole('button', { name: 'Stop Idle', exact: true }).waitFor();
+  await viewer.getByRole('button', { name: 'Stop Idle', exact: true }).click();
   await viewer.getByRole('button', { name: 'Auto Rig', exact: true }).click();
   await viewer.locator('.poseStatus').filter({ hasText: /then select Bind Mesh/ }).waitFor({ timeout: 30000 });
   const markerIndex = await viewer.waitForFunction(() => {
@@ -415,7 +418,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.60';
+  const baselineVersion = '0.36.61';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);

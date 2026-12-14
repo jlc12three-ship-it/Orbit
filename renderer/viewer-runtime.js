@@ -6232,6 +6232,7 @@ posePanel.innerHTML=`<summary></summary>
 <div class="poseContent">
  <label>Rig type <select data-pose="rig"><option value="auto">Auto Detect</option><option value="humanoid">Posed Humanoid</option><option value="crouched">Crouched biped</option><option value="spider">Eight legs</option><option value="crab">Six legs + two claws</option><option value="creature">Creature / Limb</option><option value="ooze">Ooze / Soft Body</option><option value="chain">Flexible Chain</option></select></label>
  <div class="poseButtons"><button data-action="guide">Auto Rig</button><button data-action="manual">Place Joints</button></div>
+ <button data-action="autoIdle" disabled>Auto Idle</button>
  <button data-action="snapshots" disabled>Scan Snapshots</button>
  <label><input type="checkbox" data-pose="snapshotTrial"> Trial multi-view fitting</label>
  <button data-action="rebake">Edit Skeleton</button>
@@ -6823,6 +6824,7 @@ function syncPoseControls(){
   rigid:posePart<0||!joint.point||Boolean(poseBinding),part:!pi.visible||Boolean(poseIdle),hide:posePart<0,restore:!poseLayers?.ordered.some(part=>!part.visible),save:!pi.visible
  };
  disabled.snapshots=!pi.visible;
+ disabled.autoIdle=!pi.visible||Ph>motionTriangleLimit();
  for(const [key,value] of Object.entries(disabled))poseButton(key).disabled=value;
  for(const [mode,label] of [['idle','Idle'],['walk',radialRigChains[activeRig]?'Crawl':'Walk']]){
   const playing=poseIdle?.mode===mode;
@@ -7004,7 +7006,7 @@ function fitHumanoidGuide(mesh){
  });
 }
 
-function startPoseGuide(suggest,keepAnchors=false,background=false,compare=null){
+function startPoseGuide(suggest,keepAnchors=false,background=false,compare=null,ready=null){
  resetPoseProject(true,true);
  if(!pi.visible)return;
  if(!keepAnchors)rigAnchors=[];
@@ -7026,7 +7028,7 @@ function startPoseGuide(suggest,keepAnchors=false,background=false,compare=null)
     do{step=scan.next();}while(!step.done&&performance.now()<deadline);
     if(step.done){
      mesh.rigSections=step.value;
-     completePoseGuide(mesh,choice,suggest,compare);
+     completePoseGuide(mesh,choice,suggest,compare,ready);
     }else{
      poseStatus('Tracing mesh contours... '+step.value+'%');
      setTimeout(advance,0);
@@ -7039,7 +7041,7 @@ function startPoseGuide(suggest,keepAnchors=false,background=false,compare=null)
   setTimeout(advance,0);
   return;
  }
- completePoseGuide(mesh,choice,suggest,compare);
+ completePoseGuide(mesh,choice,suggest,compare,ready);
 }
 // Check model-space coordinates so a joint can be validated from any camera angle.
 function validateAutomaticJoints(only=null,groundedBiped=null,scan=null){
@@ -7324,7 +7326,7 @@ function validateAutomaticJoints(only=null,groundedBiped=null,scan=null){
  }
  return corrected.size;
 }
-function completePoseGuide(mesh,choice,suggest,compare){
+function completePoseGuide(mesh,choice,suggest,compare,ready){
  const [kind,reason]=choice==='auto'?detectRig(mesh):[choice==='crouched'?'humanoid':choice,'manual selection'];
  mesh.crouched=choice==='crouched';
  if(!kind){
@@ -7378,6 +7380,7 @@ function completePoseGuide(mesh,choice,suggest,compare){
   poseStatus('Click '+rigName(activePoseJoint()).toLowerCase()+' on the model.');
  }
  renderPoseLayers();syncPoseControls();gi=true;
+ if(suggest)ready?.();
 }
 function activePoseParent(i){
  const radial=radialRigChains[activeRig];
@@ -7675,6 +7678,12 @@ function addUpperArmFlex(matrix,i){
 }
 
 function idleRigAngles(i,wave,shift,amount,seconds,preset=poseField('idlePreset').value){
+ const angles=rawIdleRigAngles(i,wave,shift,amount,seconds,preset);
+ if(!autoRigReview.size||!angles.some(Boolean))return angles;
+ const gain=idleJointGain(activeRig,i,autoRigReview,radialRigChains[activeRig],chainOrder);
+ return gain===1?angles:angles.map(angle=>angle*gain);
+}
+function rawIdleRigAngles(i,wave,shift,amount,seconds,preset){
  if(radialRigChains[activeRig])return i===1?[wave*4*amount,shift*2*amount,0]:
   activeRig==='crab'&&(i===3||i===6)?[0,Math.sin(seconds*1.4+(i===3?0:1.3))*11*amount,0]:[0,0,0];
  if(activeRig==='chain'){const k=chainOrder.indexOf(i);return k>0?[Math.sin(seconds*2-k*.55)*3*amount,0,Math.sin(seconds*1.6-k*.45)*2*amount]:[0,0,0];}
@@ -8214,6 +8223,27 @@ poseButton('snapshots').onclick=()=>{
   };
   rigSnapshotDialog.showModal();
  }catch(error){poseStatus('Could not capture scan snapshots. '+error.message);}
+};
+
+poseButton('autoIdle').onclick=()=>{
+ if(!pi.visible||Ph>motionTriangleLimit())return;
+ const play=()=>{
+  if(!poseBinding||document.body.dataset.workspace!=='pose')return;
+  beginPoseIdle();
+  syncPoseControls();
+  poseStatus('Idle preview playing.'+(autoRigReview.size?' Movement is reduced on uncertain joints.':''));
+ };
+ if(poseIdle?.mode==='idle')return;
+ stopPoseIdle();
+ if(poseBinding&&!editingSkeleton){play();return;}
+ const bind=()=>{
+  editingSkeleton=false;
+  poseJointHint.hidden=true;
+  syncPoseControls();
+  runRigTask('Binding the idle rig…',()=>finishManualPose(play));
+ };
+ if(hasPoseJoints())bind();
+ else runRigTask('Finding an idle rig…',()=>startPoseGuide(true,false,true,null,bind));
 };
 
 poseButton('guide').onclick=()=>runRigTask('Scanning the model from 12 angles…',()=>startPoseGuide(true,false,true));

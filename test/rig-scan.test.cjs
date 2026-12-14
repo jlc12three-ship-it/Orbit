@@ -237,3 +237,12 @@ test('trial bends need a gain without losing adjacent bone or projection support
   assert.equal(improvesTrialBend([2, 4], [3, 4], [4, 5, 5], [5, 4, 5]), false);
   assert.equal(improvesTrialBend([2, 4], [2, 4], [4, 5, 5], [5, 5, 5]), false);
 });
+
+test('idle reduces uncertain limbs without weakening unrelated core motion', () => {
+  const { idleJointGain } = require('../scripts/rig-scan.cjs');
+  const flagged = new Set([4, 21]);
+  assert.equal(idleJointGain('creature', 20, flagged), .2);
+  assert.equal(idleJointGain('creature', 1, flagged), 1);
+  assert.equal(idleJointGain('humanoid', 3, flagged), .2);
+  assert.equal(idleJointGain('humanoid', 6, flagged), 1);
+});
