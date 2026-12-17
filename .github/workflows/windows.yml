@@ -1,12 +1,7 @@
-name: Windows desktop build
+name: Adaptive 10 Windows validation
 on:
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
   push:
-    branches: [main, release/v0.36.64]
-    tags:
-      - 'v*'
+    branches: [codex/adaptive-10-validation]
 permissions:
   contents: read
 jobs:
@@ -31,7 +26,6 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright-core
       - run: node scripts/windows-upgrade.cjs
   windows-release-candidate:
-    if: (github.event_name == 'pull_request' && github.head_ref == 'desktop-engine') || github.ref == 'refs/heads/release/v0.36.64'
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -66,59 +60,3 @@ jobs:
             dist/latest.yml
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
-  build:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.36.64'
-    needs: [test, windows-upgrade-test, windows-release-candidate]
-    permissions:
-      contents: write
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/download-artifact@v4
-        with:
-          name: Orbit-0.36.64-Windows-candidate
-          path: dist
-      - name: Verify Windows update assets
-        shell: pwsh
-        run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $installer = "Orbit-Setup-$version.exe"
-          $expected = @($installer, "$installer.blockmap", "latest.yml")
-          foreach ($file in $expected) {
-            if (!(Test-Path -PathType Leaf "dist/$file")) { throw "Missing update asset $file" }
-          }
-          $metadata = Get-Content dist/latest.yml -Raw
-          $versionPattern = [regex]::Escape($version)
-          $installerPattern = [regex]::Escape($installer)
-          if ($metadata -notmatch "(?m)^version: ${versionPattern}\s*$" -or
-              $metadata -notmatch "(?m)^path: ${installerPattern}\s*$") {
-            throw "Update metadata does not match the installer version and filename."
-          }
-          $expectedHash = [regex]::Match($metadata, '(?m)^sha512: (\S+)').Groups[1].Value
-          $actualHash = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash "dist/$installer" -Algorithm SHA512).Hash))
-          if ($actualHash -cne $expectedHash) { throw "Installer checksum does not match latest.yml." }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Orbit-Windows
-          path: |
-            dist/*.exe
-            dist/*.blockmap
-            dist/latest.yml
-          if-no-files-found: error
-      - name: Publish Windows release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $tag = "v$version"
-          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne $tag) { throw "Tag must match package version" }
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) { Write-Host "Release already exists; bump package version to publish a new build."; exit 0 }
-          $installer = "dist/Orbit-Setup-$version.exe"
-          $assets = @($installer, "$installer.blockmap", "dist/latest.yml")
-          gh release create $tag @assets --target $env:GITHUB_SHA --title "Orbit $tag" --notes "Adaptive 10 adds breathing, smoother reactions, anticipatory weight shifts and improved leg support. Open Pose and Animate to try the new engine or replay earlier rigs." --latest
-          if ($LASTEXITCODE -ne 0) { throw "Release publication failed" }
