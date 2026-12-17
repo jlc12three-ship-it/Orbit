@@ -18,6 +18,9 @@ module.exports = function preparePaintStudio(html) {
     '<label><input type="color" aria-label="'+name+' colour" id="studioTint'+i+'11" value="'+paintLooks11.bronze.colours[i]+'">'+name+'</label>').join('');
   const ranges=[['Depth','Relief',78],['Wear','Weathering',48],['Mix','Coverage',100]].map(([key,label,v])=>
     '<label class="finishSlider11"><span>'+label+'</span><input type="range" id="studio'+key+'11" min="'+(key==='Mix'?1:0)+'" max="100" value="'+v+'"><output for="studio'+key+'11">'+v+'%</output></label>').join('');
+  const partPanel=require('./paint-part-panel12.cjs')();
+  const partCss=fs.readFileSync(require.resolve('./paint-parts12.css'),'latin1');
+  const styles='<style>'+partCss+'</style>';
   const panel=`<details id="finishPanel11"><summary>Colour schemes</summary>
 <div id="finishForm11">
 <select id="studioLook11" aria-label="Colour scheme">${looks}</select>
@@ -28,12 +31,12 @@ ${ranges}
 <button type="button" id="studioApply11">Apply to layer</button><button type="button" id="studioCancel11" disabled>Cancel</button></div>
 <small id="studioStatus11" role="status">Preview a finish, then apply it as a new layer.</small>
 </div></details>`;
-  replace('<div id="paint90" hidden>', '<div id="paint90" hidden>'+panel);
-  replace(" 'Paint studio':['Choose brushes and colours'", " 'Colour schemes':['Shade, weather and highlight','M12 3L3 8l9 5 9-5-9-5M3 12l9 5 9-5M3 16l9 5 9-5'],\n 'Paint studio':['Choose brushes and colours'");
-  const code=['paint-surface','paint-finish','paint-worker11','paint-studio-runtime'].map(n=>
+  replace('<div id="paint90" hidden>', '<div id="paint90" hidden>'+styles+partPanel+panel);
+  replace(" 'Paint studio':['Choose brushes and colours'", " 'Paint by part':['Choose materials and recolour regions','M3 7l9-5 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M8 5l9 5'],\n 'Colour schemes':['Shade, weather and highlight','M12 3L3 8l9 5 9-5-9-5M3 12l9 5 9-5M3 16l9 5 9-5'],\n 'Paint studio':['Choose brushes and colours'");
+  const code=['paint-surface','paint-finish','paint-shell12','paint-rig12','paint-shape12','paint-parts12','paint-worker11','paint-studio-runtime','paint-part-runtime12'].map(n=>
     fs.readFileSync(require.resolve('./'+n+'.cjs'),'latin1').split('if (typeof module')[0]).join('\n');
   replaceUntil('function normals96(a){','function effectColor99(){',code+'\n');
-  replace("  Qt('layers93').replaceChildren();", "  Qt('layers93').replaceChildren();\n  studioStatus11.textContent='Preview a finish, then apply it as a new layer.';");
+  replace("  Qt('layers93').replaceChildren();", "  Qt('layers93').replaceChildren();\n  clearPartMap12();studioStatus11.textContent='Preview a finish, then apply it as a new layer.';");
   replace('function cancelPreview99(){effectRequest99++;','function cancelPreview99(){effectRequest99++;resetStudio11();');
   replace('if(paintGeo90!==pi.geometry){ongoingPaintPatch=null;', 'if(paintGeo90!==pi.geometry){cancelPreview99();releaseSurface11();ongoingPaintPatch=null;');
   replace('async function previewEffect99(){','async function previewEffect99(){\n if(studioLive11)cancelPreview99();');

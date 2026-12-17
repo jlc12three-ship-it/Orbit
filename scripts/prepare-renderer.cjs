@@ -86,6 +86,7 @@ async function prepareRenderer() {
     require('./prepare-paint.cjs'),
     require('./prepare-paint-history.cjs'),
     require('./prepare-performance.cjs'),
+    require('./prepare-paint-tags12.cjs'),
     require('./prepare-model-worker.cjs'),
     require('./prepare-project.cjs'),
     require('./prepare-inspect-cache.cjs'),

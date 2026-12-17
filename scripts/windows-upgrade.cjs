@@ -404,25 +404,26 @@ async function readPaintProject(viewer) {
   return { buffer, bytes, hash, paint, vertices };
 }
 
+async function openPaintControl(viewer, selector) {
+  const control = viewer.locator(selector);
+  const panel = control.locator('xpath=ancestor::details[1]');
+  if (await panel.count() && await panel.getAttribute('open') === null) {
+    await panel.locator('summary').first().click();
+  }
+  await control.waitFor({ state: 'visible' });
+  await control.scrollIntoViewIfNeeded();
+}
+
 async function exercisePaintStudio(viewer) {
   await viewer.getByRole('tab', { name: 'Paint', exact: true }).click();
-  const openPanel = async selector => {
-    const control = viewer.locator(selector);
-    const panel = control.locator('xpath=ancestor::details[1]');
-    if (await panel.count() && await panel.getAttribute('open') === null) {
-      await panel.locator('summary').first().click();
-      await control.waitFor({ state: 'visible' });
-    }
-    await control.scrollIntoViewIfNeeded();
-  };
-  await openPanel('#fill90');
+  await openPaintControl(viewer, '#fill90');
   await viewer.locator('#fill90').click();
   await viewer.locator('#layers93 button[aria-label^="Lock "]').click();
   const original = await readPaintProject(viewer);
   assert.equal(original.paint.layers.length, 1);
   assert.equal(original.paint.layers[0].locked, true);
 
-  await openPanel('#studioLook11');
+  await openPaintControl(viewer, '#studioLook11');
   const look = viewer.locator('#studioLook11');
   const preview = async () => {
     await viewer.locator('#studioPreview11').click();
@@ -467,7 +468,7 @@ async function exercisePaintStudio(viewer) {
   assert.equal(painted, applied.vertices, 'The full-model coat left unpainted points.');
   assert(colours.size > 1 && finishes.size > 1, 'A flat coat replaced the surface shading.');
 
-  await openPanel('#undo90');
+  await openPaintControl(viewer, '#undo90');
   await viewer.locator('#undo90').click();
   assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Undo did not restore the original paint.');
   await viewer.locator('#redo90').click();
@@ -479,6 +480,79 @@ async function exercisePaintStudio(viewer) {
   await viewer.locator('#orbitProjectStatus').filter({ hasText: 'Project opened.' }).waitFor({ state: 'attached' });
   assert.equal((await readPaintProject(viewer)).hash, applied.hash, 'Project reopened with different paint.');
   console.log(`Paint Studio coloured ${painted}/${applied.vertices} vertices with ${colours.size} colours and ${finishes.size} finishes. Verified preview, cancel, locked base, undo, redo and .orbit round trip by hash.`);
+}
+
+// Two identically shaped quads with different OBJ labels. The six triangle
+// corners in each group let us verify both identity and selection isolation.
+async function exercisePartPaint(viewer) {
+  const tagged = Buffer.from([
+    'v -3 -1 0', 'v -1 -1 0', 'v -1 1 0', 'v -3 1 0',
+    'v 1 -1 0', 'v 3 -1 0', 'v 3 1 0', 'v 1 1 0',
+    'g Sword', 'f 1 2 3 4', 'g Cloak', 'f 5 6 7 8', '',
+  ].join('\n'));
+  await viewer.locator('#input').setInputFiles({
+    name: 'Tagged parts.obj', mimeType: 'text/plain', buffer: tagged,
+  });
+  await viewer.locator('#fileName').filter({ hasText: 'Tagged parts.obj' }).waitFor();
+  await viewer.getByRole('tab', { name: 'Paint', exact: true }).click();
+  await openPaintControl(viewer, '#partScan12');
+  const original = await readPaintProject(viewer);
+  assert.equal(original.vertices, 12);
+  const list = viewer.locator('#partList12');
+  const status = viewer.locator('#partStatus12');
+  const preview = async () => {
+    await viewer.locator('#partCompare12:enabled').waitFor();
+    await status.filter({ hasText: 'Preview' }).waitFor();
+  };
+  const scan = async () => {
+    await viewer.locator('#partScan12').click();
+    await preview();
+    const keys = await list.locator('option[data-source="obj"]').evaluateAll(options =>
+      options.map(option => [option.dataset.key, Number(option.dataset.count)]).sort());
+    assert.deepEqual(keys, [['cloth', 6], ['weapon', 6]], 'Named OBJ groups were lost or misclassified.');
+  };
+  await scan();
+  assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Part preview modified saved paint.');
+  await viewer.locator('#partCancel12').click();
+  assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Part cancellation modified paint.');
+  await scan();
+  const sword = await list.locator('option[data-key="weapon"]').getAttribute('value');
+  await list.selectOption(sword);
+  await preview();
+  assert(await viewer.locator('#partOnly12').isChecked(), 'Picking one part should limit the new layer.');
+  await viewer.locator('#partMaterial12').selectOption('gold');
+  await preview();
+  await viewer.locator('#partApply12').click();
+  await status.filter({ hasText: 'Applied' }).waitFor();
+  const painted = await readPaintProject(viewer);
+  assert.equal(painted.paint.layers.length, original.paint.layers.length + 1);
+  assert(painted.bytes.subarray(0, original.bytes.length).equals(original.bytes), 'Part edit altered underlying paint.');
+  const layer = painted.bytes.subarray(original.bytes.length);
+  for (let i = 0; i < painted.vertices; i++) {
+    const colour = i * 16;
+    assert.equal(layer.readFloatLE(colour + 12), i < 6 ? 1 : 0, 'Wrong part coverage at corner ' + i);
+    if (i >= 6) continue;
+    const finish = painted.vertices * 16 + i * 12;
+    const metal = layer.readFloatLE(finish), rough = layer.readFloatLE(finish + 4);
+    assert(metal >= 0.75 && metal <= 1 && rough >= 0.19 && rough <= 0.46, 'Gold finish missing.');
+    assert(layer.readFloatLE(colour) > layer.readFloatLE(colour + 8), 'Expected warm gold RGB.');
+  }
+  await openPaintControl(viewer, '#undo90');
+  await viewer.locator('#undo90').click();
+  assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Part undo changed paint.');
+  await viewer.locator('#redo90').click();
+  assert.equal((await readPaintProject(viewer)).hash, painted.hash, 'Part redo changed paint.');
+  await viewer.locator('#undo90').click();
+  await viewer.locator('#orbitProjectInput').setInputFiles({
+    name: 'Tagged parts.orbit', mimeType: 'application/octet-stream', buffer: painted.buffer,
+  });
+  await viewer.locator('#orbitProjectStatus').filter({ hasText: 'Project opened.' }).waitFor({ state: 'attached' });
+  assert.equal((await readPaintProject(viewer)).hash, painted.hash, 'Reopened part paint differed.');
+  await viewer.getByRole('tab', { name: 'Paint', exact: true }).click();
+  await openPaintControl(viewer, '#partScan12');
+  await scan();
+  await viewer.locator('#partCancel12').click();
+  console.log('Verified two OBJ labels, 6/6 sword corners in gold, 0/6 cloak corners painted and exact project hashes after cancel, undo, redo and reopening.');
 }
 
 async function exerciseSceneSwitch(viewer) {
@@ -870,6 +944,7 @@ async function runCandidateUpgrade(root) {
       await exerciseEditing(viewer);
       await exerciseFailedImports(viewer);
       await exercisePaintStudio(viewer);
+      await exercisePartPaint(viewer);
       await exerciseSceneSwitch(viewer);
       await exerciseOverlap(viewer);
 

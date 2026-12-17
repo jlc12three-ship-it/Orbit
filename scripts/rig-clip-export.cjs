@@ -151,7 +151,7 @@ function orbitWriteAnimationGLB(input){
   clip.channels.push({sampler,target:{node:i,path}});
  }
  nodes.push({name:'Orbit mesh',skin:0,mesh:0});
- const asset={version:'2.0',generator:paint?'Orbit Paint Studio 11':'Orbit Adaptive 10'};
+ const asset={version:'2.0',generator:paint?'Orbit Paint Studio 12':'Orbit Adaptive 10'};
  if(credit)asset.copyright=String(credit).slice(0,8192);
  const doc={asset,scene:0,scenes:[{nodes:[root,n]}],nodes,skins:[skin],meshes:[{primitives:[{attributes,material:0}]}],
   materials:[{name:'Stone',doubleSided:true,pbrMetallicRoughness:{baseColorFactor:[.60,.71,.79,1],metallicFactor:0,roughnessFactor:.72}}],

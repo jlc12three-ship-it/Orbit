@@ -11,7 +11,7 @@ const paintLooks11 = {
 
 // The same position gets the same grain across STL seams and successive previews.
 // All distances are relative to the bounds, not to print units or world origin.
-function finishLayer11(layer, positions, maps, look, settings, selection = null) {
+function finishLayer11(layer, positions, maps, look, settings, selection = null, partition = null) {
   const {ridge, cavity, exposure} = maps;
   const {a,finish} = layer;
   const n=positions.length/3;
@@ -22,12 +22,20 @@ function finishLayer11(layer, positions, maps, look, settings, selection = null)
   const {depth,wear,mix}=settings;
   if(![depth,wear,mix].every(k=>Number.isFinite(k)&&k>=0&&k<=1))
     throw new Error('Invalid paint strength.');
-  const [shade,body,patina,edge]=look.colours.map(hex=>{
+  function compile(style){
+    if(!style)return null;
+    const [shade,body,patina,edge]=style.colours.map(hex=>{
     if(!/^#[a-f\d]{6}$/i.test(hex))throw new Error('Invalid colour.');
     return [1,3,5].map(j=>parseInt(hex.slice(j,j+2),16)/255);
   });
+    return {shade,body,patina,edge,metal:style.metal,rough:style.rough};
+  }
+  if(partition && (partition.ids.length!==n || !partition.looks.length))
+    throw Error('Scan the current mesh again.');
+  const styles=partition?partition.looks.map(compile):[compile(look)];
+  const only=partition?.only??-1;
   const linear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
-  const {metal,rough}=look;
+
   let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
   for(let i=0;i<positions.length;i+=3){
     const x=positions[i],y=positions[i+1],z=positions[i+2];
@@ -54,6 +62,15 @@ function finishLayer11(layer, positions, maps, look, settings, selection = null)
   let count=0;
   for(let i=0;i<n;i++){
     if(!mix || (selection&&!selection[i]))continue;
+    const id=partition?partition.ids[i]:0;
+    if(only>=0&&id!==only)continue;
+    const style=styles[id];
+    if(!style)continue;
+    const {shade,body,patina,edge,metal,rough}=style;
+    // An isolated edit must never borrow colour from another part. Whole
+    // coats may feather adjacent anatomical colours at uncertain joints.
+    const next=only<0&&partition?.mix?.[i]?styles[partition.alternate[i]]:null;
+    const fade=next?partition.mix[i]/255:0;
     const j=i*3,k=i*4, r=ridge[i], c=cavity[i], light=exposure[i];
     let erosion=0;
     if(wear>0){
@@ -65,11 +82,20 @@ function finishLayer11(layer, positions, maps, look, settings, selection = null)
     const high=clamp(depth*(1.25*r+.45*light**3)*(1-.68*c));
     for(let t=0;t<3;t++){
       const base=lerp(body[t],patina[t],erosion);
-      a[k+t]=linear(lerp(lerp(base,shade[t],recess),edge[t],high));
+      let value=lerp(lerp(base,shade[t],recess),edge[t],high);
+      if(next){
+        const other=lerp(next.body[t],next.patina[t],erosion);
+        value=lerp(value,lerp(lerp(other,next.shade[t],recess),next.edge[t],high),fade);
+      }
+      a[k+t]=linear(value);
     }
     a[k+3]=mix;
     finish[j]=lerp(lerp(metal[0],metal[1],erosion),metal[2],high);
     finish[j+1]=lerp(lerp(rough[0],rough[1],erosion),rough[2],high);
+    if(next){
+      finish[j]=lerp(finish[j],lerp(lerp(next.metal[0],next.metal[1],erosion),next.metal[2],high),fade);
+      finish[j+1]=lerp(finish[j+1],lerp(lerp(next.rough[0],next.rough[1],erosion),next.rough[2],high),fade);
+    }
     finish[j+2]=0;
     count++;
   }

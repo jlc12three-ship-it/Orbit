@@ -4,18 +4,33 @@
 function paintTask11(input,state) {
   if(input.type==='init'){
     state.positions=input.positions;
+    state.index=input.index;
+    state.partition=null;
     state.maps=analyseSurface11(input.positions,input.index);
     return {};
   }
   if(!state.maps) throw Error('Surface unavailable. Try again.');
+  if(input.type==='analyse'){
+    const map=detectParts12({...input.hints,positions:state.positions,index:state.index});
+    state.partition=map;
+    // Preserve the worker's IDs. The UI uses a separate copy for hit testing.
+    return {ids:map.ids.slice(),parts:map.parts,signature:map.signature};
+  }
   if(input.type==='mask'){
     const mask=input.mode==='edges' ? state.maps.ridge.slice() :
       reliefMask11(input.mode,state.maps,input.detail);
     return {mask};
   }
+  let partition=null;
+  if(input.type==='parts'){
+    const map=state.partition;
+    if(!map||map.signature!==input.signature||map.parts.length!==input.looks?.length)
+      throw Error('Part map changed. Analyse again.');
+    partition={...map,looks:input.looks,only:input.only};
+  }
   const count=state.positions.length/3;
   const layer={a:new Float32Array(4*count),finish:new Float32Array(3*count)};
-  const affected=finishLayer11(layer,state.positions,state.maps,input.look,input.settings,input.selection);
+  const affected=finishLayer11(layer,state.positions,state.maps,input.look,input.settings,input.selection,partition);
   return {...layer,affected};
 }
 
@@ -30,7 +45,7 @@ function paintWorker11() {
 }
 
 function startPaintThread11(){
-  const code=[analyseSurface11,finishLayer11,reliefMask11,paintTask11].join('\n')+'\n('+paintWorker11+')();';
+  const code=[analyseSurface11,finishLayer11,reliefMask11,classifyShell12,classifyRig12,classifyShape12,detectParts12,paintTask11].join('\n')+'\n('+paintWorker11+')();';
   const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
   let worker;
   try{worker=new Worker(url);}

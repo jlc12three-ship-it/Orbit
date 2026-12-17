@@ -1,0 +1,30 @@
+#panel #partForm12,#panel #partTools12,#panel #partEdit12{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;box-sizing:border-box}
+#panel #partForm12{padding:10px 12px 12px}
+#panel #partForm12 [hidden]{display:none!important}
+#panel #partForm12 *{box-sizing:border-box;margin:0!important;min-width:0}
+#panel #partForm12 .partPair12,#panel #partForm12 .partFoot12,#panel #partForm12 .partCommands12{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
+#panel #partForm12 .partCommands12{grid-template-columns:1fr 1.1fr}
+#panel #partForm12 select,#panel #partForm12 button{font:550 12px/1.2 system-ui!important;width:100%!important;min-height:30px!important;padding:4px 7px!important;text-overflow:ellipsis}
+#panel #partForm12 input[type=color]{padding:0!important;cursor:pointer;width:44px!important;height:30px!important;overflow:hidden;border-radius:5px}
+#panel #partForm12 input::-webkit-color-swatch-wrapper{padding:0}
+#panel #partForm12 input::-webkit-color-swatch{border:0}
+#panel #partForm12 #partStripe12{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;height:8px;overflow:hidden;border-radius:3px}
+#panel #partForm12 #partStripe12 span{display:block}
+#panel #partForm12 button:disabled{opacity:.48}
+#panel #partForm12 button#partPick12[aria-pressed=true],#panel #partForm12 #partApply12,#panel #partForm12:has(#partTools12[hidden]) #partScan12{background:#79e1c4!important;color:#09251f!important;border-color:#79e1c4!important}
+#panel #partForm12 small{display:block!important;font:11px/1.35 system-ui!important;letter-spacing:normal!important;overflow-wrap:anywhere;white-space:normal}
+#panel #partForm12 label{display:flex;align-items:center;gap:5px;font:11px system-ui!important}
+#panel #partForm12 input[type=checkbox]{width:auto!important}
+#panel #partForm12 .partStart12:has([hidden]){grid-template-columns:1fr}
+#panel #partForm12 #partSource12{color:var(--orbit-muted,#afc8d6)}
+#panel #partForm12 #partEdit12{border-block:1px solid var(--orbit-line,#314952);padding-block:7px}
+#panel #partForm12 #partCancel12{min-height:23px!important;font-size:11px!important}
+body[data-workspace=paint] canvas.partPicking12{cursor:crosshair!important}
+@media(max-height:805px){
+ #panel #partForm12,#panel #partTools12,#panel #partEdit12{gap:5px}
+ #panel #partForm12{padding:6px 10px}
+ #panel #partForm12 select,#panel #partForm12 button{min-height:26px!important;font-size:11px!important}
+ #controlRail #panel #partPanel12>summary{height:47px!important;min-height:47px!important;max-height:47px!important}
+ #panel #partForm12 #partEdit12{padding-block:5px}
+ #panel #partForm12 #partStripe12{height:5px}
+}

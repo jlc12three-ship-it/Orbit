@@ -25,6 +25,7 @@ function restoreStudioBase11(preview) {
   }else{dirty96=null;composite93();}
 }
 function resetStudio11(){
+  resetPartPreview12();
   if(!studioLive11)return;
   if(preview99?.studio){
     const last=preview99;preview99=null;
@@ -43,7 +44,7 @@ function selectedStudio11(){
   return Qt('studioSelected11').checked&&fillSelection?.geo===pi.geometry?fillSelection.points:null;
 }
 function commitStudio11(){
-  if(!preview99?.studio)return;
+  if(!preview99?.studio||preview99.part)return;
   const {temp,geometry,selection,position,version,index,indexVersion}=preview99;
   if(geometry!==pi.geometry||selection!==selectedStudio11()||!canAddPaintLayer()||
      position!==geometry.getAttribute('position')||version!==position.version||
@@ -60,6 +61,7 @@ function commitStudio11(){
   studioStatus11.textContent='Applied to '+temp.name+'. Use Undo or adjust layer opacity.';
 }
 async function previewStudio11(apply=false){
+  if(partLive12)cancelPreview99();
   if(!ready90()){studioStatus11.textContent='Open a model to paint.';return;}
   if(stroke90!==null){studioStatus11.textContent='Finish the current stroke first.';return;}
   const previous=preview99?.studio?preview99:null;
@@ -101,6 +103,7 @@ async function previewStudio11(apply=false){
   }
 }
 function queueStudio11(){
+  if(partLive12)cancelPreview99();
   if(!pi.visible)return;
   if(!preview99?.studio)cancelPreview99();
   clearTimeout(timer99);
@@ -121,7 +124,7 @@ for(const el of Qt('finishForm11').querySelectorAll('input')){
   });
 }
 Qt('studioPreview11').onclick=()=>previewStudio11();
-Qt('studioApply11').onclick=()=>preview99?.studio?commitStudio11():previewStudio11(true);
+Qt('studioApply11').onclick=()=>preview99?.studio&&!preview99.part?commitStudio11():previewStudio11(true);
 Qt('studioCancel11').onclick=cancelPreview99;
 studioCompare11.onclick=()=>{
   if(!preview99?.studio||preview99.geometry!==pi.geometry)return;
@@ -137,7 +140,7 @@ document.addEventListener('orbit-paint-selection',()=>{
 new MutationObserver(()=>{
   if(document.body.dataset.workspace!=='paint'){
     if(studioLive11||effectPending99||preview99)cancelPreview99();
-    releaseSurface11();
+    releaseSurface11();clearPartMap12();
   }
 }).observe(document.body,{attributes:true,attributeFilter:['data-workspace']});
 Qt('effects94').addEventListener('click',event=>{

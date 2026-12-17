@@ -35,9 +35,9 @@ function captureOrbitProject() {
   const buffers = [];
   if (paintGeo90 === pi.geometry) {
     buffers.push(base93);
-    const layers = layers93.map(({ name, visible, opacity, locked, a, finish }) => {
+    const layers = layers93.map(({ name, visible, opacity, locked, a, finish, partPlan12 }) => {
       buffers.push(a, finish);
-      return { name, visible, opacity, locked };
+      return { name, visible, opacity, locked, ...(partPlan12 ? {partPlan12:readPartPlan12(partPlan12)} : {}) };
     });
     paint = { layers, active: active93 };
   }
@@ -88,7 +88,7 @@ async function readOrbitProject(project) {
       const a = new Float32Array(await project.slice(offset, aEnd).arrayBuffer());
       const finish = new Float32Array(await project.slice(aEnd, end).arrayBuffer());
       if (!a.every(Number.isFinite) || !finish.every(Number.isFinite)) throw Error('Invalid paint data.');
-      layers.push({ ...layer, a, finish });
+      layers.push({ ...layer, a, finish, partPlan12:layer.partPlan12 ? readPartPlan12(layer.partPlan12) : null });
       offset = end;
     }
   }
