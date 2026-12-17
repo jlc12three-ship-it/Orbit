@@ -6512,46 +6512,62 @@ function* scanCreatureSections(mesh,direction,side){
    if(n===4)slices[row].push(crossings[0],crossings[1],crossings[2],crossings[3]);
   }
  }
- const sections=[];
- for(const [row,segments] of slices.entries()){
-  yield 60+Math.floor(40*row/slices.length);
-  const cells=new Map(),nodes=[];
-  const root=node=>{while(node.parent!==node){node.parent=node.parent.parent;node=node.parent;}return node;};
-  const connect=(a,b)=>{a=root(a);b=root(b);if(a!==b)b.parent=a;};
-  const endpoint=(x,z)=>{
-   const u=Math.floor(x/epsilon),v=Math.floor(z/epsilon);
-   for(let a=u-1;a<=u+1;a++)for(let b=v-1;b<=v+1;b++){
-    const bucket=cells.get(a+':'+b);
-    if(!bucket)continue;
-    const near=bucket.find(node=>(node.x-x)**2+(node.z-z)**2<=epsilon**2);
-    if(near)return near;
-   }
-   const key=u+':'+v,node={x,z};
-   node.parent=node;nodes.push(node);
-   if(!cells.has(key))cells.set(key,[]);
-   cells.get(key).push(node);return node;
-  };
-  for(let i=0;i<segments.length;i+=4){
-   if(i>0&&i%32768===0)yield 60+Math.floor(40*row/slices.length);
-   connect(endpoint(segments[i],segments[i+1]),endpoint(segments[i+2],segments[i+3]));
-  }
-  const contours=new Map();
-  for(const node of nodes){
-   const key=root(node);
-   if(!contours.has(key))contours.set(key,{loX:Infinity,hiX:-Infinity,loZ:Infinity,hiZ:-Infinity,count:0});
-   const c=contours.get(key);
-   c.loX=Math.min(c.loX,node.x);c.hiX=Math.max(c.hiX,node.x);
-   c.loZ=Math.min(c.loZ,node.z);c.hiZ=Math.max(c.hiZ,node.z);c.count++;
-  }
-  sections.push([...contours.values()].flatMap(c=>{
-   const w=c.hiX-c.loX,l=c.hiZ-c.loZ;
-   if(c.count<4||Math.min(w,l)<step*.12)return [];
-   const x=(c.loX+c.hiX)*.5,z=(c.loZ+c.hiZ)*.5,y=floor+(row+.43)*step;
-   const point=origin.clone().addScaledVector(side,x).addScaledVector(direction,z).setY(y);
-   return [{point,x,z,w,l,area:w*l,row}];
-  }));
+ // Coarse endpoint snapping can split a dense contour when a repeated
+ // crossing finds different neighbours in adjacent hash cells. Reassemble
+ // heavily fragmented scans at mesh precision before trusting the islands.
+ const sections=yield* assemble(epsilon,60,30);
+ if(mesh.size.y>=.7*Math.max(mesh.size.x,mesh.size.z)&&
+    sections.slice(1,10).filter(row=>row.length>=6).length>=4){
+  const precise=yield* assemble(step*.00003,90,10);
+  const h=mesh.size.y;
+  const ground=rigGroundEvidence(precise,h);
+  if(ground.two>=.57&&(h>Math.max(mesh.size.x,mesh.size.z)||broadBipedGuide(precise,h)))return precise;
+  if(ground.four>=.71&&fourGroundedTracks(traceCreatureLegs(precise,h)))return precise;
  }
+ yield 100;
  return sections;
+ function* assemble(epsilon,start,span){
+  const sections=[];
+  for(const [row,segments] of slices.entries()){
+   yield start+Math.floor(span*row/slices.length);
+   const cells=new Map(),nodes=[];
+   const root=node=>{while(node.parent!==node){node.parent=node.parent.parent;node=node.parent;}return node;};
+   const connect=(a,b)=>{a=root(a);b=root(b);if(a!==b)b.parent=a;};
+   const endpoint=(x,z)=>{
+    const u=Math.floor(x/epsilon),v=Math.floor(z/epsilon);
+    for(let a=u-1;a<=u+1;a++)for(let b=v-1;b<=v+1;b++){
+     const bucket=cells.get(a+':'+b);
+     if(!bucket)continue;
+     const near=bucket.find(node=>(node.x-x)**2+(node.z-z)**2<=epsilon**2);
+     if(near)return near;
+    }
+    const key=u+':'+v,node={x,z};
+    node.parent=node;nodes.push(node);
+    if(!cells.has(key))cells.set(key,[]);
+    cells.get(key).push(node);return node;
+   };
+   for(let i=0;i<segments.length;i+=4){
+    if(i>0&&i%32768===0)yield start+Math.floor(span*row/slices.length);
+    connect(endpoint(segments[i],segments[i+1]),endpoint(segments[i+2],segments[i+3]));
+   }
+   const contours=new Map();
+   for(const node of nodes){
+    const key=root(node);
+    if(!contours.has(key))contours.set(key,{loX:Infinity,hiX:-Infinity,loZ:Infinity,hiZ:-Infinity,count:0});
+    const c=contours.get(key);
+    c.loX=Math.min(c.loX,node.x);c.hiX=Math.max(c.hiX,node.x);
+    c.loZ=Math.min(c.loZ,node.z);c.hiZ=Math.max(c.hiZ,node.z);c.count++;
+   }
+   sections.push([...contours.values()].flatMap(c=>{
+    const w=c.hiX-c.loX,l=c.hiZ-c.loZ;
+    if(c.count<4||Math.min(w,l)<step*.12)return [];
+    const x=(c.loX+c.hiX)*.5,z=(c.loZ+c.hiZ)*.5,y=floor+(row+.43)*step;
+    const point=origin.clone().addScaledVector(side,x).addScaledVector(direction,z).setY(y);
+    return [{point,x,z,w,l,area:w*l,row}];
+   }));
+  }
+  return sections;
+ }
 }
 
 function traceCreatureLegs(mesh,direction,side){
@@ -6709,7 +6725,9 @@ function fitOozeGuide(mesh){
 
 const poseHierarchy=[0,13,1,14,2,15,3,4,5,19,16,6,7,8,17,9,10,21,20,18,11,12,22];
 const posePreviewTriangleLimit=1_000_000;
-const motionTriangleLimit=()=>activeRig==='crab'?1_050_000:posePreviewTriangleLimit;
+// Motion has a separate budget from mesh-part selection. Apply it before
+// detection as well as after binding, independent of the previous profile.
+const motionTriangleLimit=()=>1_050_000;
 const poseJoints=poseDefs.map(()=>({point:null,angle:[0,0,0],rotation:pi.quaternion.clone().identity(),target:new N()}));
 function populateJointSelect(){
  const select=poseField('joint'),previous=select.value;
@@ -6872,6 +6890,13 @@ function resetPoseProject(restore=false,keepParts=false){
 }
 // Estimate landmarks in upright scene coordinates. Joint positions are stored in mesh space.
 function fitHumanoidGuide(mesh){
+ if(!mesh.crouched&&!rigAnchors.length&&mesh.rigGround?.two>=.57&&scanRigOrbit(mesh).length>=mesh.size.y){
+  const guide=broadBipedGuide(mesh.rigSections,mesh.size.y);
+  if(guide){
+   guide.forEach((point,i)=>{poseJoints[i].point=pi.worldToLocal(new N(...point));});
+   return;
+  }
+ }
  const {up,right,anchors}=mesh.crouched?{up:new N(0,1,0),right:scanRigOrbit(mesh).axis.clone()}:rigBodyFrame(mesh);
  const forward=new N().crossVectors(right,up).normalize();
  const relative=point=>new N(point.dot(right),point.dot(up),point.dot(forward));
@@ -7763,8 +7788,15 @@ function rawIdleRigAngles(i,wave,shift,amount,seconds,preset){
   return [0,0,0];
  }
  amount*=.8;
- if(i===1)return [wave*2.2*amount,0,shift*.35*amount];
- if(i===2)return [wave*-.9*amount,0,shift*1.4*amount];
+ // A breath pitches about the shoulder line in model space, even if the
+ // imported figure faces sideways. The twist remains about vertical.
+ if(i===1||i===2){
+  const left=poseJoints[3].point,right=poseJoints[6].point;
+  const dx=left&&right?right.x-left.x:0,dy=left&&right?right.y-left.y:0;
+  const length=Math.hypot(dx,dy);
+  const pitch=wave*(i===1?2.2:-.9)*amount;
+  return [length?pitch*dx/length:pitch,length?pitch*dy/length:0,shift*(i===1?.35:1.4)*amount];
+ }
  if(i===3||i===6)return [0,0,(i===3?-1:1)*wave*.45*amount];
  return [0,0,0];
 }

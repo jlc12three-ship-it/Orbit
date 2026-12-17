@@ -14,8 +14,10 @@ module.exports = function prepareRigWorker(source) {
   const loop = source.indexOf(' for(let vertex=0;vertex<position.count;vertex++){', setup);
   const apply = source.indexOf(" geometry.deleteAttribute('orbitIdleIndices');", loop);
   if (start < 0 || setup < 0 || loop < 0 || apply < 0) throw Error('Could not locate skin-weight loop.');
-  const kernel = fs.readFileSync(require.resolve('./rig-weight-kernel.cjs'), 'ascii').split('if (typeof module')[0];
-  const worker = kernel + `
+  const volume = fs.readFileSync(require.resolve('./rig-volume.cjs'), 'ascii').split('if (typeof module')[0];
+  const kernel = volume + '\n' + require('./rig-weight-kernel.cjs').computeRigWeights.toString() + '\n';
+  const legs=[require('./rig-biped6.cjs').orbitBipedSkin6,require('./rig-quad6.cjs').orbitQuadSkin6,require('./rig-multi6.cjs').orbitMultiSkin6].map(f=>f.toString()).join('\n')+'\n';
+  const worker = legs + require('./rig-trim.cjs').orbitTrimWeights.toString() + '\n' + require('./rig-animal.cjs').orbitAnimalWeights.toString() + '\n' + require('./rig-region.cjs').orbitRegionWeights.toString() + '\n' + require('./rig-atlas-motion.cjs').orbitAtlasWeights.toString() + '\n' + require('./rig-basic-idle.cjs').orbitBasicWeights.toString() + '\n' + kernel + `
 self.onmessage=({data})=>{
  try{
   const result=computeRigWeights(data,progress=>self.postMessage({progress}));
@@ -23,7 +25,9 @@ self.onmessage=({data})=>{
  }catch(error){self.postMessage({error:error.message});}
 };`;
   const setupCode = source.slice(setup, loop).replace(/^ const smooth=.*\n/m, '');
-  edit(source.slice(start, apply), setupCode + ` const inputs={
+  edit(source.slice(start, apply), setupCode + ` const useVolume=typeof orbitEngineEnabled==='function'&&orbitEngineEnabled()&&(activeRig==='humanoid'||activeRig==='creature');
+ const inputs={
+  useVolume,rigVolume:useVolume?getRigVolume(geometry):null,
   vertexCount:position.count,rest,rigidOwners,joints:joints.map(({i})=>({i})),jointCount:poseJoints.length,
   parents:poseJoints.map((_,i)=>activePoseParent(i)),activeRig,span,segments,up,headForward,headHeight,
   headDepth,armJoints,armChains,headJoints,tailJoints,torsoJoints,planted,legIsolation,thighGate,shinGate,

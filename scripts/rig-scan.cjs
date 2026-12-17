@@ -1,3 +1,90 @@
+// In an A-pose each arm forms a separate contour before it joins
+// the trunk. Only use a clear bilateral merge well above the waist.
+function shoulderMerge(sections, height, ground) {
+  if (!sections || !ground || ground.two < .57) return null;
+  for (let i = 29; i >= 21; i--) {
+    const joined = sections[i];
+    if (joined?.length !== 1 || joined[0].l < .18*height || joined[0].l > .45*height) continue;
+    const branches = sections.slice(i-3,i).map(row => row.slice().sort((a,b) => a.z-b.z));
+    if (!branches.every(row => row.length===3)) continue;
+    if (!branches.every(([a,b,c]) => Math.abs(b.z) < .05*height &&
+      a.z < -.09*height && c.z > .09*height && Math.abs(a.z+c.z) < .04*height &&
+      Math.abs(a.x-c.x) < .04*height && a.w < .13*height && c.w < .13*height)) continue;
+    const [a,b,c] = branches.at(-1);
+    if (branches[0][0].z > a.z-.05*height || branches[0][2].z < c.z+.05*height) continue;
+    return [a,c].map(arm => arm.point.clone().lerp(joined[0].point,.35).setY(joined[0].point.y));
+  }
+  return null;
+}
+
+// A horizontal arm span can exceed the figure's height. Require two
+// sustained feet plus slim, level spans above the midpoint on both sides.
+function levelArmSpan(samples, floor, height, center, axis, length, ground) {
+  if (!(height>0 && length>height && length<height*2.1) || ground.two<.57 || ground.four>=.42) return null;
+  const sides = [[],[]];
+  for(const p of samples){
+    const x=((p.x-center.x)*axis.x+(p.z-center.z)*axis.z)/length;
+    const y=(p.y-floor)/height;
+    if(Math.abs(x)>.2 && Math.abs(x)<.4) sides[Number(x>0)].push(y);
+  }
+  const levels = sides.map(side => {
+    if(side.length<12)return NaN;
+    side.sort((a,b)=>a-b);
+    const quantile=q=>side[Math.floor(q*side.length)];
+    return quantile(.9)-quantile(.1)<.18?quantile(.5):NaN;
+  });
+  if(!levels.every(y=>y>.5&&y<.9) || Math.abs(levels[0]-levels[1])>.05)return null;
+  return (levels[0]+levels[1])/2;
+}
+
+// A T-pose assembled from separate shells may otherwise be scanned as
+// just one boot. Look for two matching ground components and follow
+// their neighbors through the pelvis to the upper body.
+function pairedSupportParts(ordered, floor, height) {
+  if (!(height > 0) || ordered.length < 3) return null;
+  const parts = ordered.slice(0, 96).filter(p =>
+    !p.elongated && p.area >= height * height * .01 &&
+    Math.min(p.size.x,p.size.y,p.size.z) > height * .04);
+  if (parts.some(p => p.bounds.min.z < floor + .05*height && p.size.z > height*.55)) return null;
+  const feet = parts.filter(p =>
+    p.bounds.min.z < floor + .05 * height && p.size.z > height * .08 &&
+    p.size.z < height * .36 && Math.max(p.size.x,p.size.y) < height * .42);
+  if (feet.length !== 2) return null;
+  const [a,b] = feet;
+  const spacing = Math.hypot(a.center.x-b.center.x,a.center.y-b.center.y);
+  if (spacing < height*.11 || spacing > height*.48 ||
+      Math.abs(a.size.z-b.size.z) > height*.05 ||
+      Math.min(a.area,b.area) < .65*Math.max(a.area,b.area)) return null;
+  const gap = (p,q) => Math.hypot(...['x','y','z'].map(axis =>
+    Math.max(0,p.bounds.min[axis]-q.bounds.max[axis],q.bounds.min[axis]-p.bounds.max[axis])));
+  const linked = new Set([a]);
+  for (const p of linked) {
+    for (const q of parts) if (!linked.has(q) && gap(p,q) < height*.04) linked.add(q);
+  }
+  if (!linked.has(b) || ![...linked].some(p => p.bounds.max.z >= floor+.9*height)) return null;
+  const dx = (b.center.x-a.center.x)/spacing, dy = (b.center.y-a.center.y)/spacing;
+  const lateral = p => (p.center.x-(a.center.x+b.center.x)/2)*dx + (p.center.y-(a.center.y+b.center.y)/2)*dy;
+  const upper = [...linked].filter(p => p.bounds.max.z >= floor+.55*height);
+  if (![-1,1].every(sign => upper.some(p => lateral(p)*sign+
+    (Math.abs(dx)*p.size.x+Math.abs(dy)*p.size.y)/2 > height*.52))) return null;
+  const core = upper.find(p => Math.abs(lateral(p)) < height*.12 && p.bounds.min.z < floor+.6*height);
+  for(const p of linked) {
+    if(Math.abs(lateral(p)) > height*.13 && ![...linked].some(q =>
+      Math.abs(lateral(p)+lateral(q)) < height*.05 &&
+      Math.abs(p.center.z-q.center.z) < height*.04 &&
+      Math.min(p.area,q.area) > .65*Math.max(p.area,q.area)))linked.delete(p);
+  }
+  return core ? { core, linked } : null;
+}
+
+// Require separate leg tracks that start close to the ground. Four
+// visible patches on a single slice can also belong to a wide costume.
+function fourGroundedTracks(tracks) {
+  return tracks.size===4 && [...tracks.values()].every(({ path }) =>
+    path.length>=6 && path[0].row<=2 && path.at(-1).row>=12
+  );
+}
+
 function rigPartTier(part, body, accessory) {
   if (part === body) return 1;
   const length = body.size.length();
@@ -234,6 +321,104 @@ function matchBipedLegs(paths, ankles, height) {
  return match;
 }
 
+// A wide upright figure can have a horizontal principal axis even when its
+// feet and both hanging arms are clearly separated. Work in the horizontal
+// scan plane. x is depth and z is lateral until the facing sign is resolved.
+function broadBipedGuide(sections, height) {
+  if (!height || sections.length < 28) return null;
+  const prominent = row => row.filter(p => p.area >= .003 * height ** 2);
+  const feet = sections.slice(1, 6).map(prominent);
+  if (feet.some(row => row.length !== 2)) return null;
+  for (const row of feet) row.sort((a,b) => a.z - b.z);
+  const [left, right] = feet[2];
+  const span = right.z - left.z;
+  if (span < height * .18 || Math.abs(right.x - left.x) > span * .5) return null;
+  const center = (left.z + right.z) * .5;
+  const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
+  const body = sections.map(row => prominent(row).filter(p =>
+    Math.abs(p.z-center) <= height*.10 && p.l > height*.32 && p.w > height*.18
+  ).sort((a,b) => b.area-a.area)[0]);
+  const join = body.findIndex(Boolean);
+  if (join < 8 || join > 17 || body.slice(join,25).some(p => !p)) return null;
+
+  const limbs = [];
+  for (const [i,side] of [-1,1].entries()) {
+    const leg = feet.map(row => row[i]);
+    // Continue from the ankle to the torso, excluding raised hands.
+    for (let row = 6; row < join; row++) {
+      const last = leg.at(-1);
+      const next = prominent(sections[row]).filter(p => (p.z-center)*side > 0)
+        .sort((a,b) => distance(a,last)-distance(b,last))[0];
+      if (!next || distance(next,last) > height*.085) return null;
+      leg.push(next);
+    }
+    // Follow the separate arm on each side across the hip level.
+    const arm = [];
+    for (let row = join; row < 25; row++) {
+      const outer = prominent(sections[row]).filter(p => p !== body[row] &&
+        (p.z-center)*side > span*.52 && p.l < height*.30 && p.w < height*.48);
+      if (outer.length !== 1 || (arm.length && distance(outer[0],arm.at(-1)) > height*.09)) break;
+      arm.push(outer[0]);
+    }
+    if (arm.length < 4) return null;
+    for (let row = join-1; row >= 4; row--) {
+      const next = prominent(sections[row]).filter(p => !leg.includes(p) &&
+        (p.z-center)*side > span*.52 && distance(p,arm[0]) < height*.10);
+      if (next.length !== 1) break;
+      arm.unshift(next[0]);
+    }
+    if (arm.length < 8 || arm[0].row >= join-1) return null;
+    limbs.push({leg,arm});
+  }
+  // Resolve the PCA sign from the direction of both forearms. This keeps
+  // left and right attached to the figure when it is rotated in yaw.
+  const advance = limbs.map(({arm}) => arm[1].x-arm.at(-1).x);
+  if (advance[0]*advance[1] <= 0 || Math.min(...advance.map(Math.abs)) < height*.045) return null;
+  const facing = Math.sign(advance[0]);
+  if (facing > 0) limbs.reverse();
+  const xyz = p => [p.point.x,p.point.y,p.point.z];
+  const lerp = (a,b,t) => a.map((v,i) => v+(b[i]-v)*t);
+  // Average neighbouring slices so a slanted hip seam cannot displace
+  // the torso toward one thigh.
+  const pelvis = lerp(xyz(body[join]),xyz(body[join+2]),.5);
+  const chest = xyz(body[Math.round(join+(25-join)*.72)]);
+  // A high separate forward contour is better head evidence than the
+  // peaks of equipment or a broad back. Require a compact central section.
+  const head = sections.slice(26).flatMap((row,i) => prominent(row).filter(p =>
+    p !== body[26+i] && Math.abs(p.z-center) < height*.15 &&
+    (p.x-body[23].x)*facing > height*.10 && p.l < height*.38 && p.w < height*.34
+  )).sort((a,b) => b.area-a.area)[0];
+  if (!head) return null;
+  const points = [pelvis,chest,xyz(head)];
+  points[13] = lerp(pelvis,chest,.5);
+  points[14] = lerp(chest,points[2],.55);
+  for (const [i,{leg,arm}] of limbs.entries()) {
+    const root = xyz(arm.at(-1));
+    const shoulder = lerp(root,chest,.12);
+    shoulder[1] = chest[1];
+    const palm = xyz(arm[1]);
+    // Fit the elbow to the observed bend instead of interpolating through
+    // empty space between the shoulder and the hand.
+    const offset = p => {
+      const v = xyz(p);
+      const line = lerp(shoulder,palm,(v[1]-shoulder[1])/(palm[1]-shoulder[1]));
+      return Math.hypot(v[0]-line[0],v[2]-line[2]);
+    };
+    const elbow = arm.slice(4).reduce((a,b) => offset(a)>offset(b)?a:b);
+    const wrist = arm[Math.round((arm.indexOf(elbow)+1)*.5)];
+    points[3+3*i] = shoulder;
+    points[4+3*i] = xyz(elbow);
+    points[5+3*i] = xyz(wrist);
+    points[19+i] = palm;
+    points[15+i] = lerp(chest,shoulder,.5);
+    points[17+i] = lerp(pelvis,xyz(leg.at(-1)),.75);
+    points[9+2*i] = xyz(leg[Math.floor(leg.length*.55)]);
+    points[10+2*i] = xyz(leg[2]);
+    points[21+i] = xyz(leg[0]);
+  }
+  return points;
+}
+
 function rigAnatomyChoice(candidates, ground, heightToLength, tracedLegs = 0, breadthToLength = 1, sections = []) {
   // A low spider may rest on four feet while its other legs are held above them.
   const middle = sections.slice(8, 21);
@@ -271,6 +456,18 @@ function quadrupedFitHeight(sections, height) {
   if (!torsoRows.length) return height;
   const deck = Math.max(...torsoRows.map(part => part.row)) / 36;
   return height * Math.min(1, Math.max(0.65, deck + 0.13));
+}
+
+// A low head and a level tail can have nearly identical mean heights.
+// Look for a broad upper contour at just one end on consecutive slices.
+function quadrupedHeadEnd(sections, height, length) {
+  const upper = sections.slice(27); // Upper quarter of the 36-step scan.
+  const raised = sign => {
+    const broad = part => sign * part.z > length * .25 &&
+      part.w > height * .10 && part.l > height * .15;
+    return upper.some((row, i) => row.some(broad) && upper[i + 1]?.some(broad));
+  };
+  return Number(raised(1)) - Number(raised(-1));
 }
 
 function radialLimbGuides(points, center, height, count = 8) {
@@ -394,5 +591,5 @@ function idleJointGain(rig, joint, review, radialChains, chainOrder) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides, limbRefitWeights, chooseLimbBend, assignCreatureLegs, rigDepthInterval, limbBendCoverage, improvesTrialBend, idleJointGain };
+  module.exports = { fourGroundedTracks, broadBipedGuide, rigPartTier, rigSamplePlan, provisionalRig, scanBipedTail, rigGroundEvidence, rigAnatomyChoice, quadrupedFitHeight, traceCreatureLegs, traceLegContours, matchBipedLegs, radialLimbGuides, limbRefitWeights, chooseLimbBend, assignCreatureLegs, rigDepthInterval, limbBendCoverage, improvesTrialBend, idleJointGain, quadrupedHeadEnd, levelArmSpan, pairedSupportParts, shoulderMerge };
 }

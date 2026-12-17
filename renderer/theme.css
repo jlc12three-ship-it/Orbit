@@ -484,3 +484,140 @@ body:not([data-workspace="inspector"]) #overlapPanel { display: none; }
 }
 #overlapPanel .overlap-legend { position: relative; }
 #overlapStatus { color: var(--muted); font-size: 12px; margin: 16px 0 0; }
+
+/* Desktop playback. Leave the original joint editor in place until an
+   animation deck is available. The controls keep their native events. */
+.orbit-desktop body[data-workspace="pose"] #panel .posePanel .poseContent {
+  grid-template-columns: minmax(0, 1fr);
+}
+.orbit-desktop body[data-workspace="pose"] :is(#panel .posePanel, main > nav) select {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  padding-right: 23px !important;
+  color: var(--orbit-text, #edf6ff) !important;
+  background-color: var(--orbit-control, #243749) !important;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+                    linear-gradient(135deg, currentColor 50%, transparent 50%) !important;
+  background-position: right 13px center, right 9px center !important;
+  background-size: 4px 4px !important;
+  background-repeat: no-repeat !important;
+}
+.orbit-desktop body[data-workspace="pose"] :is(#panel .posePanel, main > nav) select option {
+  color: var(--orbit-text, #edf6ff);
+  background-color: var(--orbit-control, #243749);
+}
+.orbit-desktop body[data-workspace="pose"] #panel .poseContent > label:not([hidden]):has(> select[data-pose]) {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 6px;
+  margin-block: 0;
+}
+.orbit-desktop body[data-workspace="pose"] #panel .poseContent select[data-pose] {
+  width: 100%;
+  height: 31px;
+  margin: 0;
+  font-size: 11px;
+}
+.orbit-desktop body[data-workspace="pose"] #panel .poseContent .orbitFitOptions > summary {
+  min-height: 24px !important;
+  height: auto !important;
+  padding: 3px 0 !important;
+  margin: 0 !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  background: transparent !important;
+}
+.orbit-desktop body[data-workspace="pose"] #panel .poseContent .orbitFitOptions > summary::after {
+  position: static !important;
+  margin-left: auto;
+}
+.orbit-desktop body[data-workspace="pose"] #panel:has([data-pose="clipDeck"]:not([hidden])) {
+  overflow-anchor: none;
+}
+.orbit-desktop body[data-workspace="pose"] #panel .poseContent:has(> [data-pose="clipDeck"]:not([hidden])) {
+  & > label:has([data-pose="engineMode"]) { order: -10; }
+  & > label:has([data-pose="motionClip"]) { order: -9; }
+  & > label:has([data-pose="amount"], [data-pose="speed"]) { order: -8; }
+  & > [data-pose="clipDeck"] { order: -7; }
+  & > .poseButtons:has([data-action="idle"]) { order: -6; }
+  & > [data-action="freeze"] { order: -5; }
+  & > label:has([data-pose="motionGuard"]) { order: -4; }
+  & > .poseButtons:has([data-action="saveRig"]) { order: -3; }
+  & > h4:has(+ label [data-pose="motionClip"]) { display: none; }
+}
+.orbit-desktop body[data-workspace="pose"] #panel [data-pose="clipDeck"] {
+  grid-template-columns: minmax(0, 1fr);
+  & > label:has([data-pose="clipTime"]) { order: -6; }
+  & > .poseButtons:has([data-action="clipPause"]) { order: -5; }
+  & > [data-pose="reactBox9"] { order: -4; }
+  & > [data-pose="match7"] { order: -3; }
+  & > [data-action="clipGLB"] { order: -2; }
+  & [data-pose="clipClock"] { color: var(--orbit-text, #d8edf4); }
+  & :is([data-pose="reactBox9"], [data-pose="match7"]) {
+    min-width: 0;
+    gap: 6px !important;
+    padding: 8px !important;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+  & [data-action="record9"][aria-pressed="true"] {
+    color: #fff5f0;
+    background-color: #7c3028;
+    border-color: #fa9378;
+  }
+  & :is([data-action="clipGLB"], [data-action="startle9"]):enabled {
+    color: #102f31;
+    background-color: #8de5cf;
+    border-color: #8de5cf;
+    font-weight: 600;
+  }
+  & :is([data-action="clipGLB"], [data-action="startle9"]):enabled:hover {
+    background-color: #afeedc;
+  }
+}
+
+/* Desktop window palette and toolbar */
+/* The rig panel and its help card use dark studio surfaces in every desktop palette. */
+.orbit-desktop body[data-workspace="pose"] #panel .posePanel .poseContent {
+  & > label, & [data-pose="clipDeck"] label { color: #bed1df; }
+  & [data-pose="clipClock"] { color: #d8edf4; }
+  & [data-pose="clipDeck"] > .poseButtons { min-width: 0; }
+  & [data-pose="clipDeck"] > [data-pose] select { min-width: 0; }
+}
+.orbit-desktop body[data-workspace="pose"] main#stage > nav {
+  color: #e4f1f9;
+  background-color: #1c2b39 !important;
+}
+.orbit-desktop:is([data-orbit-theme="light"], [data-orbit-theme="sand"]) body[data-workspace="pose"] {
+  & header .orbitWord { color: var(--orbit-text); }
+  & header #workspaces button[aria-selected="true"] { color: #eafafa !important; }
+  & #panel .posePanel .poseContent input[type="range"] { accent-color: #89e9d3; }
+}
+@media (min-width: 1201px) and (max-width: 1500px) {
+  .orbit-desktop body[data-workspace="pose"] header #workspaces button {
+    padding-inline: 7px !important;
+    gap: 4px;
+    font-size: 12px;
+  }
+}
+@media (min-width: 751px) and (max-width: 1250px) {
+  .orbit-desktop body[data-workspace="pose"]:has(#panel:not(.collapsed)) main#stage > nav {
+    left: calc(50% + 135px) !important;
+    max-width: calc(100vw - 360px) !important;
+    & .toolbar92 button, & .camera92 { padding-inline: 3px !important; font-size: 11px !important; }
+    & .toolbar92 button > svg { display: none; }
+  }
+}
+@media (min-width: 751px) and (max-width: 920px) {
+  .orbit-desktop body[data-workspace="pose"]:has(#panel:not(.collapsed)) main#stage > nav .toolbar92 {
+    grid-template-columns: 1fr 1fr 1fr 1.9fr 1fr 1fr !important;
+    & button > svg { display: block; }
+    & button span, & .camera92 svg { display: none !important; }
+  }
+}
+
+/* End desktop window palette and toolbar */

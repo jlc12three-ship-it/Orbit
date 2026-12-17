@@ -32,7 +32,7 @@ function sampledRigMesh(){
   if(samples.length)return {samples,bounds,size:bounds.getSize(new N()),center:bounds.getCenter(new N())};
  }
 `);
-  source = replaceSection(source, '  part.fit=part===body||', '\n });\n const groups=labelMeshParts', '  part.tier=rigPartTier(part,body,accessory);\n  part.fit=part.tier<3;');
+  source = replaceSection(source, '  part.fit=part===body||', '\n });\n const groups=labelMeshParts', '  part.tier=paired?.linked.has(part)&&part!==body?2:rigPartTier(part,body,accessory);\n  part.fit=part.tier<3;');
   source = replaceSection(source, "  const count=document.createElement('small');count.textContent=part.count", '\n  row.append(box,select,count,fit);', `
   const count=document.createElement('small');
   const tiers=[...new Set(pieces.map(piece=>piece.tier))].sort();
@@ -80,20 +80,24 @@ function sampledRigMesh(){
   edit('const sections=creatureSections(mesh,axis,side);', `const sections=mesh.rigSections??creatureSections(mesh,axis,side);
  mesh.rigSections=sections;
  const ground=rigGroundEvidence(sections,h);
- mesh.rigGround=ground;`);
+ mesh.rigGround=ground;
+ mesh.armLevel=levelArmSpan(samples,bounds.min.y,h,mesh.center,axis,l,ground);`);
   edit('const [kind,points]=candidates[0],margin=points-candidates[1][1];', `if(ground.three>=.42&&ground.three>ground.two)mesh.rigLegTracks=traceCreatureLegs(sections,h);
  const {ranked,preferred,raised,raisedArachnid,support:groundSupport}=rigAnatomyChoice(candidates,ground,h/l,mesh.rigLegTracks?.size,b/l,sections);
  mesh.rigRaisedPaw=raised&&preferred==='creature';
  const [kind,points]=ranked[0],margin=points-ranked[1][1];`);
   edit("const report=candidates.map", "const report=ranked.map");
   edit('mesh.rigRanking={candidates,margin,features:', 'mesh.rigRanking={candidates:ranked,margin,ground,features:');
-  edit("if(kind==='arachnid')return", "if(raisedArachnid)return ['spider','Several raised leg pairs detected'];\n if(preferred)return [preferred,(raised?'Four leg tracks, including a raised paw':groundSupport===4?'Four persistent ground supports':groundSupport===2?'Two persistent ground supports':'One persistent ground support with matching body proportions')+' · '+report];\n if(kind==='arachnid')return");
+  edit("if(kind==='arachnid')return", "if(raisedArachnid)return ['spider','Several raised leg pairs detected'];\n if(preferred)return [preferred,(raised?'Four leg tracks, including a raised paw':groundSupport===4?'Four persistent ground supports':groundSupport===2?'Two persistent ground supports':'One persistent ground support with matching body proportions')+' / '+report];\n if(kind==='arachnid')return");
   edit('provisionalRig(candidates,mesh.rigRanking.features)', 'provisionalRig(ranked,mesh.rigRanking.features)');
   edit('const feet2=persistence(2),feet4=persistence(4),feet8=lower.length?lower.filter(x=>x>=6).length/lower.length:0;',
     'const feet2=ground.two,feet4=ground.four,feet8=ground.many;');
   source = replaceSection(source, 'function traceCreatureLegs(mesh,direction,side){', 'function creatureLegLandmarks', '');
   edit(' if(count.every(Boolean)&&low[0]/count[0]>low[1]/count[1])direction.negate();',
-    ' const reverse=count.every(Boolean)&&low[0]/count[0]>low[1]/count[1];\n if(reverse)direction.negate();');
+    ` const difference=count.every(Boolean)?low[0]/count[0]-low[1]/count[1]:0;
+ const headEnd=Math.abs(difference)<.05*fitHeight?quadrupedHeadEnd(sections,size.y,length):0;
+ const reverse=headEnd?headEnd<0:difference>0;
+ if(reverse)direction.negate();`);
   edit('const legs=traceCreatureLegs(mesh,direction,side);', `const tracks=mesh.rigLegTracks??traceCreatureLegs(sections,size.y);
  const legs=reverse?new Map([...tracks].map(([key,track])=>[3-key,track])):tracks;`);
 
@@ -111,9 +115,68 @@ function sampledRigMesh(){
  const groundedCore=largest.area>=2.5*(ordered[1]?.area??0)
   &&largest.bounds.min.z<floor+height*.1&&largest.size.z>height*.55
   &&largest.size.length()>overall*.65&&!largest.elongated;
- const body=(groundedCore?largest:null)??ordered.find(part=>substantial(part)&&part.bounds.min.z<floor+height*.36&&part.size.z>height*.35)
+ const paired=groundedCore?null:pairedSupportParts(ordered,floor,height);
+ const body=paired?.core??(groundedCore?largest:null)??ordered.find(part=>substantial(part)&&part.bounds.min.z<floor+height*.36&&part.size.z>height*.35)
   ??ordered.find(substantial)`);
   const review = fs.readFileSync(require.resolve('./rig-review-runtime.cjs'), 'ascii');
   edit('function completePoseGuide(', review + '\nfunction completePoseGuide(');
+  edit('if(orbit.length<size.y*1.06)', 'if(orbit.length<size.y*1.06||mesh.armLevel)');
+  edit('const upright=clamp((h/l-.65)/.65)', 'const upright=mesh.armLevel?clamp((h/b-1)/2):clamp((h/l-.65)/.65)');
+  edit(' const left=limbs(-1),rightLimb=limbs(1);', ` const left=limbs(-1),rightLimb=limbs(1);
+ if(mesh.armLevel&&!anchors&&!mesh.crouched){
+  // Follow horizontal arms from the central trunk, without letting dense
+  // fingers or the grip of a detached prop set the shoulder position.
+  const y=mesh.armLevel;
+  const middle=band(y-.15,.045).filter(p=>Math.abs(p[0]-.5)<.2);
+  const half=middle.length>=8?quantile(middle.map(p=>Math.abs(p[0]-.5)),.9):.11;
+  const radius=Math.max(.075,Math.min(.14,half));
+  const pelvisHeight=Math.max(.32,y*.56);
+  const middleOfPatch=(patch,axis,fallback)=>{
+    if(patch.length<6)return fallback;
+    const values=patch.map(p=>p[axis]);
+    return (quantile(values,.1)+quantile(values,.9))/2;
+  };
+  const trunk=(elevation)=>{
+    const patch=band(elevation,.045).filter(p=>Math.abs(p[0]-.5)<radius);
+    return [.5,elevation,middleOfPatch(patch,2,coreDepth)];
+  };
+  points[0]=trunk(pelvisHeight);
+  points[1]=trunk(y-.05);
+  extras[0]=trunk((y+pelvisHeight)/2);
+  extras[1]=trunk(y+.06);
+  const crown=samples.filter(p=>p[1]>y+.07&&Math.abs(p[0]-.5)<radius);
+  points[2]=[.5,median(crown,1,(y+1)/2),middleOfPatch(crown,2,coreDepth)];
+  for(const [side,leg] of [[-1,left],[1,rightLimb]]){
+   const armPoint=(distance)=>{
+    const x=.5+side*distance;
+    const patch=band(y,.10).filter(p=>Math.abs(p[0]-x)<.04);
+    return [x,middleOfPatch(patch,1,y),middleOfPatch(patch,2,coreDepth)];
+   };
+   leg.shoulder=armPoint(radius);
+   leg.wrist=armPoint(.39);
+   leg.elbow=armPoint((radius+.39)/2);
+   leg.palm=armPoint(.45);
+   leg.collar=leg.shoulder.map((v,i)=>(v+points[1][i])*.5);
+   const foot=band(.09,.035).filter(p=>side*(p[0]-.5)>0);
+   const ankleX=median(foot,0,leg.ankle[0]);
+   const legPoint=elevation=>{
+    const patch=band(elevation,.045).filter(p=>side*(p[0]-.5)>0&&Math.abs(p[0]-ankleX)<.065);
+    return [middleOfPatch(patch,0,ankleX),elevation,middleOfPatch(patch,2,coreDepth)];
+   };
+   leg.hip=legPoint(pelvisHeight-.02);
+   leg.knee=legPoint((pelvisHeight+.05)/2);
+   leg.ankle=legPoint(.075);
+   const sole=band(.035,.035).filter(p=>side*(p[0]-.5)>0);
+   const toeZ=median(sole,2,leg.ankle[2]);
+   leg.toe=[ankleX,.035,sole.length>4?quantile(sole.map(p=>p[2]),toeZ>leg.ankle[2]?.8:.2):toeZ];
+  }
+ }
+`);
+  edit('if(up.y>.95&&mesh.rigSections){', `if(up.y>.95&&!mesh.armLevel&&mesh.rigSections){
+  const merge=anchors||mesh.crouched?null:shoulderMerge(mesh.rigSections,mesh.size.y,mesh.rigGround);
+  if(merge)for(const [i,arm] of [left,rightLimb].entries()){
+   arm.shoulder=relative(merge[i]).sub(minimum).divide(range).toArray();
+   arm.collar=arm.shoulder.map((v,j)=>(v+points[1][j])*.5);
+  }`);
   return source;
 };

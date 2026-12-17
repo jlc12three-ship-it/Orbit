@@ -226,6 +226,13 @@ async function exerciseEditing(viewer) {
   });
   await viewer.getByText('Creature test fixture.obj', { exact: true }).waitFor();
   await viewer.getByRole('tab', { name: 'Pose & Animate' }).click();
+  const engine = viewer.locator('select[data-pose="engineMode"]');
+  assert.equal(await engine.inputValue(), 'adaptive');
+  assert.equal(await engine.locator('option:checked').textContent(), 'Adaptive 10');
+  assert.equal(await engine.locator('option[value="adaptive9"]').textContent(), 'Adaptive 9');
+  assert.equal(await viewer.locator('select[data-pose="breath10"]').count(), 1);
+  assert.equal(await viewer.locator('select[data-pose="react9"]').count(), 1);
+  console.log('Installed Orbit opened with Adaptive 10, breathing and reaction controls, and the previous engine available.');
   await viewer.getByRole('button', { name: 'Scan Snapshots', exact: true }).click();
   const snapshots = viewer.getByRole('dialog', { name: 'Scan Snapshots' });
   await snapshots.waitFor();
@@ -418,7 +425,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.62';
+  const baselineVersion = '0.36.63';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);

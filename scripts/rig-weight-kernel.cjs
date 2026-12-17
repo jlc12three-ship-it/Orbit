@@ -1,9 +1,42 @@
+const { buildRigVolume, buildRigGeodesics, applyRigGeodesics } = require('./rig-volume.cjs');
+const {orbitTrimWeights}=require('./rig-trim.cjs');
+const {orbitAnimalWeights}=require('./rig-animal.cjs');
+const {orbitRegionWeights}=require('./rig-region.cjs');
+const {orbitAtlasWeights}=require('./rig-atlas-motion.cjs');
+const { orbitBasicWeights } = require('./rig-basic-idle.cjs');
+
+const {orbitBipedSkin6}=require('./rig-biped6.cjs');
+const {orbitQuadSkin6}=require('./rig-quad6.cjs');
+const {orbitMultiSkin6}=require('./rig-multi6.cjs');
 function computeRigWeights(input, onProgress) {
+ if(input.activeRig==='anatomy'&&input.atlas?.lower){
+  const a=input.atlas,l=a.lower;
+  const base={...a,nodes:l.originalNodes||a.nodes.slice(0,l.start),lower:null};
+  const skin=computeRigWeights({...input,atlas:base},onProgress);
+  if(l.kind==='Biped')return orbitBipedSkin6(input,skin);
+  if(l.kind==='Quadruped')return orbitQuadSkin6(input,skin);
+  return orbitMultiSkin6(input,skin);
+ }
+ if(input.activeRig==='anatomy'&&input.atlas?.key==='animal')return orbitAnimalWeights(input);
+ if(input.activeRig==='anatomy'&&input.atlas?.trim){
+  const a=input.atlas;
+  const skin=orbitAtlasWeights({...input,atlas:{...a,nodes:a.nodes.slice(0,a.trim.start)}});
+  return orbitTrimWeights(input,skin);
+ }
+ if(input.activeRig==='anatomy'&&input.atlas)return input.atlas.v3?orbitRegionWeights(input):orbitAtlasWeights(input);
+ if(input.activeRig==='basic'&&input.basicRig)return orbitBasicWeights(input.rest,input.basicRig,input.rigidOwners);
  const { vertexCount, rest, rigidOwners, joints, jointCount, parents, activeRig, span, segments, up, headForward, headHeight, headDepth, armJoints, armChains, headJoints, tailJoints, torsoJoints, planted, legIsolation, thighGate, shinGate, footwear, availableLegSegments }=input;
  const soft=Math.max(span*span*.00035,1e-12);
  const smooth=v=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t);};
  const owners=new Uint8Array(vertexCount*4),weights=new Float32Array(vertexCount*4);
  const distances=new Float64Array(jointCount),ranking=new Int8Array(4);
+ // A null precomputed volume is a deliberate fallback. A caller with only
+ // triangle soup can omit rigVolume and have the worker construct it.
+ const volume=input.useVolume===true
+  ? (input.rigVolume===undefined?buildRigVolume(rest,input.index):input.rigVolume)
+  : null;
+ const field=volume?buildRigGeodesics(volume,segments,jointCount):null;
+ let influenced=0;
  const progressStep=Math.max(1,Math.floor(vertexCount/20));
  let nextProgress=progressStep;
  for(let vertex=0;vertex<vertexCount;vertex++){
@@ -37,6 +70,7 @@ function computeRigWeights(input, onProgress) {
    const distance=(x-delta.x*t)**2+(y-delta.y*t)**2+(z-delta.z*t)**2;
    distances[i]=Math.min(distances[i],distance);
   }
+  if(field&&applyRigGeodesics(field,rest,offset,distances))influenced++;
   if(headForward){
    const depth=rest[offset]*headForward.x+rest[offset+1]*headForward.y+rest[offset+2]*headForward.z-headDepth;
    const armDistance=Math.sqrt(Math.min(distances[3],distances[4],distances[5],distances[6],distances[7],distances[8],distances[19],distances[20]));
@@ -89,6 +123,9 @@ function computeRigWeights(input, onProgress) {
   if(!sum){owners[slot]=first;weights[slot]=1;}
   else for(let j=0;j<4;j++)weights[slot+j]/=sum;
  }
+ if(input.useVolume===true)return {owners,weights,volumeStats:{
+  occupied:volume?.count??0,seeded:field?.seeded??0,influenced
+ }};
  return {owners,weights};
 }
 

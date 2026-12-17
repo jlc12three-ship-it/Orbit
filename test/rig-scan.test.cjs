@@ -88,6 +88,23 @@ test('four sustained hoof tracks favor Creature and antlers do not raise the tor
   assert(quadrupedFitHeight(rows, 1) < 0.7);
 });
 
+test('a broad raised end breaks a facing tie only with persistent, one-sided evidence', () => {
+  const { quadrupedHeadEnd } = require('../scripts/rig-scan.cjs');
+  const head = { z: .66, w: .22, l: .36 };
+  const tail = { z: -.78, w: .07, l: .3 };
+  const rows = Array.from({ length: 31 }, () => []);
+  const facing = () => quadrupedHeadEnd(rows, 1, 2);
+  rows[29] = [head, tail];
+  assert.equal(facing(), 0);
+  rows[30] = [head, tail];
+  assert.equal(facing(), 1);
+  head.z *= -1;
+  tail.z *= -1;
+  assert.equal(facing(), -1);
+  tail.w = .2;
+  assert.equal(facing(), 0);
+});
+
 test('several contours cannot borrow persistence from the same neighboring leg', () => {
   const feet = [-0.22, 0.22].map(x => ({ x, z: 0, w: 0.04, l: 0.04 }));
   const split = feet.flatMap(foot => [-0.025, 0, 0.025].map(z => ({ ...foot, z })));
@@ -245,4 +262,17 @@ test('idle reduces uncertain limbs without weakening unrelated core motion', () 
   assert.equal(idleJointGain('creature', 1, flagged), 1);
   assert.equal(idleJointGain('humanoid', 3, flagged), .2);
   assert.equal(idleJointGain('humanoid', 6, flagged), 1);
+});
+
+test('dense scans require four separate tracks from ground to body', () => {
+  const { fourGroundedTracks } = require('../scripts/rig-scan.cjs');
+  const tracks = new Map([0,1,2,3].map(i => [i, { path: [1,3,5,7,9,13].map(row => ({row})) }]));
+  assert.ok(fourGroundedTracks(tracks));
+  tracks.get(0).path[0].row = 3;
+  assert.ok(!fourGroundedTracks(tracks));
+  tracks.get(0).path[0].row = 1;
+  tracks.get(0).path.at(-1).row = 10;
+  assert.ok(!fourGroundedTracks(tracks));
+  tracks.delete(0);
+  assert.ok(!fourGroundedTracks(tracks));
 });
