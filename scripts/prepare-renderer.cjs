@@ -4,6 +4,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { gunzipSync } = require('node:zlib');
+const { omittedScenePhotos13, removeOmittedMarkers13, scenePayloads13 } = require('./scene-package13.cjs');
 
 const root = path.join(__dirname, '..', 'renderer');
 const generated = path.join(root, 'generated');
@@ -37,7 +38,6 @@ async function loadSceneAssets(manifest) {
   const total = entries.reduce((sum, [, length]) => sum + length, 0);
   const contents = gunzipSync(fs.readFileSync(archive), { maxOutputLength: total });
   if (contents.length !== total) throw new Error('Scene asset archive size mismatch');
-  let offset = 0;
   const written = new Set();
   function writeAsset(id, contents) {
     if (!/^[\w-]+$/.test(id) || written.has(id + '.txt')) throw Error('Invalid or duplicate scene asset: ' + id);
@@ -45,8 +45,7 @@ async function loadSceneAssets(manifest) {
     fs.writeFileSync(path.join(dir, filename), contents);
     written.add(filename);
   }
-  for (const [id, length] of entries) {
-    const payload = contents.subarray(offset, offset + length);
+  for (const [id, payload] of scenePayloads13(contents, entries, manifest.omittedPhotos13)) {
     if (id === 'wood13') {
       const items = Object.entries(JSON.parse(payload.toString('utf8')));
       for (const [key, item] of items) writeAsset('scenery-' + key, JSON.stringify(item));
@@ -54,7 +53,6 @@ async function loadSceneAssets(manifest) {
     } else {
       writeAsset(id, payload);
     }
-    offset += length;
   }
   return written;
 }
@@ -99,14 +97,23 @@ async function prepareRenderer() {
     require('./prepare-pilot-gait.cjs'),
     require('./prepare-rig-engine.cjs'),
     require('./prepare-paint-studio.cjs'),
+    require('./prepare-scene-batch13.cjs'),
+    require('./prepare-scene-stream13.cjs'),
+    require('./prepare-scene-terrain13.cjs'),
+    require('./prepare-scene-shadows13.cjs'),
+    require('./prepare-scene-light13.cjs'),
   ]) html = prepare(html);
   const script = /<script>([\s\S]*?)<\/script>/.exec(html);
   if (!script || !script[1].startsWith('\n(()=>')) throw new Error('Could not find the prepared viewer runtime');
   html = html.replace(script[0], runtimeTag);
 
-  const manifest = require('../renderer/scene-assets.json');
+  const manifest = { ...require('../renderer/scene-assets.json') };
   const markers = [...html.matchAll(/<script\b[^>]*\bid="([\w-]+)"[^>]* data-orbit-asset>/g)].map(match => match[1]);
   if (markers.join() !== Object.keys(manifest.files).join()) throw new Error('Viewer scene asset references do not match the manifest');
+  manifest.omittedPhotos13 = omittedScenePhotos13(script[1], manifest.files);
+  html = removeOmittedMarkers13(html, manifest.omittedPhotos13);
+  const omittedBytes = [...manifest.omittedPhotos13].reduce((n, id) => n + manifest.files[id], 0);
+  console.log(`Skipping ${manifest.omittedPhotos13.size} unused scene photos (${omittedBytes} bytes).`);
   const assetFiles = await loadSceneAssets(manifest);
   const scenery = path.join(root, '..', 'scenery');
   for (const item of fs.readdirSync(scenery)) {

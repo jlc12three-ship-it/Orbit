@@ -837,6 +837,10 @@ async function runCandidateUpgrade(root) {
       assert.equal(await quality.inputValue(), 'standard');
       await quality.selectOption('performance');
       assert.equal(await viewer.evaluate(() => localStorage.getItem('orbit-scene-quality')), 'performance');
+      await quality.selectOption('cinematic');
+      assert.equal(await viewer.evaluate(() => localStorage.getItem('orbit-scene-quality')), 'cinematic');
+      assert.equal(await viewer.locator('#volume13').getAttribute('type'), 'range');
+      assert.equal(await viewer.locator('#contact13').getAttribute('type'), 'range');
       await quality.selectOption('standard');
       assert.equal(await viewer.locator('html').getAttribute('data-orbit-theme'), 'forest');
       await viewer.getByRole('button', { name: 'Choose Windows file defaults' }).waitFor();
@@ -907,6 +911,27 @@ async function runCandidateUpgrade(root) {
       }));
       assert(packagedScenery, 'Scene model package was incomplete.');
       console.log('Switched through the refreshed scenes and verified their packaged geometry.');
+      // Exercise the actual installed renderer on a lightweight scene. Some
+      // Windows runners expose 8-bit output only, so validate both paths.
+      await viewer.evaluate(() => {
+        const change = (id, value) => {
+          const el = document.getElementById(id);
+          el.value = value;
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        change('env122', 'Sky');
+        change('orbitSceneQuality', 'cinematic');
+      });
+      await viewer.waitForFunction(() =>
+        /^cinematic-(hdr|sdr)$/.test(document.getElementById('envStatus122').dataset.renderProfile)
+          && !document.getElementById('film13').hidden,
+        null, { timeout: 60000 });
+      assert.deepEqual(sceneryErrors, [], 'Renderer error when enabling Cinematic.');
+      console.log('Verified installed Cinematic scene profile:', await sceneStatus.getAttribute('data-render-profile'));
+      await viewer.locator('#orbitSceneQuality').evaluate(el => {
+        el.value = 'performance';
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      });
       await selectStudio(viewer);
       await viewer.evaluate(() => {
         const terrain = document.getElementById('terrain122');

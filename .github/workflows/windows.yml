@@ -1,7 +1,7 @@
-name: Part painting 12 Windows validation
+name: Scene quality 13 Windows validation
 on:
   push:
-    branches: [codex/paint-12-validation]
+    branches: [codex/scenes-13-validation]
 permissions:
   contents: read
 jobs:
@@ -53,10 +53,10 @@ jobs:
         run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'viewer-runtime.js')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.66-Windows-candidate
+          name: Orbit-0.36.67-Windows-candidate
           path: |
-            dist/Orbit-Setup-0.36.66.exe
-            dist/Orbit-Setup-0.36.66.exe.blockmap
+            dist/Orbit-Setup-0.36.67.exe
+            dist/Orbit-Setup-0.36.67.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
