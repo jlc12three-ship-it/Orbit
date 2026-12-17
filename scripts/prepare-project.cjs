@@ -22,7 +22,12 @@ Dh(parsed.geometry,!!parsed.geometry.boundingSphere);orbitProjectModel=projectFi
     .replace(complete, 'await openOrbitRig(embedded.rig);}return true;}catch(error)');
   const runtime = fs.readFileSync(require.resolve('./project-runtime.cjs'), 'ascii');
   const withProject = source.slice(0, start) + runtime + '\n' + modified + source.slice(end);
+  // A hidden overlay from the previous model can still be present when the
+  // project is opened. Only the current geometry determines its floor contact.
+  const bounds='let box=new Vn().setFromObject(pi);pi.position.y+=floor.position.y-box.min.y';
+  if (!withProject.includes(bounds)) throw Error('Missing model elevation code.');
   return withProject
+    .replace(bounds, 'if(!pi.geometry.boundingBox)pi.geometry.computeBoundingBox();let box=pi.geometry.boundingBox.clone().applyMatrix4(pi.matrixWorld);pi.position.y+=floor.position.y-box.min.y')
     .replace('renderPoseLayers();syncPoseControls();gi=true;\n}\nfunction activePoseParent',
       'renderPoseLayers();syncPoseControls();gi=true;scheduleProjectRecovery();\n}\nfunction activePoseParent')
     .replace("renderPoseLayers();poseStatus('Mesh bound.", "scheduleProjectRecovery();renderPoseLayers();poseStatus('Mesh bound.")

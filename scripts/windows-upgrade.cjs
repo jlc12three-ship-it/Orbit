@@ -375,6 +375,112 @@ async function exerciseFailedImports(viewer) {
   console.log('Failed STL and OBJ imports preserved the painted model. The next valid import succeeded.');
 }
 
+// Use the installed app's actual serializer. Intercept only the detached
+// download link so the disposable runner never needs a native Save As prompt.
+async function readPaintProject(viewer) {
+  const buffer = Buffer.from(await viewer.evaluate(async () => {
+    let url;
+    const click = HTMLAnchorElement.prototype.click;
+    try {
+      HTMLAnchorElement.prototype.click = function () {
+        if (this.download.endsWith('.orbit')) url = this.href;
+        else click.call(this);
+      };
+      document.getElementById('orbitSaveProject').click();
+    } finally {
+      HTMLAnchorElement.prototype.click = click;
+    }
+    if (!url) throw Error(document.getElementById('orbitProjectStatus').textContent);
+    return Array.from(new Uint8Array(await (await fetch(url)).arrayBuffer()));
+  }));
+  assert.equal(buffer.toString('ascii', 0, 8), 'ORBITP1\n');
+  const headerEnd = 12 + buffer.readUInt32LE(8);
+  const { paint, vertices, modelBytes } = JSON.parse(buffer.toString('utf8', 12, headerEnd));
+  const bytes = buffer.subarray(headerEnd + modelBytes);
+  assert.equal(bytes.length, vertices * (12 + paint.layers.length * 28));
+  // Ignore the live camera and scene in comparisons. Include all paint
+  // metadata, base RGB, layer colours, alpha and material finish values.
+  const hash = createHash('sha256').update(JSON.stringify(paint)).update(bytes).digest('hex');
+  return { buffer, bytes, hash, paint, vertices };
+}
+
+async function exercisePaintStudio(viewer) {
+  await viewer.getByRole('tab', { name: 'Paint', exact: true }).click();
+  const openPanel = async selector => {
+    const control = viewer.locator(selector);
+    const panel = control.locator('xpath=ancestor::details[1]');
+    if (await panel.count() && await panel.getAttribute('open') === null) {
+      await panel.locator('summary').first().click();
+      await control.waitFor({ state: 'visible' });
+    }
+    await control.scrollIntoViewIfNeeded();
+  };
+  await openPanel('#fill90');
+  await viewer.locator('#fill90').click();
+  await viewer.locator('#layers93 button[aria-label^="Lock "]').click();
+  const original = await readPaintProject(viewer);
+  assert.equal(original.paint.layers.length, 1);
+  assert.equal(original.paint.layers[0].locked, true);
+
+  await openPanel('#studioLook11');
+  const look = viewer.locator('#studioLook11');
+  const preview = async () => {
+    await viewer.locator('#studioPreview11').click();
+    await viewer.locator('#studioCompare11:enabled').waitFor();
+    await viewer.locator('#studioStatus11').filter({ hasText: 'Preview' }).waitFor();
+  };
+  assert.equal(await look.inputValue(), 'bronze');
+  await look.selectOption('glacier');
+  await preview();
+  assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Preview leaked into saved paint.');
+  const compare = viewer.locator('#studioCompare11');
+  await compare.click();
+  assert.equal(await compare.getAttribute('aria-pressed'), 'true');
+  await compare.click();
+  assert.equal(await compare.getAttribute('aria-pressed'), 'false');
+  await viewer.locator('#studioCancel11').click();
+  assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Cancel changed saved paint.');
+  await look.selectOption('bronze');
+  await preview();
+  await viewer.locator('#studioApply11').click();
+  await viewer.locator('#studioStatus11').filter({ hasText: /Applied.*Verdigris bronze/i }).waitFor();
+  const applied = await readPaintProject(viewer);
+  assert.equal(applied.paint.layers.length, 2);
+  assert.equal(applied.paint.active, 1);
+  assert.equal(applied.paint.layers[1].name, 'Verdigris bronze');
+  assert.deepEqual(applied.paint.layers[0], original.paint.layers[0]);
+  assert(applied.bytes.subarray(0, original.bytes.length).equals(original.bytes), 'Locked paint changed.');
+  const layer = applied.bytes.subarray(original.bytes.length);
+  const colours = new Set(), finishes = new Set();
+  let painted = 0;
+  for (let offset = 0; offset < layer.length; offset += 4) {
+    const value = layer.readFloatLE(offset);
+    assert(value >= 0 && value <= 1, 'Invalid colour, alpha or finish.');
+  }
+  for (let i = 0; i < applied.vertices; i++) {
+    if (!layer.readFloatLE(i * 16 + 12)) continue;
+    painted++;
+    colours.add(layer.toString('hex', i * 16, i * 16 + 12));
+    const finish = applied.vertices * 16 + i * 12;
+    finishes.add(layer.toString('hex', finish, finish + 12));
+  }
+  assert.equal(painted, applied.vertices, 'The full-model coat left unpainted points.');
+  assert(colours.size > 1 && finishes.size > 1, 'A flat coat replaced the surface shading.');
+
+  await openPanel('#undo90');
+  await viewer.locator('#undo90').click();
+  assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Undo did not restore the original paint.');
+  await viewer.locator('#redo90').click();
+  assert.equal((await readPaintProject(viewer)).hash, applied.hash, 'Redo did not restore the applied paint.');
+  await viewer.locator('#undo90').click();
+  await viewer.locator('#orbitProjectInput').setInputFiles({
+    name: 'Paint Studio.orbit', mimeType: 'application/octet-stream', buffer: applied.buffer,
+  });
+  await viewer.locator('#orbitProjectStatus').filter({ hasText: 'Project opened.' }).waitFor({ state: 'attached' });
+  assert.equal((await readPaintProject(viewer)).hash, applied.hash, 'Project reopened with different paint.');
+  console.log(`Paint Studio coloured ${painted}/${applied.vertices} vertices with ${colours.size} colours and ${finishes.size} finishes. Verified preview, cancel, locked base, undo, redo and .orbit round trip by hash.`);
+}
+
 async function exerciseSceneSwitch(viewer) {
   await viewer.evaluate(() => {
     const scene = document.getElementById('env122');
@@ -763,6 +869,7 @@ async function runCandidateUpgrade(root) {
       await exerciseCollection(app, viewer, root);
       await exerciseEditing(viewer);
       await exerciseFailedImports(viewer);
+      await exercisePaintStudio(viewer);
       await exerciseSceneSwitch(viewer);
       await exerciseOverlap(viewer);
 

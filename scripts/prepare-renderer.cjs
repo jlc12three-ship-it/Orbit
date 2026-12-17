@@ -97,6 +97,7 @@ async function prepareRenderer() {
     require('./prepare-rig-worker.cjs'),
     require('./prepare-pilot-gait.cjs'),
     require('./prepare-rig-engine.cjs'),
+    require('./prepare-paint-studio.cjs'),
   ]) html = prepare(html);
   const script = /<script>([\s\S]*?)<\/script>/.exec(html);
   if (!script || !script[1].startsWith('\n(()=>')) throw new Error('Could not find the prepared viewer runtime');

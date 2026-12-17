@@ -25,6 +25,26 @@ function orbitPauseClip(){
  if(!orbitHasClip()||poseIdle?.mode!=='idle')return;
  poseIdle.paused=!poseIdle.paused;poseIdle.last=performance.now();orbitSyncClipTime();
 }
+function orbitClipPaint11(){
+ const g=pi.geometry;
+ if(g!==paintGeo90)return;
+ // The live colour buffer can show an uncommitted effect. Restore the same
+ // composite used for static paint export, without committing a preview.
+ if(preview99||effectPending99)cancelPreview99();
+ if(stroke90!==null)throw Error('Finish the paint stroke before exporting.');
+ // Opening Paint, undoing the last stroke or hiding all painted layers
+ // can leave colour attributes on the mesh. Keep the original clip in
+ // those cases, including its material and compact unpainted file size.
+ const painted=layers93.some(layer=>{
+  if(!layer.visible||!layer.opacity)return false;
+  for(let i=3;i<layer.a.length;i+=4)if(layer.a[i]>0)return true;
+  return false;
+ });
+ if(!painted)return;
+ const colors=g.getAttribute('color'),finish=g.getAttribute('paintFinish95');
+ if(colors?.itemSize!==3||finish?.itemSize!==3)throw Error('Missing paint buffers. Reapply the layer and try again.');
+ return {colors:colors.array,finish:finish.array,opacity:Number(Qt('opacity54').value)};
+}
 function orbitCaptureClip(){
  if(!orbitHasClip()||editingSkeleton||skeletonDirty||pilot||gaitRotations.size)
   throw Error('Bind a fitted anatomy first.');
@@ -38,6 +58,7 @@ function orbitCaptureClip(){
  const speed=Number(poseField('speed').value)||1;
  const frames=[];
  if(poseBinding.react9?.record)throw Error('Stop recording before exporting this take.');
+ const paint=orbitClipPaint11();
  const preview=poseIdle,frozen=poseBinding.frozen6,frozen9=poseBinding.frozen9,frozen10=poseBinding.frozen10;
  const reactive=orbitReactive9()?orbitState9():null;
  if(reactive)reactive.baking=true;
@@ -66,7 +87,7 @@ function orbitCaptureClip(){
  }
  const credit=loadedRigMesh?.name==='long-neck-dino.stl'?'Long-neck dino by Levi / Cyberlevi. https://github.com/Cyberlevi/levi-3d-printables/blob/bea0f52e578a0cf83a147f478996167bfac2ec61/models/long-neck-dino-keyring/files/single-colour.stl | Skin, skeleton and motion added by Orbit. CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/':orbitFrame.atlas.key==='reach'?'Armadillo scan, Stanford University Computer Graphics Laboratory. Noncommercial research only.':
   ['folded','young'].includes(orbitFrame.atlas.key)?'DragonWars by William Ivy. https://github.com/wivy1/DragonWars | Skin, skeleton and motion added by Orbit. CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/':'';
- try{return orbitWriteAnimationGLB({rest,normals,owners,weights,joints,frames,rate:24*speed,name,up:orbitFrame.up,scale:.001,credit});}
+ try{return orbitWriteAnimationGLB({rest,normals,owners,weights,joints,frames,rate:24*speed,name,up:orbitFrame.up,scale:.001,credit,paint});}
  finally{if(preview)preview.last=performance.now();}
 }
 function orbitDownloadClip(){
@@ -75,7 +96,7 @@ function orbitDownloadClip(){
   const a=document.createElement('a'),url=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));
   a.href=url;a.download=(loadedRigMesh?.name||'Orbit').replace(/\.(stl|obj)$/i,'')+'-'+poseField('motionClip').value+'.glb';
   a.click();setTimeout(()=>URL.revokeObjectURL(url),15000);
-  poseStatus('Exported '+a.download+'. Mesh, skeleton and animation. Source units treated as mm.');
+  poseStatus('Exported '+a.download+'. Mesh, skeleton, animation and any applied paint. Source units treated as mm.');
  }catch(err){poseStatus('Export failed. '+err.message);}
 }
 

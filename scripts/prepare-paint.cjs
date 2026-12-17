@@ -63,13 +63,21 @@ function hit96(event){
 }
 `);
   edit('let regionMode105=false,region105=null,regionMesh105=null;', `let regionMode105=false,region105=null,regionMesh105=null;
-let paintTopology=null, paintTopologyGeometry=null, paintTopologyIndex=null, paintTopologyVersion=-1;
+let paintTopology=null,paintTopologyGeometry=null,paintTopologyIndex=null,paintTopologyVersion=-1;
+let paintTopologyPosition=null,paintTopologyPositionVersion=-1;
+function paintTopologyIsCurrent(g){
+ const p=g.getAttribute('position');
+ return paintTopology&&g===paintTopologyGeometry&&g.index===paintTopologyIndex&&
+  (g.index?.version??-1)===paintTopologyVersion&&p===paintTopologyPosition&&p.version===paintTopologyPositionVersion;
+}
 function cachedPaintTopology(g){
- const index=g.index;
- if(g!==paintTopologyGeometry||index!==paintTopologyIndex||(index?.version??-1)!==paintTopologyVersion){
+ if(!paintTopologyIsCurrent(g)){
+  if(region105||fillSelection)clearRegion105();
+  const index=g.index,p=g.getAttribute('position');
   paintTopology=null;
-  paintTopology=buildPaintTopology(g.getAttribute('position'),index,Math.max(1e-9,g.boundingSphere.radius*1e-6));
+  paintTopology=buildPaintTopology(p,index,Math.max(1e-9,g.boundingSphere.radius*1e-6));
   paintTopologyGeometry=g;paintTopologyIndex=index;paintTopologyVersion=index?.version??-1;
+  paintTopologyPosition=p;paintTopologyPositionVersion=p.version;
  }
  return paintTopology;
 }
@@ -85,7 +93,7 @@ function canAddPaintLayer(){
   section('function selectRegion105(', 'function dab90(', `function showPaintRegion(g,topology,seen,seed){
  clearRegion105(true);
  const p=g.getAttribute('position'),vertices=topology.vertices;
- const points=new Uint8Array(p.count);
+ const points=fillSelection?.seen===seen?fillSelection.points:new Uint8Array(p.count);
  let count=0;
  for(let i=0;i<seen.length;i++)count+=seen[i];
  if(!count){Qt('regionNote105').textContent='Selection cleared.';return;}
@@ -105,23 +113,38 @@ function canAddPaintLayer(){
  gi=true;
 }
 let fillPointer=null,fillPreviewTimer=0,fillHeld=false,fillSelection=null;
+function setFillSelection(selection){
+ if(fillSelection===selection)return;
+ fillSelection=selection;
+ Qt('regionCancel105').disabled=!selection;
+ if(!selection)Qt('regionNote105').textContent='';
+ if(preview99||effectPending99)cancelPreview99();
+ document.dispatchEvent(new Event('orbit-paint-selection'));
+}
+function resetPaintRegions(){
+ clearTimeout(fillPreviewTimer);fillPreviewTimer=0;fillHeld=false;fillPointer=null;
+ clearRegion105();
+ paintTopology=paintTopologyGeometry=paintTopologyIndex=paintTopologyPosition=null;
+ paintTopologyVersion=paintTopologyPositionVersion=-1;
+ Qt('regionNote105').textContent='';
+}
 function clearFillHover(){
  clearTimeout(fillPreviewTimer);fillPreviewTimer=0;
- if(fillSelection?.geo===pi.geometry){
+ if(fillSelection?.geo===pi.geometry&&paintTopologyIsCurrent(pi.geometry)){
   if(region105?.seen!==fillSelection.seen)
    showPaintRegion(fillSelection.geo,fillSelection.topology,fillSelection.seen,null);
- }else if(region105){clearRegion105();Qt('regionNote105').textContent='';}
+ }else if(region105||fillSelection){clearRegion105();Qt('regionNote105').textContent='';}
 }
 function previewFillAt(hit){
  const g=pi.geometry,topology=paintTopologyForFill(g);
  if(!topology)return;
- const tolerance=Number(Qt('fillTolerance100').value);
- if(region105?.geo===g&&region105.seed===hit.face&&region105.tolerance===tolerance)return;
- const seen=growPaintRegion(topology,hit.face,tolerance);
+ const tolerance=Number(Qt('fillTolerance100').value),protect=Qt('protectGrooves11').checked;
+ if(region105?.geo===g&&region105.seed===hit.face&&region105.tolerance===tolerance&&region105.protect===protect)return;
+ const seen=growPaintRegion(topology,hit.face,tolerance,protect);
  const selected=fillSelection?.topology===topology?fillSelection.seen:null;
  if(selected)for(let i=0;i<seen.length;i++)seen[i]|=selected[i];
  showPaintRegion(g,topology,seen,hit.face);
- if(region105)region105.tolerance=tolerance;
+ if(region105){region105.tolerance=tolerance;region105.protect=protect;}
 }
 function queueFillHover(){
  if(fillPreviewTimer||!fillHeld||!fillPointer)return;
@@ -136,6 +159,8 @@ Qt('fillTolerance100').addEventListener('input',()=>{
  Qt('fillToleranceValue').textContent=Qt('fillTolerance100').value+'%';
  queueFillHover();
 });
+Qt('protectGrooves11').addEventListener('change',queueFillHover);
+Qt('regionCancel105').onclick=()=>{clearRegion105();clearFillHover();};
 Dn.domElement.addEventListener('pointermove',e=>{
  fillPointer={clientX:e.clientX,clientY:e.clientY};
  fillHeld=e.ctrlKey;
@@ -177,7 +202,7 @@ function addCtrlFillRegion(event){
  if(!hit)return;
  previewFillAt(hit);
  if(!region105||region105.geo!==pi.geometry||region105.seed!==hit.face)return;
- fillSelection={geo:pi.geometry,topology:paintTopology,seen:region105.seen};
+ setFillSelection({geo:pi.geometry,topology:paintTopology,seen:region105.seen,points:region105.points});
  Qt('regionNote105').textContent=region105.count.toLocaleString()+' faces selected.';
 }
 function commitSmartFill(event){
@@ -268,7 +293,7 @@ function cancelPreview99(){effectRequest99++;effectPending99=false;clearTimeout(
   if(request===effectRequest99)effectPending99=false;
  }
  if(!effect||!current())return;
- const selection=Qt('fxSelection').checked&&region105?.geo===geometry?region105.points:null;
+ const selection=Qt('fxSelection').checked&&fillSelection?.geo===geometry?fillSelection.points:null;
  const effectName=Qt('effect93').value;
  let name=effectName, suffix=2;
  while(layers93.some(layer=>layer.name===name))name=effectName+' '+suffix++;
@@ -337,9 +362,11 @@ Qt('previewNote99').before(fxOptions);`);
   edit('id="fillTolerance100" type="range" min="0" max="100" value="45"', 'id="fillTolerance100" type="range" min="0" max="70" value="45"');
   const controls=source.match(/<div class="row"><button id="region105">[\s\S]*?<\/div>/);
   if(!controls)throw Error('Smart Fill buttons could not be located');
-  edit(controls[0],'<output id="fillToleranceValue" for="fillTolerance100">45%</output>');
+  edit(controls[0],'<output id="fillToleranceValue" for="fillTolerance100">45%</output><label title="Stop at repeated folds. Turn off to cover a broader surface."><input id="protectGrooves11" type="checkbox" checked> Protect grooves</label>');
+  edit('<button id="regionCancel105" disabled>Clear selection</button><small id="regionNote105">Click to select; Shift-click to add or remove.</small>',
+    '<button id="regionCancel105" disabled>Clear selection</button><small id="regionNote105"></small>');
   edit('function clearRegion105(){', 'function clearRegion105(keepSelection=false){');
-  edit("Qt('regionApply105').disabled=true;Qt('regionCancel105').disabled=true;", "if(!keepSelection)fillSelection=null;");
+  edit("Qt('regionApply105').disabled=true;Qt('regionCancel105').disabled=true;", "if(!keepSelection)setFillSelection(null);");
   section("Qt('region105').onclick=()=>", "function showPaintRegion(", "");
   edit("if(document.body.dataset.workspace!=='paint'||Qt('tool90').value==='Orbit camera'||e.button!==0||!ready90())return;",
     "if(document.body.dataset.workspace!=='paint'||e.button!==0)return;if(e.ctrlKey){e.stopImmediatePropagation();e.preventDefault();addCtrlFillRegion(e);return;}if(Qt('tool90').value==='Smart fill'){e.stopImmediatePropagation();e.preventDefault();commitSmartFill(e);return;}if(Qt('tool90').value==='Orbit camera'||!ready90())return;");

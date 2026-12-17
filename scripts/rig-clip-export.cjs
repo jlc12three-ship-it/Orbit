@@ -1,12 +1,17 @@
 // Portable skeletal clip writer. No imports, DOM, native handles or renderer
 // globals. The build also serializes this function into the standalone viewer.
 function orbitWriteAnimationGLB(input){
- const {rest,normals,owners,weights,joints,frames,rate=24,scale=1,up=[0,0,1],name='Living idle',credit=''}=input;
+ const {rest,normals,owners,weights,joints,frames,paint,rate=24,scale=1,up=[0,0,1],name='Living idle',credit=''}=input;
  const check=(ok,problem)=>{if(!ok)throw Error('GLB export | '+problem);};
  const count=rest?.length/3,n=joints?.length,t=frames?.length;
  check(new Uint8Array(new Uint16Array([1]).buffer)[0]===1,'Little-endian host required.');
  check(rest instanceof Float32Array&&count>0&&count%3===0&&count<=4500000,'Use a triangle mesh of at most 1.5 million faces.');
  check(!normals||(normals instanceof Float32Array&&normals.length===rest.length),'Incorrect normals.');
+ if(paint!=null){
+  check(paint.colors instanceof Float32Array&&paint.colors.length===rest.length,'Incorrect paint colours.');
+  check(paint.finish instanceof Float32Array&&paint.finish.length===rest.length,'Incorrect paint finish.');
+  check(paint.opacity===undefined||Number.isFinite(paint.opacity)&&paint.opacity>=0&&paint.opacity<=1,'Invalid paint opacity.');
+ }
  check(weights instanceof Float32Array&&owners instanceof Uint8Array&&weights.length===count*4&&owners.length===count*4,'Incorrect skin dimensions.');
  check(Array.isArray(joints)&&n>0&&n<=256&&Array.isArray(frames)&&t>=2&&t<=10000&&t*n<=250000,'Unsupported clip dimensions.');
  check(rate>=.001&&rate<=1000&&Number.isFinite(rate)&&scale>=1e-10&&scale<=1e10&&Number.isFinite(scale),'Invalid frame rate or scale.');
@@ -146,11 +151,61 @@ function orbitWriteAnimationGLB(input){
   clip.channels.push({sampler,target:{node:i,path}});
  }
  nodes.push({name:'Orbit mesh',skin:0,mesh:0});
- const asset={version:'2.0',generator:'Orbit Adaptive 10'};
+ const asset={version:'2.0',generator:paint?'Orbit Paint Studio 11':'Orbit Adaptive 10'};
  if(credit)asset.copyright=String(credit).slice(0,8192);
  const doc={asset,scene:0,scenes:[{nodes:[root,n]}],nodes,skins:[skin],meshes:[{primitives:[{attributes,material:0}]}],
   materials:[{name:'Stone',doubleSided:true,pbrMetallicRoughness:{baseColorFactor:[.60,.71,.79,1],metallicFactor:0,roughnessFactor:.72}}],
   animations:[clip],buffers:[{byteLength:length}],bufferViews,accessors};
+ if(paint){
+  const {colors,finish,opacity=1}=paint;
+  // Both the renderer composite and glTF COLOR_0 use linear straight RGB.
+  // Brush opacity has already been blended into this colour. Only the
+  // transparency of the finish belongs in vertex alpha.
+  const metal=finish[0],rough=Math.max(.05,finish[1]);
+  let varies=false,transparent=false;
+  for(let i=0;i<colors.length;i+=3){
+   for(let k=i;k<i+3;k++){
+    check(colors[k]>=0&&colors[k]<=1,'Invalid paint colour.');
+    check(finish[k]>=0&&finish[k]<=1,'Invalid paint finish.');
+   }
+   if(finish[i]!==metal||Math.max(.05,finish[i+1])!==rough)varies=true;
+   if(finish[i+2]>0)transparent=true;
+  }
+  if(transparent){
+   const rgba=new Float32Array(count*4);
+   for(let i=0,k=0;i<colors.length;i+=3,k+=4){
+    rgba[k]=colors[i];rgba[k+1]=colors[i+1];rgba[k+2]=colors[i+2];rgba[k+3]=1-finish[i+2];
+   }
+   attributes.COLOR_0=add(rgba,'VEC4',4,{},true);
+  }else attributes.COLOR_0=add(colors,'VEC3',3,{},true);
+  const pbr={baseColorFactor:[1,1,1,opacity],metallicFactor:metal,roughnessFactor:rough};
+  if(varies){
+   // A linear 2x2 data texture gives a continuous metallic/roughness
+   // gradient, without duplicating skinned vertices for material buckets.
+   // At the four texel centres B (metal) = 0/1 left to right, G (rough)
+   // = 0/1 top to bottom. Interpolation reproduces each painted value.
+   const uv=new Float32Array(count*2);
+   for(let i=0,k=0;i<finish.length;i+=3,k+=2){
+    uv[k]=.25+.5*finish[i];uv[k+1]=.25+.5*Math.max(.05,finish[i+1]);
+   }
+   attributes.TEXCOORD_0=add(uv,'VEC2',2,{},true);
+   const png=new Uint8Array([
+    137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,2,0,0,0,2,
+    8,2,0,0,0,253,212,154,115,0,0,0,15,73,68,65,84,120,156,99,96,0,
+    129,255,16,244,31,0,15,254,3,253,242,254,217,141,0,0,0,0,73,69,78,68,174,66,96,130
+   ]);
+   const bufferView=bufferViews.push({buffer:0,byteOffset:length,byteLength:png.length})-1;
+   chunks.push(png);length+=png.length;
+   doc.images=[{bufferView,mimeType:'image/png'}];
+   doc.samplers=[{magFilter:9729,minFilter:9729,wrapS:33071,wrapT:33071}];
+   doc.textures=[{sampler:0,source:0}];
+   pbr.metallicRoughnessTexture={index:0};
+   pbr.metallicFactor=pbr.roughnessFactor=1;
+  }
+  doc.materials[0]={name:'Orbit paint',doubleSided:true,pbrMetallicRoughness:pbr};
+  if(transparent||opacity<1)doc.materials[0].alphaMode='BLEND';
+  doc.buffers[0].byteLength=length;
+ }
  const text=new TextEncoder().encode(JSON.stringify(doc)),padded=Math.ceil(text.length/4)*4;
  const out=new Uint8Array(28+padded+length),dv=new DataView(out.buffer),put=(i,v)=>dv.setUint32(i,v,true);
  put(0,0x46546c67);put(4,2);put(8,out.length);put(12,padded);put(16,0x4e4f534a);
