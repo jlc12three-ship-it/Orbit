@@ -92,3 +92,23 @@ test('project import validates material names, tints and plan keys without retai
  assert.equal(read({...plan,theme:'constructor'}),null);
  assert.equal(read({...plan,signature:''}),null);
 });
+
+test('reopened recipes survive preview edits and cancellation without shared draft state',()=>{
+  const s=fs.readFileSync(require.resolve('../scripts/paint-part-runtime12.cjs'),'utf8');
+  const saved={signature:'6-deadbeef',seed:'#223344',theme:'plum',edits:{0:{material:'gold'}}};
+  const inputs={},Qt=id=>inputs[id]??={setAttribute(){}};
+  const env={Qt,partThemes12,paintMaterials12,partList12:{replaceChildren(){},append(){}},
+    Option:class{dataset={}},layers93:[{partPlan12:saved}],partStatus12:{},partLive12:true,
+    pickMode12(){},drawPartStripe12(){},syncPartTarget12(){}};
+  const section=(a,b)=>s.slice(s.indexOf('function '+a),s.indexOf('function '+b));
+  vm.runInNewContext(section('readPartPlan12','themeParts12')+section('resetPartPreview12','clearPartMap12')+
+    section('installPartMap12','validPartMap12'),env);
+  env.installPartMap12({signature:saved.signature,parts:[],ids:[]},{},null,true);
+  env.partMap12.edits[0].material='cloth';
+  env.partMap12.edits[1]={skip:true};
+  Qt('partTheme12').value='custom';
+  env.resetPartPreview12();
+  assert.equal(Qt('partTheme12').value,'plum');
+  assert.deepEqual(JSON.parse(JSON.stringify(env.partMap12.edits)),{0:{material:'gold'}});
+  assert.deepEqual(saved.edits,{0:{material:'gold'}});
+});

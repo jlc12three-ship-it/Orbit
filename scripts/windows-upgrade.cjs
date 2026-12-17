@@ -540,6 +540,13 @@ async function exercisePartPaint(viewer) {
   await openPaintControl(viewer, '#undo90');
   await viewer.locator('#undo90').click();
   assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Part undo changed paint.');
+  await openPaintControl(viewer, '#partScan12');
+  await scan();
+  await list.selectOption(sword);
+  await preview();
+  assert.equal(await viewer.locator('#partMaterial12').inputValue(), 'auto', 'Undone recipe leaked into a new preview.');
+  await viewer.locator('#partCancel12').click();
+  await openPaintControl(viewer, '#redo90');
   await viewer.locator('#redo90').click();
   assert.equal((await readPaintProject(viewer)).hash, painted.hash, 'Part redo changed paint.');
   await viewer.locator('#undo90').click();
@@ -551,6 +558,9 @@ async function exercisePartPaint(viewer) {
   await viewer.getByRole('tab', { name: 'Paint', exact: true }).click();
   await openPaintControl(viewer, '#partScan12');
   await scan();
+  await list.selectOption(sword);
+  await preview();
+  assert.equal(await viewer.locator('#partMaterial12').inputValue(), 'gold', 'Reopened recipe was lost.');
   await viewer.locator('#partCancel12').click();
   console.log('Verified two OBJ labels, 6/6 sword corners in gold, 0/6 cloak corners painted and exact project hashes after cancel, undo, redo and reopening.');
 }

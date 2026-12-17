@@ -37,6 +37,11 @@ ${ranges}
     fs.readFileSync(require.resolve('./'+n+'.cjs'),'latin1').split('if (typeof module')[0]).join('\n');
   replaceUntil('function normals96(a){','function effectColor99(){',code+'\n');
   replace("  Qt('layers93').replaceChildren();", "  Qt('layers93').replaceChildren();\n  clearPartMap12();studioStatus11.textContent='Preview a finish, then apply it as a new layer.';");
+  // A restored or removed layer can change the latest saved material plan.
+  // Keep the expensive surface maps, but re-read part choices on the next scan.
+  replace('layers93=s.layers;active93=s.active;', 'layers93=s.layers;active93=s.active;clearPartMap12();');
+  replace('layers93.splice(active93,1);limitPaintHistory();', 'layers93.splice(active93,1);clearPartMap12();limitPaintHistory();');
+  replace('move.onclick=()=>{push90();[layers93[i]', 'move.onclick=()=>{push90();clearPartMap12();[layers93[i]');
   replace('function cancelPreview99(){effectRequest99++;','function cancelPreview99(){effectRequest99++;resetStudio11();');
   replace('if(paintGeo90!==pi.geometry){ongoingPaintPatch=null;', 'if(paintGeo90!==pi.geometry){cancelPreview99();releaseSurface11();ongoingPaintPatch=null;');
   replace('async function previewEffect99(){','async function previewEffect99(){\n if(studioLive11)cancelPreview99();');

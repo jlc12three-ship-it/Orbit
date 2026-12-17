@@ -44,7 +44,11 @@ function resetPartPreview12(){
   Qt('partScan12').disabled=false;
   Qt('partRig12').disabled=false;partList12.disabled=false;
   if(partMap12){
-    partMap12.edits=readPartPlan12(partMap12.committed)?.edits||{};
+    const saved=readPartPlan12(partMap12.committed);
+    partMap12.edits=saved?.edits||{};
+    if(saved){
+      Qt('partTheme12').value=saved.theme;Qt('partSeed12').value=saved.seed;drawPartStripe12();
+    }
     syncPartTarget12();
   }
   partStatus12.textContent='Preview cancelled.';
@@ -104,7 +108,7 @@ function installPartMap12(result,session,binding,readPlan){
   if(saved){
     Qt('partTheme12').value=saved.theme;Qt('partSeed12').value=saved.seed;drawPartStripe12();
   }
-  partMap12={parts,ids,signature,session,binding,useRig:Qt('partRig12').checked,edits:saved?.edits||{},committed:saved};
+  partMap12={parts,ids,signature,session,binding,useRig:Qt('partRig12').checked,edits:readPartPlan12(saved)?.edits||{},committed:saved};
   partList12.replaceChildren(new Option('All parts ('+parts.length+')','all'));
   parts.forEach((p,i)=>{
     const o=new Option(p.label,String(i));
