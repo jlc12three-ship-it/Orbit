@@ -29,3 +29,13 @@ The photographic maps are drawn from Orbit's bundled library. The second ground 
 ## Validation
 
 Run `node --test` and `node scripts/prepare-renderer.cjs` from the complete source checkout. The resulting runtime is `renderer/generated/viewer-runtime.js`. The separate comparison kit includes scene camera parameters, benchmark code and frame records. Use a hardware GPU for real-time performance measurements on a target computer.
+
+## Elderwood · 0.36.68
+
+All 21 outdoor and interior environments have a deterministic detail pass. Studio, Studio Dark and Studio Print retain their inspection backgrounds. Asset detail selects Classic, Balanced or Full in the project. Performance bypasses the added geometry. The Cinematic forest has a separate warm lighting switch. Effects detail is a local 128 / 256 / 512 px texture preference independent of intensity.
+
+The build fetches 12 CC0 materials with three pinned JPEGs each. See scripts/elderwood/credits.json for attribution and tiles.json for URLs and SHA-256 values. The installed viewer uses packaged files offline. A material with an incorrect digest fails the build.
+
+## Desktop delivery
+
+Publish completed Orbit updates to the stable Windows updater after validation. Keep individual test builds off the feed. Start the next update from the latest published tag so cumulative work remains intact. Advance the app version, validation branch, installer and release guard together. Test the upgrade from the current stable version, verify the candidate checksums, and publish the tested installer with its matching blockmap and latest.yml. Check the latest pointer and tag commit before reporting delivery. Leave download and restart under the user's control.

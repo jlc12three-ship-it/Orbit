@@ -1,0 +1,233 @@
+// Small, terrain-conforming formations for the five exposed environments.
+// Keep the dominant silhouettes to the sides and leave the central dais open.
+function wild15(api){
+  const {name,rand,ground}=api;
+  const ice=name==='Ice',lava=name==='Lava',burnt=name==='Burnt',waste=name==='Wastes',dune=name==='Sahara';
+  if(!ice&&!lava&&!burnt&&!waste&&!dune)return;
+  const {sin,cos,hypot,abs,floor,min,max,pow}=Math,tau=2*Math.PI;
+  const R=(a,b)=>a+(b-a)*rand(),mul=(v,k)=>[v[0]*k,v[1]*k,v[2]*k];
+  const add=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];
+  const mix=(a,b,k)=>add(a,add(b,a,-1),k);
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const unit=v=>mul(v,1/max(.00001,hypot(...v)));
+  const data=()=>({p:[],uv:[],c:[],i:[]}),bed=data(),accent=data(),scrub=data();
+  let rocks=0,spires=0,plants=0,draws=0;
+  function pt(buf,p,c,u=0,v=0){
+    const i=buf.p.length/3;buf.p.push(...p);buf.uv.push(u,v);buf.c.push(...c);return i;
+  }
+  function strip(buf,a,b,c,d){buf.i.push(a,b,c,c,b,d);}
+  // Faceted struts. These make both the branching thorns and the glowing
+  // hairline fissures. Their cross section tapers along each individual path.
+  function sliver(buf,a,b,r,r1,c,c1,n=4){
+    const t=unit(add(b,a,-1));
+    const x=unit(cross(t,abs(t[1])>.95?[1,0,0]:[0,1,0])),z=cross(t,x);
+    const start=buf.p.length/3;
+    for(let j=0;j<n;j++){
+      const angle=tau*j/n,d=add(mul(x,cos(angle)),z,sin(angle));
+      pt(buf,add(a,d,r),c,j/n,0);pt(buf,add(b,d,r1),c1,j/n,1);
+      const l=start+2*j,m=start+2*((j+1)%n);
+      strip(buf,l,m,l+1,m+1);
+    }
+  }
+  const lavaAsh=[.21,.17,.156],limestone=[1.42,1.15,.81],redrock=[1.56,.89,.49];
+  const baseTone=lava?lavaAsh:ice?[.41,.74,.99]:burnt?[.36,.32,.31]:waste?limestone:redrock;
+  // Ring profiles hold relative elevation, radius and ambient exposure.
+  const rockProfile=[[-.49,.76,.24],[.05,1,.62],[.68,.84,.91],[1,.56,1.2]];
+  const frostProfile=[[-.24,.82,.14],[.11,1,.52],[.32,.96,.67],[.33,.96,.89],
+    [.36,.96,.69],[.7,.95,.91],[.72,.95,1.26],[.75,.94,.93],[.84,.9,1],[.99,.034,1.65]];
+  const basaltProfile=[[-.41,.88,.17],[.11,.98,.36],[.63,.92,.64],[.81,.83,.85],[.98,.8,1],[1,.62,1.46]];
+  const charProfile=[[-.18,1.63,.28],[.03,1.41,.47],[.19,1,.71],[.57,.86,.51],
+    [.78,.76,.7],[1,.66,1.34],[.97,.46,.57],[.82,.12,.21]];
+  // Eroded, undercut ledges with an upwind overhang.
+  const boulderProfile=dune?[[-.38,.8,.49],[.07,1,.7],[.21,.96,.79],[.39,.82,.81],[.54,.86,.91],[.58,.87,.97],[.69,.78,.84],[.85,.73,.95],[1,.41,1.25]]:[[-.29,.68,.43],[.03,.96,.66],[.19,.88,.76],
+    [.25,1,.95],[.3,1.02,1],[.34,.89,.72],[.57,.73,.84],[.61,.79,1.03],
+    [.66,.71,.86],[.78,.74,.64],[.83,.98,.97],[.92,.95,1.17],[1,.72,1.28]];
+  function pillar(x,y,z,r,h,profile,colour,n,leanX=0,leanZ=0,shape=1){
+    const phase=rand()*tau,slope=R(-.24,.24),rot=R(0,tau);
+    const frost=profile===frostProfile,char=profile===charProfile,wall=profile===boulderProfile;
+    const lengths=[],factors=[],lips=[];
+    for(let i=0;i<n;i++){
+      lengths.push(frost?R(.96,1.04):R(.82,1.15));factors.push(R(.82,1.18));
+      lips.push((char?R(-.26,.18):R(-.052,.052)));
+    }
+    const ring=[];
+    for(let j=0;j<profile.length;j++){
+      const [u,w,k]=profile[j],row=[],start=bed.p.length/3;
+      for(let i=0;i<=n;i++){
+        const l=i%n,angle=phase+tau*l/n;
+        const edge=t=>wall?Math.sign(t)*pow(abs(t),.65):t;
+        const a=edge(cos(angle)),b=edge(sin(angle));
+        const width=r*w*lengths[l]*(frost?1:R(.955,1.045));
+        const px=width*(a*cos(rot)-shape*b*sin(rot)),pz=width*(a*sin(rot)+shape*b*cos(rot));
+        const rim=char?lips[l]*max(0,(u-.68)/.32):lips[l]*w;
+        const q=[x+u*leanX+px,y+(u+rim)*h+width*a*slope,z+u*leanZ+pz];
+        if(frost&&j===profile.length-1)q[0]+=r*.4;
+        row.push(q);
+        const tint=mul(colour,factors[l]*k);
+        const tone=frost?mix(tint,[.8,1.24,1.6],pow(max(0,u),5)*.67):tint;
+        const p=pt(bed,q,tone,i/n*max(.32,r*5),u*h);
+        if(j&&i)strip(bed,p-n-2,p-1,p-n-1,p);
+      }
+      ring.push(row);
+    }
+    const top=ring[ring.length-1],mid=top.slice(0,n).reduce((v,p)=>add(v,p,1/n),[0,0,0]);
+    const center=pt(bed,mid,mul(colour,profile.at(-1)[2]),.5,.5);
+    for(let i=0;i<n;i++){
+      const k=pt(bed,top[i],mul(colour,profile.at(-1)[2]),top[i][0],top[i][2]);
+      pt(bed,top[i+1],mul(colour,profile.at(-1)[2]),top[i+1][0],top[i+1][2]);
+      bed.i.push(center,k+1,k);
+    }
+    // Crack traces follow the actual triangle edges, including the bark splits.
+    if(char||profile===basaltProfile){
+      const c=[.79,.091,.008],hot=[1,.32,.031],end=[.29,.024,.003];
+      for(let l=0;l<(char?3:2);l++){
+        let a=floor(rand()*n),s=floor(R(1,3)),d=ring[s][a];
+        const r0=min(.021,r*R(.027,.069)),stop=min(profile.length-1,s+floor(R(2,5)));
+        for(let j=s;j<stop;j++){
+          const advance=rand()<.53;
+          if(advance)a=(a+n-1)%n;
+          const q=ring[j+1][a],k=(j-s)/(stop-s);
+          sliver(accent,d,q,r0*(1-k),r0*max(.11,1-k-.27),k===0?hot:c,j===stop-1?end:c,5);
+          if(rand()<.36)sliver(accent,q,ring[j+1][(a+1)%n],r0*.55,.001,c,end);
+          d=q;
+        }
+      }
+    }
+  }
+  function debris(x,z,r,h){
+    if(hypot(x,z)<.85+r)return;
+    pillar(x,ground(x,z)-.013,z,r,h,rockProfile,mul(baseTone,R(.62,1.25)),7,r*R(-.26,.26),0,R(.56,1.3));
+    rocks++;
+  }
+  function scatter(x,z,w,count){
+    for(let i=0;i<count;i++){
+      const a=rand()*tau,d=R(.24,1.74)*w,r=w*(.045+.25*pow(rand(),2.35));
+      debris(x+cos(a)*d,z+sin(a)*d,r,r*R(.49,1.53));
+    }
+  }
+  // Loose hexagonal jointing for volcanic columns, radial growth for ice.
+  function cluster(x,z,size,h){
+    const n=ice?13:16;
+    for(let k=0;k<n;k++){
+      const a=k*2.39996+R(-.17,.17),dist=Math.sqrt(k/n);
+      const r=size*(ice?R(.12,.27):R(.23,.39))*(1-.41*dist);
+      const length=h*(1-.8*dist)*R(.73,1.21)*(lava?.83:1);
+      const dx=cos(a),dz=sin(a),X=x+dx*dist*size,Z=z+dz*dist*size;
+      const tilt=length*(ice?.76*dist:.093);
+      const tone=ice?mix([.12,.41,.66],[.44,.79,1.13],rand()):mul(lavaAsh,R(.85,1.71));
+      pillar(X,ground(X,Z)-r*.2,Z,r,length,ice?frostProfile:basaltProfile,tone,6,
+        dx*tilt+(ice?.14:-.065)*length,dz*tilt);
+      spires++;
+    }
+    scatter(x,z,size,24);
+  }
+  function mesa(x,z,size,h){
+    const n=waste?7:4;
+    for(let i=0;i<n;i++){
+      const t=i/n,a=2.4*i+.29,X=x+cos(a)*size*t*1.24,Z=z+sin(a)*size*t*.79;
+      const r=size*R(.49,.74)*(1-.48*t),len=h*(1-.73*t)*R(.84,1.16);
+      pillar(X,ground(X,Z)-.15*r,Z,r,len,boulderProfile,mul(baseTone,R(.79,1.19)),11,
+        len*.19,len*.06,R(.68,1.4));spires++;
+    }
+    scatter(x,z,size,24);
+  }
+  function thorn(x,z,h){
+    if(hypot(x,z)<.96)return;
+    plants++;
+    const dry=burnt?[.082,.04,.019]:[.35,.178,.059],light=burnt?[.19,.1,.055]:[.64,.44,.213];
+    function branch(a,b,r,depth){
+      const dir=unit(add(b,a,-1)),len=hypot(...add(b,a,-1));
+      const mid=add(mix(a,b,.49),[R(-.16,.16),R(-.06,.09),R(-.16,.16)],len);
+      sliver(scrub,a,mid,r,r*.76,dry,dry);
+      sliver(scrub,mid,b,r*.76,r*.29,dry,light);
+      if(!depth)return;
+      for(let i=0;i<3;i++){
+        const p=i===0?mid:b,yaw=R(0,tau),axis=add(dir,[cos(yaw),R(-.6,.93),sin(yaw)],.91);
+        branch(p,add(p,axis,len*R(.37,.55)),r*.55,depth-1);
+      }
+    }
+    const center=[x,ground(x,z)-.034,z];
+    for(let i=0;i<4;i++){
+      const a=i*2.4;
+      branch(center,add(center,[cos(a)+.36,R(.45,1.14),sin(a)],h*R(.36,.72)),.036*h,2);
+    }
+  }
+  function stump(x,z,h){
+    const y=ground(x,z),r=h*R(.134,.243),u=R(-.31,.24),v=R(-.17,.15);
+    pillar(x,y,z,r,h,charProfile,[.36,.33,.34],19,u*h,v*h);
+    for(let k=0;k<7;k++){
+      const a=2.4*k,t=R(.2,.67),dx=cos(a),dz=sin(a),l=R(.34,.82);
+      const p=[x+t*u*h,y+t*h,z+t*v*h],q=add(p,[dx,R(.1,.92),dz],l*h*.46);
+      const e=add(q,[dx+.22,R(-.44,1.12),dz+.25],l*h*.34);
+      sliver(scrub,p,q,r*.32,r*.21,[.03,.019,.014],[.045,.029,.013],7);
+      sliver(scrub,q,e,r*.21,r*.046,[.045,.029,.013],[.17,.088,.039],6);
+      const root=[x+dx*r*2.7,0,z+dz*r*2.7];root[1]=ground(root[0],root[2])-.05;
+      sliver(scrub,[x,y+r,z],root,r*.74,r*.19,[.018,.012,.012],[.05,.036,.021],6);
+    }
+    spires++;
+    for(let i=0;i<14;i++){
+      const a=R(0,tau),d=R(1,4)*r,X=x+cos(a)*d,Z=z+sin(a)*d;
+      const p=[X,ground(X,Z)+.011,Z];
+      sliver(accent,p,add(p,[R(-.1,.1),.005,R(-.085,.084)]),R(.005,.017),.002,[1,.29,.015],[.32,.03,.002]);
+    }
+  }
+  if(ice||lava){
+    for(const row of [[-2.59,-1.48,.84,1.58],[2.4,-.87,.66,1.14],[2.13,1.12,.43,.4],
+      [-1.97,.68,.42,.49],[4.74,-5.42,1.18,1.44],[-5.33,-5.87,1.38,1.74],
+      [-5.22,.68,.86,1.49],[5.39,1.61,.97,1.88],[3.21,6.69,1.56,2.12],[-3.62,6.26,1.13,1.72]])
+      cluster(...row);
+  } else if(burnt){
+    for(const row of [[-2.43,-1.04,1.32],[2.33,-.62,.84],[2.65,-1.04,.45],[-2,.94,.39],
+      [-3.6,-3.84,2.07],[4.23,-3.46,1.71],[-5.21,3.07,1.45],[4.06,4.62,1.81]])stump(...row);
+  } else {
+    for(const [x,z,r,h] of [[-2.84,-1.42,.83,1.36],[2.45,-.78,.67,.79],[2.15,1.09,.47,.31],
+      [-2.06,.92,.38,.29],[-5.82,-4.15,1.61,2.68],[4.65,-4.18,1.53,2.54],
+      [5.82,2.62,1.48,1.75],[-4.62,4.83,1.87,2.2],[3.42,6.75,1.54,1.85]])
+      mesa(x,z,r,dune?h*.57:h);
+  }
+  if(!ice&&!lava){
+    for(const row of [[-1.61,.68,.31],[1.4,.9,.28],[1.82,-.57,.42],[-2.1,-.93,.45],
+      [2.19,-2.95,.47],[-1.56,-2.17,.26],[-1.04,1.68,.2]])thorn(...row);
+    for(let i=0;i<(dune?36:18);i++){
+      const a=i*2.4,d=i%2?R(2.24,3.39):R(6.71,8.15);thorn(cos(a)*d,sin(a)*d,R(.2,.52));
+    }
+  }
+  for(let i=0;i<19;i++){
+    const a=i*2.4,d=R(1.19,2.49);scatter(cos(a)*d,sin(a)*d,R(.18,.49),9);
+  }
+  function finish(b,label,material,shadow=true){
+    if(!b.i.length)return;
+    const g=new Ce();
+    g.setAttribute('position',new Oe(new Float32Array(b.p),3));
+    g.setAttribute('color',new Oe(new Float32Array(b.c),3));
+    g.setAttribute('uv',new Oe(new Float32Array(b.uv),2));
+    g.setIndex(b.i);g.computeVertexNormals();g.computeBoundingSphere();
+    const m=new Qe(g,material);m.name=label;m.castShadow=shadow;m.receiveShadow=shadow;
+    api.group.add(m);draws++;
+  }
+  const map=ice?null:burnt?api.maps.bark:api.name==='Lava'?api.maps.basalt:api.name==='Wastes'?api.maps.red:api.maps.sand;
+  const geology=new xs({...(ice?{}:map),vertexColors:true,side:tn,flatShading:true,
+    roughness:ice?.23:lava?.74:.95,metalness:ice?.1:0});
+  geology.onBeforeCompile=s=>{
+    s.vertexShader='varying vec3 strata15;\n'+s.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nstrata15=position;');
+    const bands=ice?
+      'float lines=vHeight+.11*strata15.z+.12*strata15.x;float frost=pow(.5+.5*sin(lines*97.+.69*sin(lines*31.)),19.); diffuseColor.rgb+=vec3(.068,.093,.11)*frost;':
+      'float ridge=.5+.5*sin(vHeight*152.+.84*sin(vHeight*38.)); diffuseColor.rgb*=.88+.19*ridge+.068*sin(vHeight*61.);';
+    s.fragmentShader='varying vec3 strata15;\n'+s.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\nfloat vHeight=strata15.y+.021*sin(strata15.x*4.7+strata15.z*3.4);\n'+bands);
+    if(ice)s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\nfloat edge15=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),2.5);totalEmissiveRadiance+=diffuseColor.rgb*(.19+.57*edge15)*vec3(.63,.94,1.);');
+  };
+  finish(bed,ice?'Glacier splinters':lava?'Basalt joints':burnt?'Fire scarred stumps':'Eroded scarps',geology);
+  if(accent.i.length){
+    const glow=new xs({vertexColors:true,side:tn,roughness:1});
+    glow.onBeforeCompile=s=>{
+      s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*2.7;');
+    };
+    finish(accent,'Hot fissures',glow,false);
+  }
+  if(scrub.i.length)finish(scrub,'Wind bent thorns',new xs({vertexColors:true,roughness:1,side:tn,flatShading:true}));
+  Object.assign(api.stats,{wildFormations:spires,wildStones:rocks,wildShrubs:plants,wildDraws:draws,wildTriangles:(bed.i.length+accent.i.length+scrub.i.length)/3});
+}

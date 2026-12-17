@@ -1,17 +1,25 @@
-name: Scene quality 13 Windows validation
+name: Orbit 0.36.68 Windows validation and desktop release
 on:
   push:
-    branches: [codex/scenes-13-validation]
+    branches: [codex/elderwood-assets-validation]
 permissions:
   contents: read
+concurrency:
+  group: orbit-windows-stable-release
+  cancel-in-progress: false
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify release version and publisher
+        run: |
+          node -e "const p=require('./package.json'), a=require('node:assert/strict'); a.equal(p.version,'0.36.68'); a.equal(p.build.publish.provider,'github'); a.equal(p.build.publish.owner+'/'+p.build.publish.repo,process.env.GITHUB_REPOSITORY)"
       - run: npm test
       - run: node --check main.cjs
       - run: node --check preload.cjs
@@ -20,6 +28,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -28,8 +38,12 @@ jobs:
   windows-release-candidate:
     runs-on: windows-latest
     timeout-minutes: 35
+    outputs:
+      checksums: ${{ steps.seal.outputs.checksums }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -51,12 +65,136 @@ jobs:
       - run: npm run dist
       - name: Verify the packaged viewer entry point
         run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'viewer-runtime.js')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
+      - name: Record the exact installer, blockmap and updater feed before testing
+        id: seal
+        shell: pwsh
+        run: |
+          $hashes = @{}
+          foreach ($name in 'Orbit-Setup-0.36.68.exe','Orbit-Setup-0.36.68.exe.blockmap','latest.yml') {
+            $hashes[$name] = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+          "checksums=$($hashes | ConvertTo-Json -Compress)" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.67-Windows-candidate
+          name: Orbit-0.36.68-Windows-candidate
           path: |
-            dist/Orbit-Setup-0.36.67.exe
-            dist/Orbit-Setup-0.36.67.exe.blockmap
+            dist/Orbit-Setup-0.36.68.exe
+            dist/Orbit-Setup-0.36.68.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
+  publish-desktop:
+    needs: [test, windows-upgrade-test, windows-release-candidate]
+    if: success() && github.repository == 'jlc12three-ship-it/Orbit' && github.ref == 'refs/heads/codex/elderwood-assets-validation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Orbit-0.36.68-Windows-candidate
+          path: candidate
+      - name: Verify the tested files, stage a draft and promote it to the desktop updater
+        working-directory: candidate
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TESTED_SHA256: ${{ needs.windows-release-candidate.outputs.checksums }}
+        run: |
+          import base64, hashlib, json, os, pathlib, re, subprocess, time
+          repo = os.environ['GH_REPO']
+          sha = os.environ['GITHUB_SHA']
+          version, baseline = '0.36.68', 'v0.36.63'
+          tag, title = 'v' + version, 'Orbit ' + version
+          exe = 'Orbit-Setup-' + version + '.exe'
+          names = [exe, exe + '.blockmap', 'latest.yml']
+          def require(ok, message):
+              if not ok:
+                  raise SystemExit(message)
+          def api(route, *args):
+              return json.loads(subprocess.check_output(['gh','api','repos/'+repo+'/'+route, *args]))
+          def digest(name, algorithm):
+              with open(name,'rb') as f:
+                  return hashlib.file_digest(f,algorithm).digest()
+          expected = json.loads(os.environ['TESTED_SHA256'])
+          require(set(os.listdir()) == set(names) == set(expected), 'Unexpected candidate contents')
+          for name in names:
+              require(os.path.getsize(name) > 0 and digest(name,'sha256').hex() == expected[name],
+                      'Candidate changed since Windows validation: '+name)
+          # Match the single-installer feed format written by electron-builder.
+          feed = [s.strip() for s in pathlib.Path('latest.yml').read_text().splitlines()]
+          checksum = base64.b64encode(digest(exe,'sha512')).decode()
+          required = ['version: '+version, 'files:', '- url: '+exe, 'sha512: '+checksum,
+                      'size: '+str(os.path.getsize(exe)), 'path: '+exe, 'sha512: '+checksum]
+          require(feed[:7] == required and len(feed) == 8 and feed[7].startswith('releaseDate: '),
+                  'Updater feed does not identify the tested installer')
+
+          def releases():
+              page = 1
+              while True:
+                  batch = api('releases?per_page=100&page='+str(page))
+                  yield from batch
+                  if len(batch) < 100:
+                      return
+                  page += 1
+
+          def guard(draft_id=None):
+              require(api('git/ref/heads/'+os.environ['GITHUB_REF_NAME'])['object']['sha'] == sha,
+                      'A newer validation commit exists')
+              require(api('releases/latest')['tag_name'] == baseline, 'Stable release changed')
+              refs = api('git/matching-refs/tags/'+tag)
+              for ref in refs:
+                  if ref['ref'] == 'refs/tags/'+tag:
+                      require(draft_id and ref['object']['sha'] == sha, 'Release tag already exists')
+              for r in releases():
+                  if r['id'] == draft_id:
+                      continue
+                  match = re.fullmatch(r'v?(\d+)\.(\d+)\.(\d+)',r['tag_name'])
+                  newer = match and tuple(map(int,match.groups())) >= (0,36,68)
+                  title_conflict = re.search(r'(?<![\d.])0\.36\.68(?![\d.])',r['name'] or '')
+                  require(not (newer or title_conflict), 'Existing or competing release: '+r['tag_name'])
+
+          guard()
+          subprocess.run(['gh','release','create',tag,*names,'--repo',repo,'--draft','--target',sha,
+                          '--title',title,'--notes','Elderwood adds handcrafted scenery across 21 environments, 12 scanned material sets, and a warmer Cinematic forest. Use Asset detail to adjust geometry and Effects detail for 128, 256 or 512 px particles and weather. This release also includes rendering optimisations, the latest paint tools and rigging improvements.'],check=True)
+          drafts = [r for r in releases() if r['tag_name'] == tag]
+          require(len(drafts)==1, 'Expected one new draft')
+          rid = drafts[0]['id']
+          route = 'releases/'+str(rid)
+          def check_draft(r):
+              require(r['id']==rid and r['draft'] and not r['prerelease'] and r['tag_name']==tag
+                      and r['name']==title and r['target_commitish']==sha, 'Draft changed')
+          check_draft(drafts[0])
+          def verify_assets(r):
+              assets = r['assets']
+              require(len(assets)==3 and {a['name'] for a in assets}==set(names), 'Incomplete release')
+              for asset in assets:
+                  name = asset['name']
+                  require(asset['state']=='uploaded' and asset['size']==os.path.getsize(name),
+                          'Upload size mismatch: '+name)
+                  if asset.get('digest'):
+                      require(asset['digest']=='sha256:'+expected[name], 'Upload checksum mismatch: '+name)
+                  else:
+                      with open('../verify.bin','wb') as out:
+                          subprocess.run(['gh','api','repos/'+repo+'/releases/assets/'+str(asset['id']),
+                                          '-H','Accept: application/octet-stream'],stdout=out,check=True)
+                      require(digest('../verify.bin','sha256').hex()==expected[name], 'Upload mismatch: '+name)
+
+          staged = api(route)
+          check_draft(staged)
+          verify_assets(staged)
+          # Recheck for a newer push or an intervening release. Only this draft ID is promoted.
+          guard(rid)
+          released = api(route,'--method','PATCH','-F','draft=false','-F','prerelease=false','-f','make_latest=true')
+          require(released['id']==rid and released['tag_name']==tag and not released['draft'] and not released['prerelease'], 'Release was not published')
+          verify_assets(released)
+          for attempt in range(12):
+              if api('releases/latest')['id'] == rid:
+                  break
+              time.sleep(5)
+          else:
+              raise SystemExit('Release published but desktop latest pointer has not converged')
+          require(api('git/ref/tags/'+tag)['object']['sha']==sha, 'Published tag target mismatch')
+          print('Desktop release verified',released['html_url'])

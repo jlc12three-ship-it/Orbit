@@ -1,0 +1,171 @@
+{
+  "bark": {
+    "name": "Bark Willow 02",
+    "authors": {
+      "Charlotte Baglioni": "All"
+    },
+    "page": "https://polyhaven.com/a/bark_willow_02",
+    "license": "https://polyhaven.com/license",
+    "bytes": 3309055,
+    "md5": {
+      "Diffuse": "384e25dd87b6b606458c9aa5f84735aa",
+      "nor_gl": "eb381e522a4053d6ca4ce7e31c77dcd3",
+      "arm": "1cc9a7e2be789f369bb0d51232923976"
+    }
+  },
+  "forest": {
+    "name": "Leaves Forest Ground",
+    "authors": {
+      "Dario Barresi": "Processing",
+      "Dimitrios Savva": "Photography"
+    },
+    "page": "https://polyhaven.com/a/leaves_forest_ground",
+    "license": "https://polyhaven.com/license",
+    "bytes": 3492630,
+    "md5": {
+      "Diffuse": "6e9cd579b50046182663e3ab33681fc8",
+      "nor_gl": "68622609f38cc517f66c91288a009e71",
+      "arm": "e01dac9cea16f5774ba5eb043536d18d"
+    }
+  },
+  "stone": {
+    "name": "Medieval Blocks 03",
+    "authors": {
+      "Rob Tuytel": "All"
+    },
+    "page": "https://polyhaven.com/a/medieval_blocks_03",
+    "license": "https://polyhaven.com/license",
+    "bytes": 2875995,
+    "md5": {
+      "Diffuse": "05e4e5292463b7edbde4b4a16bce1b3d",
+      "nor_gl": "1372aac76bbc3316292e592e1f38a1b8",
+      "arm": "8ee096bab4a681cd60e1e2734514aa44"
+    }
+  },
+  "wood": {
+    "name": "Brown Planks 07",
+    "authors": {
+      "Rob Tuytel": "All"
+    },
+    "page": "https://polyhaven.com/a/brown_planks_07",
+    "license": "https://polyhaven.com/license",
+    "bytes": 1008029,
+    "md5": {
+      "Diffuse": "70d8c4e445ebf0a67603ad2415b3b6fd",
+      "nor_gl": "7863ca257c97556330708b0012d49b42",
+      "arm": "62a2847769618e6d1cf2a69512e0a40b"
+    }
+  },
+  "grass": {
+    "name": "Aerial Grass Rock",
+    "authors": {
+      "Rob Tuytel": "All"
+    },
+    "page": "https://polyhaven.com/a/aerial_grass_rock",
+    "license": "https://polyhaven.com/license",
+    "bytes": 1788440,
+    "md5": {
+      "Diffuse": "e920ce36afd0abff000b8366d3d768d3",
+      "nor_gl": "c8aa4c4f09b113cc7edef89ddeaccad9",
+      "arm": "1f37fdb9b46b7fe34932ed9aa77df0bf"
+    }
+  },
+  "snow": {
+    "name": "Snow 02",
+    "authors": {
+      "Rob Tuytel": "All"
+    },
+    "page": "https://polyhaven.com/a/snow_02",
+    "license": "https://polyhaven.com/license",
+    "bytes": 1495455,
+    "md5": {
+      "Diffuse": "fc54766c6b36ff298699115a619d440b",
+      "nor_gl": "f16b5701f9ad521cdd6af10c1d6d2b48",
+      "arm": "701fa0f0fa36bc69f3a8f3cde0ad2d95"
+    }
+  },
+  "sand": {
+    "name": "Sand 03",
+    "authors": {
+      "Charlotte Baglioni": "All"
+    },
+    "page": "https://polyhaven.com/a/sand_03",
+    "license": "https://polyhaven.com/license",
+    "bytes": 2182660,
+    "md5": {
+      "Diffuse": "84bde2b8bea6351805f67a15682b36b2",
+      "nor_gl": "ad8d6ce28344b1d8f241cbd7796243dc",
+      "arm": "2d69c938c9ce5d4ba41f4789eae3a9cb"
+    }
+  },
+  "basalt": {
+    "name": "Dark Rock 02",
+    "authors": {
+      "Amal Kumar": "All"
+    },
+    "page": "https://polyhaven.com/a/dark_rock_02",
+    "license": "https://polyhaven.com/license",
+    "bytes": 2282179,
+    "md5": {
+      "Diffuse": "92e53acc3f9878b525d0234d8c51fadf",
+      "nor_gl": "ddae04d066a75ff94b7dd34e8c0f9b74",
+      "arm": "bfb86b730d4a917a55b7e98e843edaa1"
+    }
+  },
+  "coast": {
+    "name": "Coral Mud 01",
+    "authors": {
+      "Rob Tuytel": "All"
+    },
+    "page": "https://polyhaven.com/a/coral_mud_01",
+    "license": "https://polyhaven.com/license",
+    "bytes": 2340790,
+    "md5": {
+      "Diffuse": "36bd5977851de97b3c78e38fcba23d1b",
+      "nor_gl": "47d2e67363d6d90b2a9fc7f10dd0fbc0",
+      "arm": "85eaa8b4f83ff8ab2b1056630ad70142"
+    }
+  },
+  "mud": {
+    "name": "Brown Mud 03",
+    "authors": {
+      "Rob Tuytel": "All"
+    },
+    "page": "https://polyhaven.com/a/brown_mud_03",
+    "license": "https://polyhaven.com/license",
+    "bytes": 2033391,
+    "md5": {
+      "Diffuse": "b99d14c26debf660457b9497f2facec6",
+      "nor_gl": "97e4449786551a25c69587a864be6eb3",
+      "arm": "7b38c1d97fc073b4128982314b27af27"
+    }
+  },
+  "red": {
+    "name": "Red Laterite Soil Stones",
+    "authors": {
+      "Amal Kumar": "All"
+    },
+    "page": "https://polyhaven.com/a/red_laterite_soil_stones",
+    "license": "https://polyhaven.com/license",
+    "bytes": 3458616,
+    "md5": {
+      "Diffuse": "f5d483e42da0c704f320b8c159ebca5e",
+      "nor_gl": "08737e3b461efa2583c648fbb3472e84",
+      "arm": "8f1a8b5d546c87d57ec2718ea072d8b0"
+    }
+  },
+  "path": {
+    "name": "Stony Dirt Path",
+    "authors": {
+      "eye-candy.xyz": "All"
+    },
+    "page": "https://polyhaven.com/a/stony_dirt_path",
+    "license": "https://polyhaven.com/license",
+    "bytes": 3499007,
+    "md5": {
+      "Diffuse": "8fd2cfd0f6498288510429bd5a0bf0a1",
+      "nor_gl": "4a7c5fc32e1a057bd54507212554114b",
+      "arm": "aa4afa93d80b336bd8ca2c8aaaf54110"
+    }
+  }
+}

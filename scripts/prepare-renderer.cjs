@@ -102,6 +102,8 @@ async function prepareRenderer() {
     require('./prepare-scene-terrain13.cjs'),
     require('./prepare-scene-shadows13.cjs'),
     require('./prepare-scene-light13.cjs'),
+    require('./prepare-scene-assets15.cjs'),
+    require('./prepare-effects15.cjs'),
   ]) html = prepare(html);
   const script = /<script>([\s\S]*?)<\/script>/.exec(html);
   if (!script || !script[1].startsWith('\n(()=>')) throw new Error('Could not find the prepared viewer runtime');
@@ -115,6 +117,8 @@ async function prepareRenderer() {
   const omittedBytes = [...manifest.omittedPhotos13].reduce((n, id) => n + manifest.files[id], 0);
   console.log(`Skipping ${manifest.omittedPhotos13.size} unused scene photos (${omittedBytes} bytes).`);
   const assetFiles = await loadSceneAssets(manifest);
+  await require('./elderwood/tiles.cjs').installTiles15(
+    dir,path.join(root,'.cache','tiles'),require('./elderwood/tiles.json'),assetFiles);
   const scenery = path.join(root, '..', 'scenery');
   for (const item of fs.readdirSync(scenery)) {
     if (!/^orbit-[a-z]+\.json$/.test(item)) continue;

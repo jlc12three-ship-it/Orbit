@@ -1,3 +1,5 @@
 # The renderer source transforms match LF-delimited sections.
 renderer/viewer.html text eol=lf
 renderer/viewer-runtime.js text eol=lf
+scripts/**/*.cjs text eol=lf
+scripts/**/*.glsl text eol=lf

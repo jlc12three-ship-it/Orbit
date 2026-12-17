@@ -928,6 +928,29 @@ async function runCandidateUpgrade(root) {
         null, { timeout: 60000 });
       assert.deepEqual(sceneryErrors, [], 'Renderer error when enabling Cinematic.');
       console.log('Verified installed Cinematic scene profile:', await sceneStatus.getAttribute('data-render-profile'));
+      const detailCheck = await viewer.evaluate(async () => {
+        const maps = ['bark','forest','stone','wood','grass','snow','coast','red','basalt','mud','path','sand'];
+        for (const name of maps) {
+          const image = new Image();
+          const payload = await window.orbitEmbeddedAssets.readTexture('tile15_' + name + '_Diffuse');
+          image.src = 'data:image/jpeg;base64,' + payload;
+          await image.decode();
+          if (image.naturalWidth !== 1024 || image.naturalHeight !== 1024)
+            throw Error('Unexpected packaged map resolution for ' + name);
+        }
+        const fx = document.getElementById('effectsDetail15');
+        const assets = document.getElementById('assetDetail15');
+        const labels = [];
+        for (const level of ['1', '3', '2']) {
+          fx.value = level;
+          fx.dispatchEvent(new Event('input', { bubbles: true }));
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          labels.push(fx.getAttribute('aria-valuetext'));
+        }
+        return [fx.type, assets.type, assets.max, ...labels];
+      });
+      assert.deepEqual(detailCheck, ['range','range','2','128 px','512 px','256 px']);
+      console.log('Verified installed textures for 12 materials and all three effects detail settings.');
       await viewer.locator('#orbitSceneQuality').evaluate(el => {
         el.value = 'performance';
         el.dispatchEvent(new Event('change', { bubbles: true }));
