@@ -58,3 +58,16 @@ test('texture cache checks bytes and packages verified maps offline', async t =>
   await assert.rejects(installTiles15(dir,cache,{oak:{...pack,license:'unknown'}},assets),/Invalid material/);
   await assert.rejects(installTiles15(dir,cache,{oak:{...pack,arm:{...file,url:'https:\/\/example.org/a.jpg'}}},assets),/Unrecognised tile/);
 });
+
+test('plain ground retains shared texture uniforms for cached terrain programs', () => {
+  const {installTerrain13} = require('../scripts/scene-terrain13.cjs');
+  const material = {};
+  installTerrain13(material);
+  const a = {uniforms:{}}, b = {uniforms:{}};
+  material.onBeforeCompile(a);
+  material.onBeforeCompile(b);
+  for (const key of ['secondColour13','secondNormal13','secondArm13','groundStyle13','detailEnergy13']) {
+    assert.ok(a.uniforms[key]);
+    assert.equal(a.uniforms[key], b.uniforms[key]);
+  }
+});

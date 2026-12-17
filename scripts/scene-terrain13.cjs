@@ -143,6 +143,9 @@ function installTerrain13(material) {
   material.customProgramCacheKey = key;
   material.onBeforeCompile = shader => {
     if (enabled) terrainShader13(shader,params,!!params.secondColour13.value);
+    // Three keeps the latest uniforms on the material when it reuses an older
+    // program. Preserve the layered samplers even while plain ground is active.
+    else Object.assign(shader.uniforms, params);
   };
   const state = () => Qt('envStatus122').dataset;
   const select = terrainLayers13(
