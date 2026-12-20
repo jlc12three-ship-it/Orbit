@@ -615,7 +615,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.63';
+  const baselineVersion = '0.36.68';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -867,7 +867,8 @@ async function runCandidateUpgrade(root) {
         if (!index.includes('brown_planks_04') || !wood.diff || !fire.diff) {
           throw Error('The scene asset index or individual textures are missing.');
         }
-        const caustic = document.getElementById('asset24-caustic').textContent;
+        const caustic = document.getElementById('caustics197');
+        if (document.getElementById('asset24-caustic')) throw Error('Obsolete caustic atlas still mounted');
         const photo = await window.orbitEmbeddedAssets.readTexture(document.querySelector('script[data-orbit-asset][id^="ph-"]').id);
         const texture = new Image();
         texture.src = forest.diff;
@@ -877,10 +878,10 @@ async function runCandidateUpgrade(root) {
         await photoTexture.decode();
         return {
           forest: texture.naturalWidth, wood: index.length,
-          caustic: caustic.length, photo: photo.length,
+          caustic: caustic.type, photo: photo.length,
         };
       });
-      assert(assetSizes.forest > 0 && assetSizes.wood > 0 && assetSizes.caustic > 128 * 1024 && assetSizes.photo > 128 * 1024);
+      assert(assetSizes.forest > 0 && assetSizes.wood > 0 && assetSizes.caustic === 'range' && assetSizes.photo > 128 * 1024);
       console.log('Verified lazy asset delivery, decoded scene textures and loaded the Forest environment.');
       const sceneryErrors = [];
       viewer.on('pageerror', error => sceneryErrors.push(error.message));

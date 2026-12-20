@@ -50,6 +50,7 @@ module.exports = function prepareCinemaExport(source) {
  },error:error=>{failure=error;}});`);
   edit('enc.configure(config);const count=Math.max(1,Math.round(duration*60));', 'enc.configure(config);');
   edit("await enc.flush();if(failure)throw failure;return webm88(frames,w,h,config.codec==='vp8'?'V_VP8':'V_VP9',count/60)", "await waitForCinemaExport(enc.flush(),signal);if(failure)throw failure;return video.finish()");
+  edit('function renderExportIdle(elapsed){', 'function renderExportIdle(elapsed){\n renderWeatherExport16(elapsed);');
   edit('let video85active=false,video85cancel=false;', 'let video85active=false,video85cancel=false,cinemaCancellation;');
   edit('if(video85active){video85cancel=true;return;}', 'if(video85active){video85cancel=true;cinemaCancellation.abort();return;}');
   edit("orbit60Stop();const base=orbit60Capture(),oldRatio=Dn.getPixelRatio(),oldAspect=mi.aspect,oldAuto=Yi.autoRotate,oldEnabled=Yi.enabled,oldLoop=Qt('loop60').checked;",
@@ -57,7 +58,7 @@ module.exports = function prepareCinemaExport(source) {
  const oldRatio=Dn.getPixelRatio(),oldAspect=mi.aspect,oldAuto=Yi.autoRotate,oldEnabled=Yi.enabled,oldLoop=Qt('loop60').checked;
  orbit60Stop();const base=orbit60Capture();`);
   edit("let stream,rec,finished;video85active=true;video85cancel=false;button.textContent='Cancel export';",
-    "let stream,rec,finished,recordingError;const budget=cinemaExportBudget();cinemaCancellation=new AbortController();const signal=cinemaCancellation.signal;video85active=true;video85cancel=false;button.textContent='Cancel export';");
+    "let stream,rec,finished,recordingError;const budget=cinemaExportBudget();cinemaCancellation=new AbortController();const signal=cinemaCancellation.signal;beginWeatherExport16();video85active=true;video85cancel=false;button.textContent='Cancel export';");
   edit('await offline88(w,h,duration,speed,status)', 'await offline88(w,h,duration,speed,status,signal)');
   edit("finished=new Promise((resolve,reject)=>{rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onstop=resolve;rec.onerror=e=>reject(e.error||Error('Recording failed'));});",
     `finished=new Promise(resolve=>{
@@ -83,6 +84,6 @@ module.exports = function prepareCinemaExport(source) {
  Dn.setPixelRatio(oldRatio);Dn.setSize($n.clientWidth,$n.clientHeight);
  mi.aspect=oldAspect;mi.updateProjectionMatrix();mi.updateMatrixWorld();
  if(poseIdle){applyPoseFrame(poseIdle.seconds,false);poseIdle.last=performance.now();}
- controls.forEach(e=>e.disabled=false);video85active=false;cinemaCancellation=null;`);
+ controls.forEach(e=>e.disabled=false);video85active=false;cinemaCancellation=null;endWeatherExport16();`);
   return source;
 };

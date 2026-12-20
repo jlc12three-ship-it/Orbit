@@ -49,7 +49,7 @@ function omittedScenePhotos13(source, files) {
 
 function removeOmittedMarkers13(html, omitted) {
   const unseen = new Set(omitted);
-  const output = html.replace(/<script\b[^>]*\bid="(ph-[\w-]+)"[^>]* data-orbit-asset><\/script>/g, (tag, id) => {
+  const output = html.replace(/<script\b[^>]*\bid="(ph-[\w-]+|asset24-caustic)"[^>]* data-orbit-asset><\/script>/g, (tag, id) => {
     if (!omitted.has(id)) return tag;
     unseen.delete(id);
     return '';

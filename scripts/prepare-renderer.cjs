@@ -113,9 +113,11 @@ async function prepareRenderer() {
   const markers = [...html.matchAll(/<script\b[^>]*\bid="([\w-]+)"[^>]* data-orbit-asset>/g)].map(match => match[1]);
   if (markers.join() !== Object.keys(manifest.files).join()) throw new Error('Viewer scene asset references do not match the manifest');
   manifest.omittedPhotos13 = omittedScenePhotos13(script[1], manifest.files);
+  if (/assetTexture24\(['"]caustic['"]/.test(script[1])) throw Error('Unexpected legacy caustic reader');
+  manifest.omittedPhotos13.add('asset24-caustic');
   html = removeOmittedMarkers13(html, manifest.omittedPhotos13);
   const omittedBytes = [...manifest.omittedPhotos13].reduce((n, id) => n + manifest.files[id], 0);
-  console.log(`Skipping ${manifest.omittedPhotos13.size} unused scene photos (${omittedBytes} bytes).`);
+  console.log(`Skipping ${manifest.omittedPhotos13.size} unused scene textures (${omittedBytes} bytes).`);
   const assetFiles = await loadSceneAssets(manifest);
   await require('./elderwood/tiles.cjs').installTiles15(
     dir,path.join(root,'.cache','tiles'),require('./elderwood/tiles.json'),assetFiles);

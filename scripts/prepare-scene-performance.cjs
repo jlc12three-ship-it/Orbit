@@ -89,8 +89,6 @@ document.addEventListener('DOMContentLoaded',()=>{
 function Nh(){`);
   edit('Dn.setPixelRatio(Math.min(devicePixelRatio,2)),Dn.setSize', 'Dn.setPixelRatio(Math.min(devicePixelRatio,scenePerformance?1:2)),Dn.setSize');
   edit('}Nh();Lh();environment();material();', '}applySceneQuality();Lh();environment();material();');
-  edit("let count=Math.ceil(o.items.length*Math.min(1,a/({particles:4,rain:2,snow:3,bubbles:3,mist:1.5}[kind])));",
-    "let count=Math.ceil(o.items.length*(scenePerformance?.55:1)*Math.min(1,a/({particles:4,rain:2,snow:3,bubbles:3,mist:1.5}[kind])));");
   edit("m.visible=i<Math.ceil(o.items.length*a);if(!m.visible)", "m.visible=i<Math.ceil(o.items.length*a*(scenePerformance?.55:1));if(!m.visible)");
   return source;
 };

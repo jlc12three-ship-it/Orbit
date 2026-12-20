@@ -1,3 +1,11 @@
+// The effects panel mounts after the film pass. A muted control, an
+// unlit scene or an inspection view should skip the entire projection.
+function prepareWater16(u,name,plain){
+  const enabled=!plain&&!air17(name)&&Qt('caustics197');
+  u.causticPower16.value=enabled?
+    fx176('caustics197')*Math.min(1,u.lightPower13.value,+(Qt('scenePower190')?.value??1)):0;
+  u.causticTime16.value=u.causticPower16.value>0?weatherTime16:0;
+}
 // Render bright values before they are clipped to the display range. Only
 // allocate the two reduced-resolution buffers when Cinematic bloom is used.
 function createFilm13(){
@@ -33,6 +41,7 @@ function createFilm13(){
     return {a:make(),b:make(),uniforms,screen,dispose(){this.a.dispose();this.b.dispose();mat.dispose();geometry.dispose();}};
   }
   const uniforms={
+    causticPower16:{value:0},causticTime16:{value:0},
     hazeRange13:{value:{x:0,y:1}},tier13:{value:0},mood13:{value:0},mistSteps13:{value:16},lightPower13:{value:1},contact13:{value:0},volume13:{value:0},
     centre13:{value:new N()},sun13:{value:new N()},scatterTint13:{value:new Ft()},size13:{value:0},clouds13:{value:field},bright13:{value:null},useBright13:{value:0}
   };
@@ -57,6 +66,7 @@ function createFilm13(){
     u.contact13.value=+Qt('contact13').value/100;
     u.sun13.value.copy(lights[0].position).normalize();
     u.lightPower13.value=Math.min(1.45,lights[0].intensity*.42);
+    prepareWater16(u,name,plain);
     u.volume13.value=(+Qt('volume13').value/100)*u.lightPower13.value;
     u.centre13.value.copy(pi.position);
     const bounds=pi.geometry.boundingSphere;

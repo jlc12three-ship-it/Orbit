@@ -51,48 +51,29 @@ function paintSprite15(canvas, kind, detail) {
     line(2, '#ffffffdf', 122, 213, 122, 224, 125, 232);
     line(1.5, '#b3ddffdc', 133, 195, 134, 222);
   } else if (kind === 'snow') {
-    glow(128, 128, 119, [[0, '#fffffff5'], [.36, '#d4eeff79'], [.7, '#cef1ff29'], [1, '#dbedff00']]);
-    c.translate(128, 128);
-    for (let i = 0; i < 6; i++) {
-      c.rotate(tau / 6);
-      line(11, '#a6d8fd98', 0, 0, 0, -109);
-      line(5, '#ffffffed', 0, 0, 0, -112);
-      for (const sign of [-1, 1]) {
-        line(5, '#f3faffec', 0, -20, sign * 21, -36, 0, -47);
-        for (const [y, w] of [[51, 30], [73, 22], [91, 11]]) {
-          line(6, '#e9f7ffe6', 0, -y, sign * w, -y - w * .82);
-          line(2.5, '#ffffffde', sign * w * .55, -y - w * .45, sign * w * .6, -y - w);
-        }
-      }
-      glow(0, -104, 13, [[0, '#ffffff'], [1, '#ddf4ff00']]);
+    // A soft, uneven aggregate. Different rotation and foreshortening in
+    // flight prevent a recognisable crystal stamp even in close focus.
+    glow(128, 128, 119, [[0, '#fffffff6'], [.45, '#f7faffe4'], [.77, '#eef6ff4c'], [1, '#e5f3ff00']]);
+    for (let i = 0; i < 12; i++) {
+      const angle = random() * tau, r = 30 + random() * 47;
+      glow(128 + Math.cos(angle) * r, 128 + Math.sin(angle) * r, 23 + random() * 20,
+        [[0, '#ffffffaa'], [.56, '#f2f8ff69'], [1, '#e7f2ff00']]);
     }
   } else if (kind === 'bubbles') {
-    // Thin-film colours and opposite reflection arcs leave the centre clear.
-    glow(128, 128, 120, [[0, '#78bbef05'], [.63, '#58b3df18'], [.84, '#72cef340'],
-      [.924, '#cef9ffa0'], [.948, '#daf5ffdf'], [.972, '#8acfff55'], [1, '#75ccff00']]);
-    arc(106, 3.48, 4.94, 5, '#ffccf790');
-    arc(104, 4.25, 5.6, 3, '#b5fff5ce');
-    arc(99, 3.7, 4.43, 9, '#fcffffea');
-    arc(93, 3.82, 4.34, 3, '#beeaff90');
-    arc(99, .24, 1.4, 7, '#88eeff95');
-    arc(103, .55, .98, 3, '#fff7dedd');
-    arc(110, 1.05, 2.35, 2, '#fccafdac');
-    glow(60, 58, 29, [[0, '#ffffff'], [.2, '#ffffffde'], [1, '#ddfaff00']]);
-    glow(91, 54, 9, [[0, '#ffffff'], [.55, '#ffffffba'], [1, '#ffffff00']]);
-    glow(189, 199, 38, [[0, '#ffdcff89'], [1, '#b5fbff00']]);
+    // Clear centre, a dark refracted edge and broken highlights above
+    // and below. Keep the light direction stable as the bubble wobbles.
+    glow(128, 128, 118, [[0, '#4f777b00'], [.52, '#42717a09'], [.74, '#27434c31'],
+      [.89, '#10242b94'], [.942, '#142a30c5'], [.975, '#476e7773'], [1, '#567a8200']]);
+    arc(108, 3.83, 5.52, 8, '#bfe0e6a1');
+    arc(103, 4.00, 4.84, 12, '#f2fdfff1');
+    arc(99, .91, 2.23, 10, '#a4d6dc9f');
+    arc(102, 1.60, 2.01, 5, '#eaffffe6');
+    glow(64, 62, 22, [[0, '#ffffffed'], [.39, '#eafaff9e'], [1, '#cbe5ef00']]);
   } else if (kind === 'particles') {
-    // The material supplies the scene-specific tint.
-    glow(128, 128, 126, [[0, '#ffffff'], [.19, '#fffffff5'], [.41, '#fffbda9d'],
-      [.72, '#ffe8ae45'], [1, '#ffe0a000']]);
-    for (const sign of [-1, 1]) {
-      c.save();
-      c.translate(128, 128);
-      c.rotate(sign * .86);
-      c.scale(.36, 1);
-      glow(0, -41, 38, [[0, '#fff9dcbe'], [1, '#fffbea00']]);
-      c.restore();
-    }
-    glow(128, 128, 39, [[0, '#ffffff'], [.5, '#fffef2fc'], [1, '#fffbe100']]);
+    // Off-centre grains of suspended matter, without a luminous halo.
+    glow(119, 133, 105, [[0, '#f9f9f7f7'], [.48, '#eeeef0de'],
+      [.72, '#dddddf8b'], [1, '#d4d4d500']]);
+    glow(159, 94, 65, [[0, '#eeeef1bc'], [.58, '#d9d9dc6f'], [1, '#cecece00']]);
   } else if (kind === 'embers197') {
     glow(128, 128, 126, [[0, '#fff6c4'], [.22, '#ffc54adf'], [.51, '#ff651842'], [1, '#ff320400']]);
     c.translate(128, 128);
@@ -155,23 +136,20 @@ function createEffects15() {
 
   function rebuild(level) {
     if (detail === level) return;
-    const targets = new Map();
+    const retired = new Set();
     for (const key of ['particles', 'rain', 'snow', 'bubbles']) {
-      targets.set(key, [weatherTypes172[key].mat]);
+      const sampler = weatherTypes172[key].mat.uniforms.sprite16;
+      retired.add(sampler.value);
+      sampler.value = texture(key, level);
     }
     for (const key of ['embers197', 'shafts197', 'smoke197']) {
-      targets.set(key, fxGroups197[key].items.map(item => item.m.material));
-    }
-    // All clones of one effect share a single map. Release the old GPU
-    // texture only after every clone has switched, leaving atlas offsets alone.
-    const retired = new Set();
-    for (const [kind, materials] of targets) {
-      const next = texture(kind, level);
-      for (const mat of materials) {
-        retired.add(mat.map);
-        mat.map = next;
+      const next = texture(key, level);
+      for (const { m } of fxGroups197[key].items) {
+        retired.add(m.material.map);
+        m.material.map = next;
       }
     }
+    // Release shared GPU textures only after every clone has switched.
     for (const map of retired) map.dispose();
     detail = level;
     gi = true;
@@ -222,26 +200,40 @@ module.exports = function prepareEffects15(html) {
     if (at < 0 || html.lastIndexOf(marker) !== at) throw new Error('Effects marker changed ' + marker);
     return at;
   }
+  // Heat, mist and grain follow the same clock in Cinema and the viewer.
+  const clock = locate('u.time172.value=performance.now()*.001;');
+  html = html.slice(0, clock) + 'u.time172.value=timeUniform24.value;' +
+    html.slice(clock + 'u.time172.value=performance.now()*.001;'.length);
   const weather = locate('function texture172(kind){');
-  const pool = locate('for(let [kind,count] of Object.entries({particles:960,');
+  const inputs = locate("for(let k of ['particles','rain','storm','heat','snow','bubbles','mist'])");
   const extras = locate('function tex197(kind){');
   const leaves = locate("const leafPart24=meshes24('dry_quiver_leaf')");
   const panel = locate("const fxPanel25=Qt('effectsBox172');");
-  if (!(weather < pool && pool < extras && extras < leaves && leaves < panel)) {
+  if (!(weather < inputs && inputs < extras && extras < leaves && leaves < panel)) {
     throw new Error('Effects initialization order changed');
   }
-  return html.slice(0, weather) + paintSprite15.toString() + '\n' + createEffects15.toString() + `
-const effects15 = createEffects15();
-function texture172(kind) { return effects15.texture(kind); }
-` + html.slice(pool, extras) + `
+  const read = filename => require('node:fs').readFileSync(require.resolve('./' + filename), 'utf8')
+    .split('if (typeof module')[0];
+  // Retain the existing controls, persistence and extra-effects pools.
+  // Caustics now use the depth pass, with no atlas or duplicated planes.
+  function cut(start, end, replacement) {
+    const a = locate(start), b = locate(end);
+    if (a >= b) throw Error('Effects section out of order: ' + start);
+    html = html.slice(0, a) + replacement + html.slice(b);
+  }
+  cut("if(id==='caustics197'){const sc=", "if(id==='leaves197')m.scale.setScalar(scale*1.45)", '');
+  cut("else if(id==='caustics197'){y=.025;", "else{if(id==='embers197'||id==='smoke197')", '');
+  cut('const cf=Math.floor(sec*12)%24;', 'for(const [id,o] of Object.entries(fxGroups197))', '');
+  cut('caustics197:16,', 'embers197:180,leaves197:65,smoke197:48', '');
+  const create = locate('const group=new ri();Ga.add(group);group.visible=false;const mat=new Er({map:tex197(id)');
+  html = html.slice(0, create) + "if(id==='caustics197')continue;" + html.slice(create);
+  const mount = locate("const fxPanel25=Qt('effectsBox172');");
+  const factory = [paintSprite15,createEffects15,'const effects15 = createEffects15();',
+    read('scene-weather16.cjs'),read('weather-runtime16.cjs')].join('\n');
+  return html.slice(0, weather) + factory + html.slice(inputs, extras) + `
 function tex197(kind) {
   if (kind === 'leaves197') return assetTexture24('dry_quiver_leaf', false);
-  if (kind === 'caustics197') {
-    const atlas = assetTexture24('caustic');
-    atlas.repeat.set(1 / 6, 1 / 4);
-    return atlas;
-  }
   return effects15.texture(kind);
 }
-` + html.slice(leaves, panel) + 'effects15.mount(effectsSection);\n' + html.slice(panel);
+` + html.slice(leaves, mount) + 'effects15.mount(effectsSection);\n' + html.slice(mount);
 };

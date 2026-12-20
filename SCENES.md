@@ -1,4 +1,4 @@
-# Orbit scenes • Update 13
+# Orbit scenes
 
 Open Settings → Scene quality. Choose a scene in the viewer and rotate the model with the usual camera controls. The quality preference is local to this computer. The new Atmospheric light and Contact shading values travel with the project.
 
@@ -35,6 +35,25 @@ Run `node --test` and `node scripts/prepare-renderer.cjs` from the complete sour
 All 21 outdoor and interior environments have a deterministic detail pass. Studio, Studio Dark and Studio Print retain their inspection backgrounds. Asset detail selects Classic, Balanced or Full in the project. Performance bypasses the added geometry. The Cinematic forest has a separate warm lighting switch. Effects detail is a local 128 / 256 / 512 px texture preference independent of intensity.
 
 The build fetches 12 CC0 materials with three pinned JPEGs each. See scripts/elderwood/credits.json for attribution and tiles.json for URLs and SHA-256 values. The installed viewer uses packaged files offline. A material with an incorrect digest fails the build.
+
+## Natural effects · 0.36.69
+
+In the viewer, open the scene controls and expand Effects. To compare, keep the same camera and use the mute button next to each effect. Existing scene layouts, saved intensities and the local 128 / 256 / 512 px Effects detail setting still apply.
+
+| Scene | Try this | What to watch |
+| --- | --- | --- |
+| Reef | Toggle Water caustics and rotate the camera | Light moves across the seabed and follows the contours of nearby rocks. It fades on steep faces, in the distance and around the model. |
+| Kelp | Raise Bubbles, then lower it | Small bubbles rise in loose trails. Larger bubbles wobble and flatten as they rise. |
+| Ice | Move Snow slowly up to 2.6 | Fine flakes fall at different speeds and respond to the wind. The closest flakes fade out before crossing the camera. |
+| Forest, Swamp or Fairy | Mute Particles | Suspended dust disappears. The independent layer of pulsing glows has been removed. In Lava and Burnt, fire sparks follow Embers. |
+
+Water caustics use the existing depth buffer and run at every scene quality level. Performance uses four waves, Standard uses six and Cinematic adds finer distortion. The projection is an approximation. It cannot see surfaces behind the visible geometry. Studio, sky-only presets and Inspector skip this effect.
+
+### Renderer and validation notes
+
+The four weather fields use a fixed seed and one indexed mesh per active field. The shader animates the vertices. Opacity, tint, wind, camera distance and atmospheric visibility affect the result. The Performance profile still submits about 55% of the normal quad count. Muted fields draw no quads. The Cinema encoders sample the same weather at each frame time and restore the preview clock when export stops.
+
+Run `node --test`, then `node scripts/prepare-renderer.cjs`. The renderer build keeps the source archive intact and omits the unused 2,806,343-byte caustic atlas from the installed viewer. For a manual check, switch between Reef, Ice, Kelp and Abyss, change each quality setting, mute and unmute the weather controls, then return to Studio. Check a short Cinema export for continuous motion.
 
 ## Desktop delivery
 

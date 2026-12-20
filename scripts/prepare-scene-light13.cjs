@@ -25,7 +25,7 @@ function reset174(){resetFilm13();saved174.clear();`);
   edit("const projectSceneFields = [","const projectSceneFields = ['volume13','contact13',");
   edit('function buildSet123(name){',read('scene-glints13.cjs')+'\nfunction buildSet123(name){');
   edit("function sparks(count,color,min,max){let m=material('',color,.5,color);ring(count,2.4,8,(x,z)=>{let w=.008+rand()*.026;shaft(x,min+rand()*(max-min),z,w*2,w,w*.2,m,0,5)})}",
-    "function sparks(count,color,min,max){glints13(count,color,min,max,rand)}");
+    "function sparks(count,color,min,max){glints13(count,color,min,max,rand,name)}");
   // Let the lava pools illuminate the terrain without rendering opaque discs.
   edit("if(i%5===0)shaft(x,.04,z,.06,.88,.7,material('',0xff4a03,.4,0xff3000),.18,21)",
     "if(i%5===0){const pool=shaft(x,.04,z,.06,.88,.7,material('',0xff4a03,.4,0xff3000),.18,21);pool.material.visible=false;}");
@@ -56,6 +56,10 @@ function reset174(){resetFilm13();saved174.clear();`);
   edit('vec2 tap=heatUV+dir*pixel*blur;','if(blur>.1){vec2 tap=heatUV+dir*pixel*blur;');
   edit('vec3 q=texture2D(image,uv54+dir*pixel*9.).rgb;', '}else{sum+=col;}if(bloom>.001&&useBright13<.5){vec3 q=texture2D(image,uv54+dir*pixel*9.).rgb;');
   edit('glow+=max(q-vec3(.65),vec3(0.));}', 'glow+=max(q-vec3(.65),vec3(0.));}}');
+  // Light the surface before applying haze. This also runs in Performance,
+  // where the more expensive contact and scattering pass is disabled.
+  edit(' if(density27>0.){',` if(causticPower16>0.)col=waterLight16(col,distanceZ,uv54,blur);
+ if(density27>0.){`);
   edit('vec3 p=camera27[3].xyz+worldRay*(float(step)+.5)*range/16.;','if(float(step)>=mistSteps13)break;vec3 p=camera27[3].xyz+worldRay*(float(step)+.5)*range/mistSteps13;');
   edit('optical*range*density27/16.', 'optical*range*density27/mistSteps13');
   edit('}col=max(vec3(0.),(col*exposure-', '}if(tier13>.5)col=finishScene13(col,distanceZ,uv54);col=max(vec3(0.),(col*exposure-');

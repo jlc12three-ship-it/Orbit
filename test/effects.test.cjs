@@ -47,9 +47,8 @@ function exercise(saved) {
   };
   const api = vm.runInNewContext(factory + ';createEffects15()', state);
   const fixed = new state.Be({});
-  for (const key of weather) state.weatherTypes172[key] = { mat: { map: api.texture(key), opacity: .42 } };
-  state.weatherTypes172.mist = { mat: { map: fixed } };
-  for (const key of [...extra, 'leaves197', 'caustics197']) {
+  for (const key of weather) state.weatherTypes172[key] = { mat: { uniforms: { sprite16: { value: api.texture(key) }, strength16: { value: .42 } } } };
+  for (const key of [...extra, 'leaves197']) {
     const map = extra.includes(key) ? api.texture(key) : fixed;
     const items = Array.from({ length: 4 }, () => ({ m: { material: { map, opacity: .37 } } }));
     state.fxGroups197[key] = { items };
@@ -61,13 +60,14 @@ function exercise(saved) {
   return { api, frames, state, fixed, storage, slider, output, input, assigned };
 }
 
-test('The seven effect maps change without touching weather, strength or motion code', () => {
+test('Weather batches preserve the original sliders, preset strengths and mute controls', () => {
   new vm.Script(result);
   const block = (src, start, end) => src.slice(src.indexOf(start), src.indexOf(end, src.indexOf(start)));
-  for (const [start, end] of [['function tick172(', 'const presets173='], ['function tickExtra197(', 'extraReady197=true;']]) {
+  for (const [start, end] of [["for(let k of ['particles','rain','storm'",'const fog174='], ['const defaults198=', 'function tickExtra197(']]) {
     assert.ok(viewer.includes(start));
     assert.equal(block(result, start, end), block(viewer, start, end));
   }
+  assert.doesNotMatch(result, /assetTexture24\('caustic'|caustics197:16|fxGroups197\.caustics197|weatherGeo172,mat\);/);
   assert.match(result, /effects15\.mount\(effectsSection\)/);
   assert.throws(() => prepareEffects15(viewer + 'function texture172(kind){'), /Effects marker changed/);
   assert.throws(() => prepareEffects15(viewer.replace('function tex197(kind){', '')), /Effects marker changed/);
@@ -77,7 +77,7 @@ test('Detail restores safely, updates once per frame and releases shared maps on
   const { frames, state, fixed, storage, slider, output, input } = exercise('1');
   assert.equal(slider.value, '1');
   assert.equal(output.textContent, '128 px');
-  const old = [...weather.map(key => state.weatherTypes172[key].mat.map),
+  const old = [...weather.map(key => state.weatherTypes172[key].mat.uniforms.sprite16.value),
     ...extra.map(key => state.fxGroups197[key].items[0].m.material.map)];
   input(2);
   input(3);
@@ -92,8 +92,8 @@ test('Detail restores safely, updates once per frame and releases shared maps on
   }
   for (const key of weather) {
     const { mat } = state.weatherTypes172[key];
-    assert.equal(mat.map.image.width, 512);
-    assert.equal(mat.opacity, .42);
+    assert.equal(mat.uniforms.sprite16.value.image.width, 512);
+    assert.equal(mat.uniforms.strength16.value, .42);
   }
   for (const key of extra) {
     const { items } = state.fxGroups197[key];
@@ -103,8 +103,6 @@ test('Detail restores safely, updates once per frame and releases shared maps on
       assert.equal(m.material.opacity, .37);
     }
   }
-  assert.equal(state.weatherTypes172.mist.mat.map, fixed);
-  assert.equal(state.fxGroups197.caustics197.items[0].m.material.map, fixed);
   assert.equal(state.fxGroups197.leaves197.items[0].m.material.map, fixed);
   assert.equal(fixed.disposals, 0);
 });

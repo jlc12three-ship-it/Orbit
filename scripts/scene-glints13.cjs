@@ -17,7 +17,13 @@ function scatterGlints13(count,min,max,rand){
   }
   return {p,corners,detail,ids};
 }
-function glints13(count,color,min,max,rand){
+function glints13(count,color,min,max,rand,name){
+  // Advance the original scenery generator even where the separate
+  // pulsing layer is gone. Existing scene seeds keep their prop layout.
+  if(name!=='Lava' && name!=='Burnt'){
+    for(let i=0;i<Math.ceil(count*1.3)*5;i++)rand();
+    return;
+  }
   const {p,corners,detail,ids}=scatterGlints13(count,min,max,rand);
   const g=new Ce();
   g.setAttribute('position',new Oe(p,3));
@@ -34,21 +40,23 @@ function glints13(count,color,min,max,rand){
         float pulse=.78+.22*sin(spark13.y+seconds13*2.5);
         fade13=step(spark13.z,density13)*pulse*smoothstep(.8,2.,-v.z)*(1.-smoothstep(7.,19.,-v.z));
         curl13=corner13;
-        v.xy+=corner13*spark13.x*3.1*length(modelMatrix[0].xyz)*pulse;
+        v.xy+=corner13*spark13.x*1.45*length(modelMatrix[0].xyz)*pulse;
         gl_Position=projectionMatrix*v;
       }`,
     fragmentShader:`varying vec2 curl13;varying float fade13;
       uniform vec3 glint13;uniform float power13;
       void main(){
         float r2=dot(curl13,curl13);
-        float glow=exp(-r2*7.)*.27+exp(-r2*57.)*2.4;
+        float glow=exp(-r2*9.)*.12+exp(-r2*49.)*1.6;
         gl_FragColor=vec4(glint13*power13*glow,fade13);
       }`});
   const mesh=new Qe(g,mat);mesh.userData.lift=0;
   mesh.onBeforeRender=()=>{
+    const embers=fx176('embers197');
+    g.setDrawRange(0,embers?ids.length:0);
     uniforms.density13.value=+(Qt('density180')?.value??100);
-    uniforms.seconds13.value=Qt('motion171').checked?timeUniform24.value:0;
-    uniforms.power13.value=+(Qt('scenePower190')?.value??1);
+    uniforms.seconds13.value=weatherTime16;
+    uniforms.power13.value=embers*+(Qt('scenePower190')?.value??1);
   };
   set123.add(mesh);
 }
