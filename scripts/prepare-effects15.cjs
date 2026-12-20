@@ -120,79 +120,6 @@ function paintSprite15(canvas, kind, detail) {
   return canvas;
 }
 
-function createEffects15() {
-  const preference = 'orbit.effects.detail15';
-  let detail = 2;
-  try {
-    const saved = Number(localStorage.getItem(preference));
-    if ([1, 2, 3].includes(saved)) detail = saved;
-  } catch {}
-
-  function texture(kind, level = detail) {
-    const map = new Be(paintSprite15(document.createElement('canvas'), kind, level));
-    map.needsUpdate = true;
-    return map;
-  }
-
-  function rebuild(level) {
-    if (detail === level) return;
-    const retired = new Set();
-    for (const key of ['particles', 'rain', 'snow', 'bubbles']) {
-      const sampler = weatherTypes172[key].mat.uniforms.sprite16;
-      retired.add(sampler.value);
-      sampler.value = texture(key, level);
-    }
-    for (const key of ['embers197', 'shafts197', 'smoke197']) {
-      const next = texture(key, level);
-      for (const { m } of fxGroups197[key].items) {
-        retired.add(m.material.map);
-        m.material.map = next;
-      }
-    }
-    // Release shared GPU textures only after every clone has switched.
-    for (const map of retired) map.dispose();
-    detail = level;
-    gi = true;
-  }
-
-  function mount(section) {
-    const row = document.createElement('div');
-    row.style.cssText = 'display:grid;grid-template-columns:auto minmax(34px,1fr) 42px;gap:9px;align-items:center;margin-block:7px 10px;font:500 12px system-ui;color:#ddebf4';
-    const title = document.createElement('span');
-    title.textContent = 'Effects detail';
-    const slider = document.createElement('input');
-    slider.id = 'effectsDetail15';
-    slider.type = 'range';
-    slider.min = '1';
-    slider.max = '3';
-    slider.step = '1';
-    slider.value = String(detail);
-    slider.setAttribute('aria-label', title.textContent);
-    slider.title = 'Texture resolution for weather, particles, embers, smoke and light shafts';
-    const output = document.createElement('output');
-    output.setAttribute('for', slider.id);
-    output.style.cssText = 'font:500 11px system-ui;text-align:right;color:#91dbce';
-    function show() {
-      const level = Number(slider.value);
-      output.textContent = (64 << level) + ' px';
-      slider.setAttribute('aria-valuetext', output.textContent);
-      slider.style.setProperty('--orbitFill186', (level - 1) * 50 + '%');
-    }
-    let frame = 0;
-    slider.addEventListener('input', () => {
-      show();
-      try { localStorage.setItem(preference, slider.value); } catch {}
-      if (!frame) frame = requestAnimationFrame(() => {
-        frame = 0;
-        rebuild(Number(slider.value));
-      });
-    });
-    show();
-    row.append(title, slider, output);
-    section.querySelector('summary').after(row);
-  }
-  return { texture, mount };
-}
 
 module.exports = function prepareEffects15(html) {
   function locate(marker) {
@@ -228,12 +155,12 @@ module.exports = function prepareEffects15(html) {
   const create = locate('const group=new ri();Ga.add(group);group.visible=false;const mat=new Er({map:tex197(id)');
   html = html.slice(0, create) + "if(id==='caustics197')continue;" + html.slice(create);
   const mount = locate("const fxPanel25=Qt('effectsBox172');");
-  const factory = [paintSprite15,createEffects15,'const effects15 = createEffects15();',
+  const factory = [paintSprite15, 'const effects15 = {texture(kind){const map=new Be(paintSprite15(document.createElement("canvas"),kind,3));map.needsUpdate=true;return map;}};',
     read('scene-weather16.cjs'),read('weather-runtime16.cjs')].join('\n');
   return html.slice(0, weather) + factory + html.slice(inputs, extras) + `
 function tex197(kind) {
   if (kind === 'leaves197') return assetTexture24('dry_quiver_leaf', false);
   return effects15.texture(kind);
 }
-` + html.slice(leaves, mount) + 'effects15.mount(effectsSection);\n' + html.slice(mount);
+` + html.slice(leaves, mount) + '' + html.slice(mount);
 };

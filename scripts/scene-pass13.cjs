@@ -42,7 +42,7 @@ function createFilm13(){
   }
   const uniforms={
     causticPower16:{value:0},causticTime16:{value:0},
-    hazeRange13:{value:{x:0,y:1}},tier13:{value:0},mood13:{value:0},mistSteps13:{value:16},lightPower13:{value:1},contact13:{value:0},volume13:{value:0},
+    hazeRange13:{value:{x:0,y:1}},tier13:{value:0},mood13:{value:0},mistSteps13:{value:16},lightPower13:{value:1},volume13:{value:0},
     centre13:{value:new N()},sun13:{value:new N()},scatterTint13:{value:new Ft()},size13:{value:0},clouds13:{value:field},bright13:{value:null},useBright13:{value:0}
   };
   function prepare(w,h){
@@ -63,11 +63,10 @@ function createFilm13(){
     u.mood13.value=mood13(name);
     u.scatterTint13.value.setHex(({Forest:0xffdfa1,Swamp:0x8bc186,Dead:0x7d94a3,Fairy:0x90cbff,
       Ruins:0xffe7bb,Reef:0x72e8ff,Abyss:0x409cff,Kelp:0x73f5bf})[name]||0xffdeaa);
-    u.contact13.value=+Qt('contact13').value/100;
     u.sun13.value.copy(lights[0].position).normalize();
     u.lightPower13.value=Math.min(1.45,lights[0].intensity*.42);
     prepareWater16(u,name,plain);
-    u.volume13.value=(+Qt('volume13').value/100)*u.lightPower13.value;
+    u.volume13.value=.20*u.lightPower13.value;
     u.centre13.value.copy(pi.position);
     const bounds=pi.geometry.boundingSphere;
     u.size13.value=floor.visible&&pi.visible&&bounds?Math.min(3,bounds.radius*pi.scale.x*.57):0;

@@ -615,7 +615,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.68';
+  const baselineVersion = '0.36.69';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -839,8 +839,8 @@ async function runCandidateUpgrade(root) {
       assert.equal(await viewer.evaluate(() => localStorage.getItem('orbit-scene-quality')), 'performance');
       await quality.selectOption('cinematic');
       assert.equal(await viewer.evaluate(() => localStorage.getItem('orbit-scene-quality')), 'cinematic');
-      assert.equal(await viewer.locator('#volume13').getAttribute('type'), 'range');
-      assert.equal(await viewer.locator('#contact13').getAttribute('type'), 'range');
+      assert.equal(await viewer.locator('#volume13,#contact13,#assetDetail15,#effectsDetail15').count(), 0);
+      assert.equal(await viewer.locator('#review17').count(), 1);
       await quality.selectOption('standard');
       assert.equal(await viewer.locator('html').getAttribute('data-orbit-theme'), 'forest');
       await viewer.getByRole('button', { name: 'Choose Windows file defaults' }).waitFor();
@@ -924,8 +924,7 @@ async function runCandidateUpgrade(root) {
         change('orbitSceneQuality', 'cinematic');
       });
       await viewer.waitForFunction(() =>
-        /^cinematic-(hdr|sdr)$/.test(document.getElementById('envStatus122').dataset.renderProfile)
-          && !document.getElementById('film13').hidden,
+        /^cinematic-(hdr|sdr)$/.test(document.getElementById('envStatus122').dataset.renderProfile),
         null, { timeout: 60000 });
       assert.deepEqual(sceneryErrors, [], 'Renderer error when enabling Cinematic.');
       console.log('Verified installed Cinematic scene profile:', await sceneStatus.getAttribute('data-render-profile'));
@@ -939,19 +938,10 @@ async function runCandidateUpgrade(root) {
           if (image.naturalWidth !== 1024 || image.naturalHeight !== 1024)
             throw Error('Unexpected packaged map resolution for ' + name);
         }
-        const fx = document.getElementById('effectsDetail15');
-        const assets = document.getElementById('assetDetail15');
-        const labels = [];
-        for (const level of ['1', '3', '2']) {
-          fx.value = level;
-          fx.dispatchEvent(new Event('input', { bubbles: true }));
-          await new Promise(resolve => requestAnimationFrame(resolve));
-          labels.push(fx.getAttribute('aria-valuetext'));
-        }
-        return [fx.type, assets.type, assets.max, ...labels];
+        return [document.getElementById('rain172').max,document.getElementById('heat172').max];
       });
-      assert.deepEqual(detailCheck, ['range','range','2','128 px','512 px','256 px']);
-      console.log('Verified installed textures for 12 materials and all three effects detail settings.');
+      assert.deepEqual(detailCheck, ['1.4','0.7']);
+      console.log('Verified installed textures for 12 materials and reduced rain and heat limits.');
       await viewer.locator('#orbitSceneQuality').evaluate(el => {
         el.value = 'performance';
         el.dispatchEvent(new Event('change', { bubbles: true }));

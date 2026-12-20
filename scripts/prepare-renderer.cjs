@@ -104,6 +104,7 @@ async function prepareRenderer() {
     require('./prepare-scene-light13.cjs'),
     require('./prepare-scene-assets15.cjs'),
     require('./prepare-effects15.cjs'),
+    require('./prepare-scenes17.cjs'),
   ]) html = prepare(html);
   const script = /<script>([\s\S]*?)<\/script>/.exec(html);
   if (!script || !script[1].startsWith('\n(()=>')) throw new Error('Could not find the prepared viewer runtime');

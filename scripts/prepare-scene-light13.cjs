@@ -14,15 +14,6 @@ module.exports=function prepareSceneLight13(source){
   edit("scenePerformance=select.value==='performance';","activeTier13=qualityName13(select.value);scenePerformance=activeTier13==='performance';");
   edit("if(['Road','Swamp','Forest','Meadow'].includes(setName123)){setName123='';environment();}",
     "if(['Road','Swamp','Forest','Meadow'].includes(setName123)){setName123='';environment();}else{world134();lighting();}window.dispatchEvent(new Event('orbit-quality-13'));gi=true;");
-  edit('<div id="scene134">',`<div id="scene134"><div id="film13"><label for="volume13">Atmospheric light</label><input type="range" id="volume13" min="0" max="150" step="5" value="85">
-    <label for="contact13">Contact shading</label><input type="range" id="contact13" min="0" max="100" step="5" value="80"></div>`);
-  edit("Qt('scene134').hidden=studio;","Qt('scene134').hidden=studio;Qt('film13').hidden=scenePerformance;");
-  edit("const envIds194=['seed13',","const envIds194=['volume13','contact13','seed13',");
-  edit("function reset174(){saved174.clear();",`function resetFilm13(){Qt('contact13').value=80;Qt('volume13').value=85;gi=true;}
-Qt('contact13').oninput=Qt('volume13').oninput=()=>gi=true;
-Qt('resetAll58').addEventListener('click',resetFilm13);
-function reset174(){resetFilm13();saved174.clear();`);
-  edit("const projectSceneFields = [","const projectSceneFields = ['volume13','contact13',");
   edit('function buildSet123(name){',read('scene-glints13.cjs')+'\nfunction buildSet123(name){');
   edit("function sparks(count,color,min,max){let m=material('',color,.5,color);ring(count,2.4,8,(x,z)=>{let w=.008+rand()*.026;shaft(x,min+rand()*(max-min),z,w*2,w,w*.2,m,0,5)})}",
     "function sparks(count,color,min,max){glints13(count,color,min,max,rand,name)}");

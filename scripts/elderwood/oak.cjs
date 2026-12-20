@@ -10,7 +10,7 @@ function oak15(api) {
   const unit=a=>mul(a,1/max(.000001,hypot(...a)));
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   const up=[0,1,0], wood={p:[],uv:[],c:[],i:[]}, leaves={p:[],c:[],i:[],w:[]};
-  const X=-2.95,Z=-1.15,Y=api.ground(X,Z);
+  const X=-3.65,Z=-1.55,Y=api.ground(X,Z);
   // Terrain changes should move the root collar while keeping the arch in frame.
   const at=(x,y,z,r)=>[X+x,y+Y*max(.12,1-y*.52),Z+z,r];
   let boughs=0,count=0;

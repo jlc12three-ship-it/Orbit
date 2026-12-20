@@ -1,6 +1,6 @@
 // Linear-light colour and depth here. ACES and the display transfer are
 // applied by the original final pass, exactly once.
-uniform float tier13, contact13, volume13, mood13, lightPower13, mistSteps13;
+uniform float tier13, volume13, mood13, lightPower13, mistSteps13;
 uniform vec3 sun13, centre13, scatterTint13;
 uniform float size13;uniform vec2 hazeRange13;
 uniform sampler2D clouds13, bright13;
@@ -56,25 +56,6 @@ vec3 waterLight16(vec3 rgb,float dist,vec2 uv,float blur){
   float power=causticPower16*mask*facing*smoothstep(0.,.28,sun13.y)/(1.+blur*.28);
   return rgb*(1.+power*(focus16-.12)*vec3(.76,1.24,1.29));
 }
-float occlusion13(vec2 uv, float depth, vec3 p) {
-  vec3 n=normalize(cross(dFdx(p),dFdy(p))+vec3(0.,0.,1.e-10));
-  float r=clamp(depth*.032,.025,.36);
-  vec2 screenR=min(vec2(.049),r/(depth*2.*vec2(proj27[0][0],proj27[1][1])));
-  float ao=0.;
-  vec2 wind=vec2(.78,.62);
-  float count=tier13>1.5?12.:4.;
-  for(int j=0;j<12;j++){
-    if(float(j)>=count)break;
-    vec2 s=uv+wind*screenR*(.18+.82*float(j)/count);
-    float z=viewDepth13(s);
-    vec3 offset=(proj27*vec4(s*2.-1.,1.,1.)).xyz*z-p;
-    float dist=length(offset);
-    float a=dot(offset,n)/max(.0001,dist)-.14;
-    ao+=max(a,0.)*(1.-smoothstep(r*.3,r*1.75,dist));
-    wind=mat2(-.73737,.67549,-.67549,-.73737)*wind;
-  }
-  return 1.-min(.69,ao*3.4/count);
-}
 float leaf13(vec3 p,vec2 axis) {
   vec2 xz=p.xz-axis*(p.y-floor27);
   float broad=texture2D(clouds13,xz*.112+vec2(.13,.85)).x;
@@ -101,12 +82,9 @@ vec3 finishScene13(vec3 rgb, float dist,vec2 uv){
   vec3 cam=camera27[3].xyz;
   vec3 dir=mat3(camera27)*ray;
   vec3 p=cam+dir*dist;
-  float ao=occlusion13(uv,dist,ray*dist);
   bool surface=dist<min(farZ*.998,120.);
   float lift=max(p.y-floor27,0.);
   float footprint=size13>.0001?length((p-centre13).xz)/size13:9.;
-  float baseShadow=(1.-smoothstep(.47,1.52,footprint))*(1.-smoothstep(.001,.14,lift));
-  if(surface)rgb*=mix(1.,ao*(1.-baseShadow*.66),contact13);
   // Colour adaptation by scene. A point on the viewing ray stops the
   // integration at the nearest surface, including the user's model.
   float travel=min(dist,18.);

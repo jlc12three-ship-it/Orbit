@@ -1,9 +1,4 @@
   function refreshDetails15(){
-    const field=Qt('assetDetail15'),title=Qt('assetLabel15');
-    if(!field||!title)return;
-    const active=detail15(),label=scenePerformance?'Performance':['Classic','Balanced','Full'][active];
-    if(title.textContent!==label){title.textContent=label;field.setAttribute('aria-valuetext',label);}
-    if(field.disabled!==scenePerformance)field.disabled=scenePerformance;
     const hide=setName123!=='Forest'||sceneTier13()!=='cinematic';
     if(Qt('amberRow15').hidden!==hide)Qt('amberRow15').hidden=hide;
   }
@@ -13,7 +8,7 @@
 const groundTiles15={
   Forest:'forest',Fairy:'forest',Dead:'mud',Swamp:'mud',Meadow:'grass',Road:'path',
   Town:'stone',Ruins:'stone',Tavern:'wood',Cave:'basalt',Sahara:'sand',Wastes:'red',
-  Lava:'basalt',Burnt:'red',Ice:'snow',Reef:'coast',Kelp:'coast',Abyss:'basalt'
+  Lava:'basalt',Burnt:'red',Ice:'sand',Reef:'sand',Kelp:'coast',Abyss:'basalt'
 };
 function plan15(name){
   switch(name){
@@ -28,7 +23,7 @@ function plan15(name){
     default:return [];
   }
 }
-function detail15(){return sceneTier13()==='performance'?0:+(Qt('assetDetail15')?.value??2);}
+function detail15(){return sceneTier13()==='performance'?0:2;}
 function amber15(){return sceneTier13()==='cinematic'&&!!Qt('amber15')?.checked;}
 function tileRead15(key,field){
   return window.orbitEmbeddedAssets.readTexture('tile15_'+key+'_'+field);

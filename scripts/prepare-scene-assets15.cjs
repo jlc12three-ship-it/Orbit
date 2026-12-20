@@ -31,15 +31,12 @@ module.exports=function prepareAssets15(input){
     "const detail=enabled&&photoMaps?.length>=3&&photoMaps[0]===material.map ? tileChoice15(name,detail15(),tier):undefined;");
   edit("params.detailEnergy13.value=detail==='sand_01'?.34:1;","params.detailEnergy13.value=detail==='sand_01'?.34:detail==='new_coast'?.66:detail==='new_basalt'?.73:detail==='new_stone'?.71:1;");
   edit('<div id="scene134">',`<div id="scene134"><div id="collection15">
-  <label for="assetDetail15">Asset detail <output id="assetLabel15" style="float:right"></output></label>
-  <input id="assetDetail15" type="range" min="0" max="2" step="1" value="2">
   <label id="amberRow15" hidden><input type="checkbox" id="amber15" checked> Amber Clearing</label></div>`);
-  edit("const projectSceneFields = [","const projectSceneFields = ['assetDetail15','amber15',");
-  edit("const envIds194=[","const envIds194=['assetDetail15','amber15',");
+  edit("const projectSceneFields = [","const projectSceneFields = ['amber15',");
+  edit("const envIds194=[","const envIds194=['amber15',");
   edit("function applyDensity(){gi=true;}",`function applyDensity(){gi=true;}
-  Qt('assetDetail15').addEventListener('input',()=>{refreshDetails15();refreshTerrain13();gi=true;});
   Qt('amber15').addEventListener('change',()=>{lighting();gi=true;});
-  Qt('resetAll58').addEventListener('click',()=>{Qt('assetDetail15').value=2;Qt('amber15').checked=true;refreshDetails15();});`);
+  Qt('resetAll58').addEventListener('click',()=>{Qt('amber15').checked=true;refreshDetails15();});`);
   // Output quality is a local preference. It must not silently change when
   // a project restores effect intensities from another machine.
   edit('if (field) fields[field.id] = field.type', "if (field&&field.id!=='effectsDetail15') fields[field.id] = field.type");
