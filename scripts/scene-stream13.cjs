@@ -42,12 +42,27 @@ function scenePropTextures13(make) {
 // A stale read must not decode an image. A stale decode must not allocate a
 // GPU texture or remove a newer request for the same asset.
 function scenePhotoStream13(read, decode, create) {
+  // Keep at most two full-size photo decodes in flight, including those from
+  // superseded sets. Re-check scene ownership before allocating a bitmap.
+  let active = 0;
+  const pending = [];
+  const acquire = () => active < 2 ? (++active, Promise.resolve()) :
+    new Promise(resolve => pending.push(resolve));
+  function release(){
+    if (pending.length) pending.shift()();
+    else --active;
+  }
+  function releaseCanvas(image) {
+    // The small shared snow tiles are HTML images, never owned canvases.
+    if (image?.getContext) image.width = image.height = 1;
+  }
   const entries = new Map();
   function keep(keys) {
     for (const [key, entry] of entries) {
       if (keys.includes(key)) continue;
       entries.delete(key);
       entry.texture?.dispose();
+      releaseCanvas(entry.texture?.image);
     }
   }
   function get(key) {
@@ -60,8 +75,13 @@ function scenePhotoStream13(read, decode, create) {
       if (!current()) return null;
       const payload = await read(key);
       if (!current()) return null;
-      const image = await decode(payload);
-      if (!current()) return null;
+      await acquire();
+      let image;
+      try {
+        if (!current()) return null;
+        image = await decode(payload);
+      } finally { release(); }
+      if (!current()) { releaseCanvas(image); return null; }
       entry.texture = create(image);
       return entry.texture;
     }).catch(error => {

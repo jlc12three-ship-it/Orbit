@@ -81,3 +81,9 @@ For verification run `npm test` and `node scripts/prepare-renderer.cjs`. Revisit
 ## Forest startup · 0.36.72
 
 The viewer and scene workspaces first show trunks, ferns and ground cover. The high-detail trees, roots, rocks and shrubs are queued with their seeded variation and transformed onto the current terrain. Scene changes cancel pending work. Between props, a six-millisecond budget yields the event loop for camera gestures. A single file read or decode can exceed the budget. Initial scheduling and the transition to full quality adapt to the first frame. The finished scene uses the normal quality profile and the original camera position.
+
+## Scene texture memory · 0.36.73
+
+Primary ground maps use at most two simultaneous bitmap decodes. Orbit releases temporary bitmaps after drawing them to the target size, frees the canvas when leaving a scene and skips queued work for replaced maps. Snow reuses the existing material tiles. The visible sky retains its 4096 × 2048 panorama. The separate image for lighting and reflections uses widths of 512, 1024 and 2048 pixels for Performance, Standard and Cinematic respectively. A delayed timer allows pending image callbacks to run after a slow shader compilation.
+
+The Windows checks open all 24 presets in four groups and check texture readiness before capturing a frame. A fifth group switches quality and rapidly changes presets. Each group runs in a disposable checkout because the diagnostic script instruments the generated viewer.

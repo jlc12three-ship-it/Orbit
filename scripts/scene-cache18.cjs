@@ -52,19 +52,62 @@ function photoLimit18(tier) {
   return tier === 'performance' ? 1024 : tier === 'standard' ? 2048 : Infinity;
 }
 
-async function photoImage18(data) {
-  if (typeof data !== 'string') return data; // Already decoded snow tile.
-  const image = await sceneImage('data:image/webp;base64,' + data, 'Scene photo decode');
-  const limit = photoLimit18(sceneTier13());
-  // Panoramas are reused for background and reflections at all tiers.
-  if (image.naturalWidth !== image.naturalHeight || image.naturalWidth <= limit) return image;
+// The packed ground maps are simple lossy VP8 WebPs. Read their dimensions
+// before decoding so that a sky panorama never gets resized into a square.
+function groundWebp18(bytes) {
+  if (bytes.byteLength < 30) return false;
+  const head = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return head.getUint32(0) === 0x52494646 && head.getUint32(8) === 0x57454250 && // RIFF WEBP
+    head.getUint32(12) === 0x56503820 && // VP8
+    bytes[23] === 0x9d && bytes[24] === 1 && bytes[25] === 0x2a &&
+    (head.getUint16(26, true) & 0x3fff) === 4096 && (head.getUint16(28, true) & 0x3fff) === 4096;
+}
+
+function photoCanvas18(image, size) {
+  // A canvas follows the existing HTMLImageElement upload path. Three
+  // applies flipY and the diffuse colour space once at texture upload.
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = limit;
-  const ctx = canvas.getContext('2d', {alpha:false});
-  if (!ctx) return image;
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d', {alpha:false, colorSpace:'srgb'});
+  if (!ctx) return null;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(image, 0, 0, limit, limit);
+  ctx.drawImage(image, 0, 0, size, size);
   return canvas;
 }
 
-if (typeof module !== 'undefined') module.exports = {propReader18, tileReader18, photoLimit18};
+async function photoImage18(data) {
+  if (typeof data !== 'string') return data; // Already decoded snow tile.
+  const bytes = sceneBytes13(data);
+  const blob = new Blob([bytes], {type:'image/webp'});
+  const limit = photoLimit18(sceneTier13());
+  if (groundWebp18(bytes) && typeof createImageBitmap === 'function') {
+    const size = Math.min(limit, 4096);
+    const canvas = await sceneDeadline(async () => {
+      let bitmap;
+      try {
+        const options = {colorSpaceConversion:'none', premultiplyAlpha:'none'};
+        if (size < 4096) Object.assign(options, {resizeWidth:size, resizeHeight:size, resizeQuality:'high'});
+        bitmap = await createImageBitmap(blob, options);
+        return photoCanvas18(bitmap, size);
+      } catch {
+        // Some decoders lack WebP bitmap or resize support.
+        return null;
+      } finally {
+        bitmap?.close();
+      }
+    }, 'Scene photo decode');
+    if (canvas) return canvas;
+  }
+  // Keep native dimensions for panoramas and use the standard decoder
+  // for new WebP formats. Never retain a multi-megabyte data URL.
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = await sceneImage(url, 'Scene photo decode');
+    if (image.naturalWidth !== image.naturalHeight || image.naturalWidth <= limit) return image;
+    return photoCanvas18(image, limit) || image;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+if (typeof module !== 'undefined') module.exports = {propReader18, tileReader18, photoLimit18, groundWebp18};

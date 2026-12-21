@@ -1,7 +1,7 @@
-name: Orbit 0.36.72 Windows validation and desktop release
+name: Orbit 0.36.73 Windows validation and desktop release
 on:
   push:
-    branches: [codex/forest-stream-19]
+    branches: [codex/scene-memory-20]
 permissions:
   contents: read
 concurrency:
@@ -19,7 +19,7 @@ jobs:
           node-version: '22'
       - name: Verify release version and publisher
         run: |
-          node -e "const p=require('./package.json'), a=require('node:assert/strict'); a.equal(p.version,'0.36.72'); a.equal(p.build.publish.provider,'github'); a.equal(p.build.publish.owner+'/'+p.build.publish.repo,process.env.GITHUB_REPOSITORY)"
+          node -e "const p=require('./package.json'), a=require('node:assert/strict'); a.equal(p.version,'0.36.73'); a.equal(p.build.publish.provider,'github'); a.equal(p.build.publish.owner+'/'+p.build.publish.repo,process.env.GITHUB_REPOSITORY)"
       - run: npm test
       - run: node --check main.cjs
       - run: node --check preload.cjs
@@ -52,13 +52,13 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path release-baseline -Force | Out-Null
-          $installer = "release-baseline/Orbit-Setup-0.36.71.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.71/Orbit-Setup-0.36.71.exe" -OutFile $installer
-          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne "927aa8449eaa10af4dfaf99dcab4e05d8a244ad79750f9607cfd0cb18c0396fb") {
+          $installer = "release-baseline/Orbit-Setup-0.36.72.exe"
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.72/Orbit-Setup-0.36.72.exe" -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne "23efab995aaf8c32641c91dddd7bcda75bf508c3ec88cf87c6d0f264605e73d4") {
             throw "Upgrade test installer checksum mismatch."
           }
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.71/Orbit-Setup-0.36.71.exe.blockmap" -OutFile "$installer.blockmap"
-          if ((Get-FileHash "$installer.blockmap" -Algorithm SHA256).Hash -ne "5fec1280b86dcf401d92c7e756540c938d94f90a71a74fc8482c562856b3ac8b") {
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.72/Orbit-Setup-0.36.72.exe.blockmap" -OutFile "$installer.blockmap"
+          if ((Get-FileHash "$installer.blockmap" -Algorithm SHA256).Hash -ne "0d8808395571389d39a49e1e2d904c4c48157e3f0d357942ea0e9e31f5a8b6ba") {
             throw "Upgrade test blockmap checksum mismatch."
           }
       - run: npm run dist
@@ -69,22 +69,41 @@ jobs:
         shell: pwsh
         run: |
           $hashes = @{}
-          foreach ($name in 'Orbit-Setup-0.36.72.exe','Orbit-Setup-0.36.72.exe.blockmap','latest.yml') {
+          foreach ($name in 'Orbit-Setup-0.36.73.exe','Orbit-Setup-0.36.73.exe.blockmap','latest.yml') {
             $hashes[$name] = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
           }
           "checksums=$($hashes | ConvertTo-Json -Compress)" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.72-Windows-candidate
+          name: Orbit-0.36.73-Windows-candidate
           path: |
-            dist/Orbit-Setup-0.36.72.exe
-            dist/Orbit-Setup-0.36.72.exe.blockmap
+            dist/Orbit-Setup-0.36.73.exe
+            dist/Orbit-Setup-0.36.73.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
+  scene-checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1, 2, 3, 4]
+    env:
+      SCENE_GROUP: ${{ matrix.group }}
+    runs-on: windows-latest
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright-core
+      - run: node scripts/prepare-renderer.cjs
+      - run: node scripts/verify-scenes20.cjs
   publish-desktop:
-    needs: [test, windows-upgrade-test, windows-release-candidate]
-    if: success() && github.repository == 'jlc12three-ship-it/Orbit' && github.ref == 'refs/heads/codex/forest-stream-19'
+    needs: [test, windows-upgrade-test, windows-release-candidate, scene-checks]
+    if: success() && github.repository == 'jlc12three-ship-it/Orbit' && github.ref == 'refs/heads/codex/scene-memory-20'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -92,7 +111,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Orbit-0.36.72-Windows-candidate
+          name: Orbit-0.36.73-Windows-candidate
           path: candidate
       - name: Verify the tested files, stage a draft and promote it to the desktop updater
         working-directory: candidate
@@ -105,7 +124,7 @@ jobs:
           import base64, hashlib, json, os, pathlib, re, subprocess, time
           repo = os.environ['GH_REPO']
           sha = os.environ['GITHUB_SHA']
-          version, baseline = '0.36.72', 'v0.36.71'
+          version, baseline = '0.36.73', 'v0.36.72'
           tag, title = 'v' + version, 'Orbit ' + version
           exe = 'Orbit-Setup-' + version + '.exe'
           names = [exe, exe + '.blockmap', 'latest.yml']
@@ -157,7 +176,7 @@ jobs:
 
           guard()
           subprocess.run(['gh','release','create',tag,*names,'--repo',repo,'--draft','--target',sha,
-                          '--title',title,'--notes','Forest now shows a lighter first view and loads high-detail props in small batches that yield to camera movement. Includes the scenery improvements and smaller asset package from 0.36.71.'],check=True)
+                          '--title',title,'--notes','All 21 environments have clearer space for your model, with revised props and lighter geometry. Forest opens progressively. Ground texture decoding and sky reflections now use less memory when switching scenes.'],check=True)
           drafts = [r for r in releases() if r['tag_name'] == tag]
           require(len(drafts)==1, 'Expected one new draft')
           rid = drafts[0]['id']

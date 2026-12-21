@@ -1,9 +1,17 @@
 function sceneDeadline(task, label, limit = 12000) {
+  // A slow shader compile can block the renderer event loop longer than
+  // the entire deadline. Give pending IPC and image callbacks one short
+  // grace period if the timer itself was delayed. Never restart the read.
+  const start = performance.now();
   let timer;
   return Promise.race([
     Promise.resolve().then(task),
     new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error(label + ' timed out')), limit);
+      const fail = () => reject(new Error(label + ' timed out'));
+      timer = setTimeout(() => {
+        if (performance.now() - start > limit + 250) timer = setTimeout(fail, 2500);
+        else fail();
+      }, limit);
     }),
   ]).finally(() => clearTimeout(timer));
 }
