@@ -35,7 +35,7 @@ function sceneImage(src,label){
   image.src=src;
   await image.decode();
   return image;
- },label);
+ },label,45000);
 }
 function terrainTexture(image){
  const texture=new Be(image);
