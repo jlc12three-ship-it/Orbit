@@ -72,7 +72,12 @@ All 21 environments have revised scenery. Studio, Studio Dark and Studio Print r
 - Orbit the empty Forest and Reef previews, then load a miniature and check the same camera angles. Close rocks and props clear the camera and the route to the subject. The clearing keeps its paving, side planting and arch.
 - Look for the fruit stall in Town, jug and tapped cask in Tavern, and the wayfinding post on Road. Check that the roofs have continuous gables. In Cave and Ice, the crystal groups leave room for the model.
 - Compare the floating islands against the sky. Loose stones should appear only in scenes with terrain.
-- Forest gives the preview a frame to appear, then requests terrain after 64 ms and schedules full detail 48 ms after the terrain step. Camera input postpones work until idle. These delays exclude file reads, geometry, decoding and rendering.
+- Forest gives the preview a frame to appear before preparing the terrain. Camera input postpones work until idle.
 - The renderer retains up to 44 MiB of packed prop source by encoded length and six decoded 1k material images. The active scene owns its GPU resources. The photo upload limit applies to square primary ground maps. Panorama resolution and imported model detail remain independent of this setting.
 
 For verification run `npm test` and `node scripts/prepare-renderer.cjs`. Revisit the same scenes, try rapidly switching sets, change quality with an existing set selected and check a saved project. Verify that no rejected texture reads persist, scene review notes remain available and all preset controls still respond.
+
+
+## Forest startup · 0.36.72
+
+The viewer and scene workspaces first show trunks, ferns and ground cover. The high-detail trees, roots, rocks and shrubs are queued with their seeded variation and transformed onto the current terrain. Scene changes cancel pending work. Between props, a six-millisecond budget yields the event loop for camera gestures. A single file read or decode can exceed the budget. Initial scheduling and the transition to full quality adapt to the first frame. The finished scene uses the normal quality profile and the original camera position.

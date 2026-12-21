@@ -96,6 +96,7 @@ function prepareViewerSource() {
     require('./prepare-effects15.cjs'),
     require('./prepare-scenes17.cjs'),
     require('./prepare-scenes18.cjs'),
+    require('./prepare-forest19.cjs'),
   ]) html = prepare(html);
   const script = /<script>([\s\S]*?)<\/script>/.exec(html);
   if (!script || !script[1].startsWith('\n(()=>')) throw new Error('Could not find the prepared viewer runtime');

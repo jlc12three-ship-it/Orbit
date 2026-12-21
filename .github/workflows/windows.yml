@@ -1,7 +1,7 @@
-name: Orbit 0.36.71 Windows validation and desktop release
+name: Orbit 0.36.72 Windows validation and desktop release
 on:
   push:
-    branches: [codex/scene-polish-18]
+    branches: [codex/forest-stream-19]
 permissions:
   contents: read
 concurrency:
@@ -19,7 +19,7 @@ jobs:
           node-version: '22'
       - name: Verify release version and publisher
         run: |
-          node -e "const p=require('./package.json'), a=require('node:assert/strict'); a.equal(p.version,'0.36.71'); a.equal(p.build.publish.provider,'github'); a.equal(p.build.publish.owner+'/'+p.build.publish.repo,process.env.GITHUB_REPOSITORY)"
+          node -e "const p=require('./package.json'), a=require('node:assert/strict'); a.equal(p.version,'0.36.72'); a.equal(p.build.publish.provider,'github'); a.equal(p.build.publish.owner+'/'+p.build.publish.repo,process.env.GITHUB_REPOSITORY)"
       - run: npm test
       - run: node --check main.cjs
       - run: node --check preload.cjs
@@ -52,13 +52,13 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path release-baseline -Force | Out-Null
-          $installer = "release-baseline/Orbit-Setup-0.36.70.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.70/Orbit-Setup-0.36.70.exe" -OutFile $installer
-          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne "b2cd4c8d1fc60f2fda7eadd21fdaf5dfb1dcc0ea88d243876d4a04c3c91b1f5b") {
+          $installer = "release-baseline/Orbit-Setup-0.36.71.exe"
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.71/Orbit-Setup-0.36.71.exe" -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne "927aa8449eaa10af4dfaf99dcab4e05d8a244ad79750f9607cfd0cb18c0396fb") {
             throw "Upgrade test installer checksum mismatch."
           }
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.70/Orbit-Setup-0.36.70.exe.blockmap" -OutFile "$installer.blockmap"
-          if ((Get-FileHash "$installer.blockmap" -Algorithm SHA256).Hash -ne "9620b9654140128a9a956eca34137ad820a09bcf1279b023c3185fe097f2e55c") {
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.71/Orbit-Setup-0.36.71.exe.blockmap" -OutFile "$installer.blockmap"
+          if ((Get-FileHash "$installer.blockmap" -Algorithm SHA256).Hash -ne "5fec1280b86dcf401d92c7e756540c938d94f90a71a74fc8482c562856b3ac8b") {
             throw "Upgrade test blockmap checksum mismatch."
           }
       - run: npm run dist
@@ -69,22 +69,22 @@ jobs:
         shell: pwsh
         run: |
           $hashes = @{}
-          foreach ($name in 'Orbit-Setup-0.36.71.exe','Orbit-Setup-0.36.71.exe.blockmap','latest.yml') {
+          foreach ($name in 'Orbit-Setup-0.36.72.exe','Orbit-Setup-0.36.72.exe.blockmap','latest.yml') {
             $hashes[$name] = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
           }
           "checksums=$($hashes | ConvertTo-Json -Compress)" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.71-Windows-candidate
+          name: Orbit-0.36.72-Windows-candidate
           path: |
-            dist/Orbit-Setup-0.36.71.exe
-            dist/Orbit-Setup-0.36.71.exe.blockmap
+            dist/Orbit-Setup-0.36.72.exe
+            dist/Orbit-Setup-0.36.72.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
       - run: node scripts/windows-upgrade.cjs --candidate
   publish-desktop:
     needs: [test, windows-upgrade-test, windows-release-candidate]
-    if: success() && github.repository == 'jlc12three-ship-it/Orbit' && github.ref == 'refs/heads/codex/scene-polish-18'
+    if: success() && github.repository == 'jlc12three-ship-it/Orbit' && github.ref == 'refs/heads/codex/forest-stream-19'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -92,7 +92,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Orbit-0.36.71-Windows-candidate
+          name: Orbit-0.36.72-Windows-candidate
           path: candidate
       - name: Verify the tested files, stage a draft and promote it to the desktop updater
         working-directory: candidate
@@ -105,7 +105,7 @@ jobs:
           import base64, hashlib, json, os, pathlib, re, subprocess, time
           repo = os.environ['GH_REPO']
           sha = os.environ['GITHUB_SHA']
-          version, baseline = '0.36.71', 'v0.36.70'
+          version, baseline = '0.36.72', 'v0.36.71'
           tag, title = 'v' + version, 'Orbit ' + version
           exe = 'Orbit-Setup-' + version + '.exe'
           names = [exe, exe + '.blockmap', 'latest.yml']
@@ -157,7 +157,7 @@ jobs:
 
           guard()
           subprocess.run(['gh','release','create',tag,*names,'--repo',repo,'--draft','--target',sha,
-                          '--title',title,'--notes','Clearer model views across the 21 environments, lighter woodland and stone geometry, refined interiors, coral and ice formations, faster Forest refinement and fewer repeated asset reads. Cinematic retains full resolution ground photos.'],check=True)
+                          '--title',title,'--notes','Forest now shows a lighter first view and loads high-detail props in small batches that yield to camera movement. Includes the scenery improvements and smaller asset package from 0.36.71.'],check=True)
           drafts = [r for r in releases() if r['tag_name'] == tag]
           require(len(drafts)==1, 'Expected one new draft')
           rid = drafts[0]['id']

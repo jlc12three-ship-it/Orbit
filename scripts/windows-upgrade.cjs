@@ -615,7 +615,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.70';
+  const baselineVersion = '0.36.71';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -729,6 +729,8 @@ async function runCandidateUpgrade(root) {
         await viewer.locator('#envStatus122[data-first-frame-ms]').waitFor({ state: 'attached', timeout: 90000 });
         const firstFrameMs = Number(await scenery.getAttribute('data-first-frame-ms'));
         const previewMeshes = Number(await scenery.getAttribute('data-preview-meshes'));
+        const deferred=Number(await scenery.getAttribute('data-pending-forest-props'));
+        console.log('Forest props remaining at the first camera check:',deferred);
         assert(previewMeshes > 0 && previewMeshes <= 72, 'Forest preview exceeded its mesh budget.');
         await viewer.mouse.move(x, y);
         const distance = Number(await scenery.getAttribute('data-camera-distance'));
@@ -765,6 +767,7 @@ async function runCandidateUpgrade(root) {
         throw error;
       }
       assert.equal(await scenery.getAttribute('data-load-phase'), 'ready');
+      assert.equal(await scenery.getAttribute('data-pending-forest-props'), '0');
       assert(Number(await scenery.getAttribute('data-scene-assets')) > 0);
       console.log('Verified cold Forest load with ground disabled, texture stage took %s ms.', await scenery.getAttribute('data-texture-ms'));
       await selectStudio(viewer);
