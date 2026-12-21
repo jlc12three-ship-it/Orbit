@@ -2,11 +2,12 @@
 // luminous on both sides. Cap surfaces, pale ribs and veil flecks are geometry.
 function plants15(api){
   const {ground,rand,group,stats}=api;
+  const meadow=api.name==='Meadow',fairy=api.name==='Fairy';
   const {sin,cos,PI,hypot,sqrt}=Math, TAU=PI*2, gold=2.399963;
   const rng=(a,b)=>a+(b-a)*rand();
   const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
   const mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
-  let counts={mushrooms:0,flowerSpikes:0,bells:0,clover:0,ferns:0,moss:0};
+  let counts={mushrooms:0,daisies:0,flowerSpikes:0,bells:0,clover:0,ferns:0,moss:0};
   let p=[],n=[],c=[],ix=[],triCount=0;
   function pt(x,y,z,rgb,a=0,b=1,d=0){
     let i=p.length/3,l=hypot(a,b,d)||1;
@@ -20,6 +21,7 @@ function plants15(api){
     }
   }
   function flush(label,roughness){
+    if(!ix.length)return;
     let geo=new Ce();
     for(let [key,values] of [['position',p],['normal',n],['color',c]])
       geo.setAttribute(key,new Oe(new Float32Array(values),3));
@@ -97,13 +99,17 @@ function plants15(api){
     }
     counts.mushrooms++;
   }
-  for(const vals of [
-    [-1.47,1.02,.233,.133,.94,false],[-1.28,1.105,.158,.091,.47,false],[-1.415,1.209,.123,.072,.21,true],
-    [1.27,.65,.195,.108,.82,true],[1.425,.712,.139,.078,.43,true],
-    [2.11,.04,.216,.124,.68,false],[2.27,.16,.171,.085,.47,false],
-    [-1.98,-.52,.18,.1,.73,true],[-2.11,-.439,.119,.063,.29,true]
-  ])amanita(...vals);
-  flush('Woodland amanitas',.57);
+  // Keep the warm mushroom caps on one bank. Only Fairy has a second troop.
+  if(!meadow){
+    amanita(-1.79,.58,.21,.122,.89,false);
+    amanita(-1.61,.687,.138,.087,.58,false);
+    amanita(-1.755,.764,.107,.065,.22,true);
+    if(fairy){
+      amanita(1.82,-.28,.268,.148,.93,true);
+      amanita(2.005,-.11,.189,.089,.38,true);
+    }
+    flush('Woodland amanitas',.62);
+  }
 
   // Stem from one elliptical section to the next. Caps are concealed by flowers.
   function stalk(x,y,z,dx,h,dz,width,colour){
@@ -154,12 +160,14 @@ function plants15(api){
     const core=spot(.89,0,0,[.98,.69,.24]);
     for(let k=0;k<5;k++){
       let i=ring+k,j=ring+(k+1)%5;
-      ix.push(root,i,j,i,i+5,j,i,j,core);
+      // Join the throat to the entire rim. The old five-point ring
+      // connected only one side of each petal and left triangular holes.
+      ix.push(root,i,j,i,i+5,j,j,i+5,j+5,i+5,core,j+5);
     }
     counts.bells++;
   }
   function flowers(x,z,num,radius,H,lavender){
-    const hue=lavender?[.51,.175,.84]:[.126,.225,1.02];
+    const hue=lavender?[.44,.198,.62]:[.129,.22,.68];
     for(let j=0;j<num;j++){
       const a=gold*j+rng(-.31,.31),u=cos(a),v=sin(a),r=radius*sqrt((j+.13)/num);
       const X=x+u*r,Z=z+v*r,Y=ground(X,Z)-.009,h=H*rng(.71,1.17)*(j===0?1.08:1);
@@ -170,19 +178,53 @@ function plants15(api){
         blade(X+dx*t*t,Y+t*h,Z+dz*t*t,b*cos(a1),b*.31,b*sin(a1),b*.14,tone,b*.33);
       }
       const tint=mix(hue,[.46,.49,1],rng(.06,.36));
-      for(let k=0;k<10;k++){
-        const t=.59+k*.044,rad=.044*(1.15-.065*k)*rng(.83,1.14);
+      for(let k=0;k<7;k++){
+        const t=.586+k*.069,rad=.043*(1.15-.094*k)*rng(.83,1.14);
         bell(X+dx*t*t,Y+t*h,Z+dz*t*t,a+k*gold,rad,mul(tint,.74+.057*k));
       }
       counts.flowerSpikes++;
     }
   }
-  for(const vals of [
-    [-1.69,.53,5,.185,.449,false],[-1.26,.37,3,.105,.327,true],
-    [1.69,1.04,6,.242,.42,true],[1.54,.191,4,.168,.38,false],
-    [2.29,-.73,3,.182,.37,true],[-2.21,.90,3,.12,.324,false],
-    [1.43,-.98,3,.14,.35,false]
-  ])flowers(...vals);
+  // Meadow flowers lean on curved stalks. A small cupped disk and folded
+  // petals give a distinct silhouette even when seen from the side.
+  function oxeyes(x,z,count,spread,height){
+    for(let i=0;i<count;i++){
+      const yaw=i*gold+rng(-.23,.23),d=spread*sqrt((i+.1)/count);
+      const X=x+d*cos(yaw),Z=z+d*sin(yaw),Y=ground(X,Z)-.013;
+      const h=height*rng(.63,1.13),dx=.24*h*cos(yaw),dz=.24*h*sin(yaw);
+      const stem=[.12,.24,.032];
+      stalk(X,Y,Z,dx,h,dz,.0047,stem);
+      for(const side of [-1,1]){
+        const a=yaw+side*1.28,t=side>0?.24:.44;
+        blade(X+dx*t*t,Y+h*t,Z+dz*t*t,.28*h*cos(a),.13*h,.28*h*sin(a),.043*h,stem,.052*h);
+      }
+      const radius=rng(.04,.064),tilt=rng(.22,.65),lean=yaw+.3;
+      const nx=-tilt*cos(lean),nz=-tilt*sin(lean);
+      const disk=(a,r,lift,col)=>{
+        const u=r*cos(a),v=r*sin(a);
+        return pt(X+dx+u*radius,Y+h+radius*(lift-u*nx-v*nz),Z+dz+v*radius,col,nx,1,nz);
+      };
+      const middle=disk(0,0,.164,[1.1,.57,.048]),golden=[.79,.31,.026];
+      for(let k=0;k<11;k++){
+        const a=yaw+k*TAU/11,reach=rng(.83,1.1),b=rng(-.23,.24);
+        const root=disk(a,.314,.044,golden),next=disk(a+TAU/11,.314,.044,golden);
+        const l=disk(a-.215,.76,b*.44,[.73,.69,.53]);
+        const tip=disk(a,reach,b,[.96,.94,.8]);
+        const r=disk(a+.215,.76,b*.48,[.88,.86,.71]);
+        ix.push(middle,next,root,root,r,l,l,r,tip);
+      }
+      counts.daisies++;
+    }
+  }
+  if(meadow){
+    oxeyes(-1.93,.47,7,.35,.387);
+    oxeyes(-2.28,-.47,4,.19,.33);
+    oxeyes(1.73,.93,5,.25,.29);
+    flowers(2.11,-.41,3,.17,.405,false);
+  }else{
+    flowers(fairy?1.77:2.07,.54,fairy?5:3,.21,fairy?.4:.324,fairy);
+    if(fairy)flowers(-2.14,-.62,3,.178,.348,false);
+  }
   function clover(x,z,num,span){
     for(let j=0;j<num;j++){
       const a=gold*j+rng(-.3,.3),s=span*sqrt((j+.34)/num),u=cos(a),v=sin(a);
@@ -203,8 +245,8 @@ function plants15(api){
       counts.clover++;
     }
   }
-  for(let [x,z] of [[-1.17,.91],[1.28,1.01],[-1.95,.3],[1.59,.40],[-1.48,-.12],[1.43,-.43],[-1.28,1.47],[1.55,1.44],[2.09,.6]])
-    clover(x,z,10,.18);
+  for(const [x,z] of [[-1.61,.82],[-1.94,.26],[1.66,.39],[1.79,.79]])
+    clover(x,z,meadow?11:8,.173);
   function fern(x,z,scale){
     const y=ground(x,z)-.015;
     for(let i=0;i<7;i++){
@@ -228,9 +270,13 @@ function plants15(api){
     }
     counts.ferns++;
   }
-  for(const vals of [[-2.17,.136,.484],[1.94,.475,.51],[1.31,1.54,.376],[-1.87,1.434,.513],[-1.76,-.741,.47],[2.34,-.89,.517]])fern(...vals);
-  for(let i=0;i<48;i++){
-    let x=(i%2?1:-1)*rng(1.21,2.44),z=rng(-.83,1.78);
+  if(!meadow){
+    fern(-2.28,.096,.49);
+    fern(2.36,.146,.449);
+    if(fairy)fern(-2.06,1.09,.367);
+  }
+  for(let i=0;i<(meadow?6:14);i++){
+    let x=(i%2?1:-1)*rng(1.51,2.36),z=rng(-.42,1.03);
     const hue=mix([.076,.166,.018],[.29,.36,.037],rand());
     for(let j=0;j<9;j++){
       const a=gold*j+rand(),u=cos(a),v=sin(a),d=rng(.01,.094);
@@ -239,6 +285,6 @@ function plants15(api){
     }
     counts.moss++;
   }
-  flush('Foxgloves, bluebells, clover and forest moss',.88);
+  flush(meadow?'Oxeye daisies, bluebells and clover':'Bellflowers, ferns and wood sorrel',.88);
   Object.assign(stats,counts,{botanicalTriangles:triCount});
 }

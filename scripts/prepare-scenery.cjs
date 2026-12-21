@@ -15,9 +15,7 @@ function sceneryItem(key){
  if(items.has(key))return items.get(key);
  const id=key.startsWith('orbit-')?key:orbitSceneryKeys.has(key)?'scenery-'+key:null;
  if(!id)return null;
- const data=window.orbitEmbeddedAssets.read(id);
- if(!data)throw new Error('Missing scene asset: '+key);
- const item=JSON.parse(data);
+ const item=readProp18(id);
  items.set(key,item);
  return item;
 }

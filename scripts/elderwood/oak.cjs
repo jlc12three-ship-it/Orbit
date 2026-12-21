@@ -10,7 +10,8 @@ function oak15(api) {
   const unit=a=>mul(a,1/max(.000001,hypot(...a)));
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   const up=[0,1,0], wood={p:[],uv:[],c:[],i:[]}, leaves={p:[],c:[],i:[],w:[]};
-  const X=-3.65,Z=-1.55,Y=api.ground(X,Z);
+  const marsh=api.name==='Swamp',fairy=api.name==='Fairy';
+  const X=marsh?-4.48:-4.01,Z=fairy?-2.12:-1.88,Y=api.ground(X,Z);
   // Terrain changes should move the root collar while keeping the arch in frame.
   const at=(x,y,z,r)=>[X+x,y+Y*max(.12,1-y*.52),Z+z,r];
   let boughs=0,count=0;
@@ -58,7 +59,7 @@ function oak15(api) {
   // living twig. Stiffer midribs lead into soft tips with a different wind phase.
   function blade(p,a,len,lift,tone){
     const along=[cos(a),lift,sin(a)],across=[-sin(a),R(-.53,.53),cos(a)];
-    const base=leaves.w.length,wide=R(.195,.33)*len;
+    const base=leaves.w.length,wide=(marsh?R(.16,.23):R(.24,.36))*len;
     function point(t,s,y,k){
       const q=add(add(p,along,t*len),across,s*wide);
       leaves.p.push(q[0],q[1]+y*len,q[2]);leaves.c.push(...mul(tone,k));leaves.w.push(len*t);
@@ -72,29 +73,31 @@ function oak15(api) {
   function spray(p,axis,size,tone){
     const tip=add(p,axis,size),mid=add(mix(p,tip,.5),up,.13*size);
     limb([[...p,.019*size],[...mid,.012*size],[...tip,.002*size]],4,1);
-    const phase=R(0,tau);
-    for(let k=0;k<11;k++){
-      const u=(k+.5)/11,base=u<.5?mix(p,mid,u*2):mix(mid,tip,2*u-1);
-      blade(base,phase+2.4*k+R(-.26,.26),R(.086,.157),R(-.75,.44),mul(tone,R(.68,1.35)*(.7+.4*u)));
+    const phase=R(0,tau),leafCount=marsh?6:8;
+    for(let k=0;k<leafCount;k++){
+      const u=(k+.5)/leafCount,base=u<.5?mix(p,mid,u*2):mix(mid,tip,2*u-1);
+      blade(base,phase+2.4*k+R(-.26,.26),R(.105,.183),R(-.73,marsh?-.14:.41),mul(tone,R(.84,1.17)*(.7+.4*u)));
     }
   }
-  function crown(p,yaw,reach,slope,fan=7){
+  function crown(p,yaw,reach,slope,fan=5){
     const end=add(p,[cos(yaw),slope,sin(yaw)],reach);
     const knee=add(mix(p,end,.54),[.12,.095,.1],reach);
     limb([[...p,.057*reach],[...knee,.029*reach],[...end,.008*reach]],6,2);
     const gold=pow(rand(),2.6);
-    const colour=mix([.12,.29,.022],[.72,.34,.024],gold);
+    const colour=marsh?mix([.06,.12,.054],[.2,.21,.063],gold)
+      :fairy?mix([.065,.237,.118],[.43,.347,.089],gold)
+      :mix([.112,.248,.038],[.46,.31,.064],gold);
     for(let i=0;i<fan;i++){
       const t=.15+.85*i/(fan-1);
       const base=t<.54?mix(p,knee,t/.54):mix(knee,end,(t-.54)/.46);
       const a=yaw+(i%2?-1:1)*R(.55,1.61)*(1.3-.61*t);
       const l=R(.21,.4),axis=[cos(a)+.19,R(-.72,.69),sin(a)];
-      spray(base,axis,l,mul(colour,R(.56,1.43)));
+      spray(base,axis,l,mul(colour,R(.73,1.25)));
     }
   }
   function fan(p,yaw,scale=1){
     const o=p.slice(0,3);
-    for(let j=0;j<5;j++)crown(o,yaw+(j-2)*.68,scale*R(.36,.74),R(-.36,.63));
+    for(let j=0;j<4;j++)crown(o,yaw+(j-1.5)*.82,scale*R(.36,.74),R(-.36,.63));
   }
   // The lower roots run over the actual sampled slope. Their tips disappear into
   // the earth so changing the landscape seed cannot leave floating rootlets.
@@ -106,7 +109,7 @@ function oak15(api) {
     }
     const p=foot(.54,-.07,.035,.099);
     limb([at(.215*cos(a),R(.44,.84),.215*sin(a),.154),foot(.31,.08,.195,.185),p,
-      foot(.79,.075,.011,.065),foot(.98,.11,-.035,.036),foot(1.13,.14,-.12,.006)],14,3);
+      foot(.79,.075,.011,.065),foot(.98,.11,-.035,.036),foot(1.13,.14,-.12,.006)],12,2);
     limb([p,foot(.64,-.2,.02,.054),foot(.86,-.32,-.02,.031),foot(.94,-.41,-.087,.007)],8,2);
   }
   function arm(path,n=14,steps=3){
@@ -144,6 +147,31 @@ function oak15(api) {
       [.75*d*cos(a),h+.36,.75*d*sin(a),.041],[d*cos(a+.14),h+.73,d*sin(a+.14),.013]],9,2);
     fan(branch[3],a);
   }
+  // The wetland oak carries small curtains of grey-green moss. Roots
+  // attach to the lower branches, with a shared wind weight on both edges.
+  let tassels=0;
+  if(marsh){
+    for(const [branch,start] of [[arch,3],[fore,3],[side,2]]){
+      for(let j=start;j<branch.length-1;j++){
+        const point=mix(branch[j],branch[j+1],R(.14,.86));
+        const length=R(.28,.85),angle=R(0,tau);
+        for(let i=0;i<5;i++){
+          const a=angle+i*2.4,L=length*R(.67,1.19),w=R(.011,.027);
+          for(let k=0;k<=6;k++){
+            const t=k/6,dx=.08*sin(a+4*t)*t,dz=.067*cos(a-6*t)*t;
+            const span=w*(1-.94*t),s=leaves.w.length;
+            const c=mix([.044,.078,.032],[.32,.34,.185],t);
+            for(const edge of [-1,1]){
+              leaves.p.push(point[0]+dx+edge*span*cos(a),point[1]-L*t,point[2]+dz+edge*span*sin(a));
+              leaves.c.push(...c);leaves.w.push(L*t*t*.43);
+            }
+            if(k)leaves.i.push(s-2,s-1,s,s-1,s+1,s);
+          }
+          tassels++;
+        }
+      }
+    }
+  }
   function batch(data,mat,name){
     const geo=new Ce(),attr=(key,arr,n)=>geo.setAttribute(key,new Oe(new Float32Array(arr),n));
     attr('position',data.p,3);attr('color',data.c,3);
@@ -178,5 +206,5 @@ function oak15(api) {
       '#include <normal_fragment_maps>\nnormal = normalize(mix(normal,mat3(viewMatrix)*vec3(0.,1.,0.),.64));');
   };
   batch(leaves,canopy,'Old oak - folded leaf sprays');
-  Object.assign(api.stats,{oakLeaves:count,oakBranches:boughs,oakTriangles:(wood.i.length+leaves.i.length)/3});
+  Object.assign(api.stats,{oakLeaves:count,oakTassels:tassels,oakBranches:boughs,oakTriangles:(wood.i.length+leaves.i.length)/3});
 }

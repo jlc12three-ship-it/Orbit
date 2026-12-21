@@ -36,7 +36,7 @@ function forestAfterQuiet(frame, delay, run){
  const earliest=performance.now()+delay;
  function check(){
   if(frame!==forestFrame||frame.token!==envToken122)return;
-  const wait=Math.max(earliest-performance.now(),700-(performance.now()-forestLastInput));
+  const wait=Math.max(earliest-performance.now(),forestLastInput?240-(performance.now()-forestLastInput):0);
   if(forestButtons||wait>0){
    frame.timer=setTimeout(check,Math.max(120,wait));
    return;
@@ -49,7 +49,7 @@ function forestAfterQuiet(frame, delay, run){
 function finishForestPreview(token){
  const frame=forestFrame;
  if(!frame||frame.token!==token)return;
- forestAfterQuiet(frame,700,()=>{
+ forestAfterQuiet(frame,48,()=>{
   frame.preview=false;
   Qt('envStatus122').dataset.previewQuality='full';
   gi=true;
@@ -143,7 +143,7 @@ function restoreForestGrass(token){
   build();
   const grass=set123.children.at(-1);
   registerScenery23(grass);
-  shape135();
+  alignGrass18(grass,floor.userData.height174);
   const status=Qt('envStatus122');
   status.dataset.grassTriangles=String(grass.geometry.index.count/3);
   status.dataset.sceneAssets=String(set123.children.filter(mesh=>mesh.visible&&mesh.isMesh&&!mesh.userData.sky183).length);
@@ -168,7 +168,7 @@ function restoreForestGrass(token){
  if(name==='Forest'){
   sceneLoadStatus(token,'frame','Preparing Forest preview...');
   const frame=forestFrame;
-  void frame.rendered.then(rendered=>{if(rendered)forestAfterQuiet(frame,2200,loadTerrain);});
+  void frame.rendered.then(rendered=>{if(rendered)forestAfterQuiet(frame,64,loadTerrain);});
  }else loadTerrain();
 }
 function match17()`);

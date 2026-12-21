@@ -57,17 +57,7 @@ async function loadSceneAssets(manifest) {
   return written;
 }
 
-async function prepareRenderer() {
-  fs.mkdirSync(dir, { recursive: true });
-  fs.mkdirSync(generated, { recursive: true });
-  fs.copyFileSync(path.join(root, 'theme.css'), path.join(generated, 'theme.css'));
-  const smoke = process.argv.includes('--smoke-test');
-  if (smoke) {
-    fs.writeFileSync(path.join(generated, 'index.html'), '<!doctype html><title>Orbit update test</title><header><small></small></header><button id="settings9" onclick="document.querySelector(\'dialog\').showModal()">Settings</button><dialog class="dialog194"><h3>Settings</h3><form method="dialog"><button>Close</button></form></dialog>');
-    fs.rmSync(path.join(generated, 'viewer-runtime.js'), { force: true });
-    return;
-  }
-
+function prepareViewerSource() {
   // Latin-1 preserves the original UTF-8 bytes through the existing source transforms.
   const markup = fs.readFileSync(path.join(root, 'viewer.html'), 'latin1');
   const collection = fs.readFileSync(require.resolve('./collection-runtime.cjs'), 'latin1');
@@ -105,23 +95,44 @@ async function prepareRenderer() {
     require('./prepare-scene-assets15.cjs'),
     require('./prepare-effects15.cjs'),
     require('./prepare-scenes17.cjs'),
+    require('./prepare-scenes18.cjs'),
   ]) html = prepare(html);
   const script = /<script>([\s\S]*?)<\/script>/.exec(html);
   if (!script || !script[1].startsWith('\n(()=>')) throw new Error('Could not find the prepared viewer runtime');
   html = html.replace(script[0], runtimeTag);
 
   const manifest = { ...require('../renderer/scene-assets.json') };
+  const tiles = require('./elderwood/tiles.json');
   const markers = [...html.matchAll(/<script\b[^>]*\bid="([\w-]+)"[^>]* data-orbit-asset>/g)].map(match => match[1]);
   if (markers.join() !== Object.keys(manifest.files).join()) throw new Error('Viewer scene asset references do not match the manifest');
-  manifest.omittedPhotos13 = omittedScenePhotos13(script[1], manifest.files);
+  manifest.omittedPhotos13 = omittedScenePhotos13(script[1], manifest.files, tiles);
   if (/assetTexture24\(['"]caustic['"]/.test(script[1])) throw Error('Unexpected legacy caustic reader');
   manifest.omittedPhotos13.add('asset24-caustic');
+  if (!script[1].includes('dry_quiver_leaf')) {
+    manifest.omittedPhotos13.add('asset24-dry_quiver_leaf');
+    html = html.replace(/<script\b[^>]*\bid="geom24-dry_quiver_leaf"[^>]*>[^<]*<\/script>/g, '');
+  }
   html = removeOmittedMarkers13(html, manifest.omittedPhotos13);
+  return { html, runtime: script[1], manifest, tiles };
+}
+
+async function prepareRenderer() {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(generated, { recursive: true });
+  fs.copyFileSync(path.join(root, 'theme.css'), path.join(generated, 'theme.css'));
+  const smoke = process.argv.includes('--smoke-test');
+  if (smoke) {
+    fs.writeFileSync(path.join(generated, 'index.html'), '<!doctype html><title>Orbit update test</title><header><small></small></header><button id="settings9" onclick="document.querySelector(\'dialog\').showModal()">Settings</button><dialog class="dialog194"><h3>Settings</h3><form method="dialog"><button>Close</button></form></dialog>');
+    fs.rmSync(path.join(generated, 'viewer-runtime.js'), { force: true });
+    return;
+  }
+
+  const { html, runtime, manifest, tiles } = prepareViewerSource();
   const omittedBytes = [...manifest.omittedPhotos13].reduce((n, id) => n + manifest.files[id], 0);
   console.log(`Skipping ${manifest.omittedPhotos13.size} unused scene textures (${omittedBytes} bytes).`);
   const assetFiles = await loadSceneAssets(manifest);
   await require('./elderwood/tiles.cjs').installTiles15(
-    dir,path.join(root,'.cache','tiles'),require('./elderwood/tiles.json'),assetFiles);
+    dir,path.join(root,'.cache','tiles'),tiles,assetFiles);
   const scenery = path.join(root, '..', 'scenery');
   for (const item of fs.readdirSync(scenery)) {
     if (!/^orbit-[a-z]+\.json$/.test(item)) continue;
@@ -134,7 +145,7 @@ async function prepareRenderer() {
   const lastAsset = html.lastIndexOf('data-orbit-asset>');
   const end = html.indexOf('</script>', lastAsset) + '</script>'.length;
   fs.writeFileSync(path.join(generated, 'index.html'), html.slice(0, end) + hook + html.slice(end), 'latin1');
-  fs.writeFileSync(path.join(generated, 'viewer-runtime.js'), script[1], 'latin1');
+  fs.writeFileSync(path.join(generated, 'viewer-runtime.js'), runtime, 'latin1');
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.isFile() && /^[\w-]+\.txt$/.test(entry.name) && !assetFiles.has(entry.name)) {
       fs.unlinkSync(path.join(dir, entry.name));
@@ -143,7 +154,9 @@ async function prepareRenderer() {
   console.log(`Orbit renderer built from versioned markup and JavaScript (${assetFiles.size} external assets).`);
 }
 
-prepareRenderer().catch(error => {
+module.exports = { prepareViewerSource };
+
+if (require.main === module) prepareRenderer().catch(error => {
   console.error(`Could not prepare the Orbit renderer: ${error.message}`);
   process.exitCode = 1;
 });

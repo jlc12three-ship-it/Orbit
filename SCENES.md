@@ -4,16 +4,16 @@ Open Settings → Scene quality. Choose a scene in the viewer and rotate the mod
 
 | Mode | Recommended use | Rendering choices |
 | --- | --- | --- |
-| Performance | Orbiting a dense set, integrated graphics | Earlier distance simplification, 2,048² directional shadows, no enhanced lighting pass |
-| Standard | Everyday viewing, default for new installations | Moderate distance simplification, 4,096² shadows, atmosphere at 20% |
-| Cinematic | Close inspection and stills | Full scenery geometry, 4,096² shadows, edge smoothing, soft bloom, more lighting samples and a second ground material on ten sets |
+| Performance | Orbiting a dense set, integrated graphics | Earlier distance simplification, up to 1,024² ground photos, 2,048² directional shadows, no enhanced lighting pass |
+| Standard | Everyday viewing, default for new installations | Moderate distance simplification, up to 2,048² ground photos, 4,096² shadows, atmosphere at 20% |
+| Cinematic | Close inspection and stills | Full scenery geometry, native ground photos, 4,096² shadows, edge smoothing, soft bloom and more lighting samples |
 
 Imported model geometry stays at its normal detail in all three modes. The adjustments to distant geometry apply to eligible scene props only. Shadow maps are reused while the camera moves and the casters and lighting are unchanged. Changing geometry, moving a light or switching sets may require a new shadow map. Animated casters can cost more than a static model.
 
 ## Controls
 
 - Atmospheric light is fixed at 20%. Screen-space contact shading has been removed. Directional shadows remain.
-- Both are available in Standard and Cinematic scenes. Studio and Inspector bypass the enhanced finishing pass. Performance hides these two sliders and remembers their values.
+- Studio and Inspector bypass the enhanced finishing pass. Performance uses the base scenery without the additional detail meshes.
 - When available, Cinematic uses a half-float working buffer for highlights. It falls back to an 8-bit buffer without float colour attachment support or above 16,777,216 pixels. Output is still tone-mapped for the display.
 
 ## What to try
@@ -23,7 +23,7 @@ Imported model geometry stays at its normal detail in all three modes. The adjus
 3. Switch to Cinematic on Road. Look where the grass meets the path. The extra material may take a moment to appear.
 4. Try a view across the tables in Tavern. Foreground props that fall between the camera and the miniature can be hidden while framing it.
 
-The photographic maps are drawn from Orbit's bundled library. The second ground layers cover Forest, Dead, Fairy, Meadow, Road, Ruins, Swamp, Burnt, Kelp and Reef. The packaging step removes unused images from the installed copy and retains the original source assets.
+The photographic maps are drawn from Orbit's bundled library. Standard and Cinematic add a second material in all 18 environments with visible ground. The packaging step removes unused images from the installed copy and retains the original source assets.
 
 ## Validation
 
@@ -63,3 +63,16 @@ Publish completed Orbit updates to the stable Windows updater after validation. 
 Use Review scenes below Reset environment. The checklist starts on the current scene. Selecting a different checklist leaves the viewport alone. Check items to approve them and record changes, additions and removals separately. Export all reviews saves a Markdown snapshot of all 24 checklists. Reviews live on this device independently of projects.
 
 Reset effects restores the active preset including moving fog, distance fog and effect toggles. Weather maps use 512 px textures. Rain tops out at 1.4 and heat at 0.7.
+
+
+## Scene polish · 0.36.71
+
+All 21 environments have revised scenery. Studio, Studio Dark and Studio Print retain their inspection backgrounds. Asset density still controls the scatter and enhanced layers. Changing quality preserves the scene seed.
+
+- Orbit the empty Forest and Reef previews, then load a miniature and check the same camera angles. Close rocks and props clear the camera and the route to the subject. The clearing keeps its paving, side planting and arch.
+- Look for the fruit stall in Town, jug and tapped cask in Tavern, and the wayfinding post on Road. Check that the roofs have continuous gables. In Cave and Ice, the crystal groups leave room for the model.
+- Compare the floating islands against the sky. Loose stones should appear only in scenes with terrain.
+- Forest gives the preview a frame to appear, then requests terrain after 64 ms and schedules full detail 48 ms after the terrain step. Camera input postpones work until idle. These delays exclude file reads, geometry, decoding and rendering.
+- The renderer retains up to 44 MiB of packed prop source by encoded length and six decoded 1k material images. The active scene owns its GPU resources. The photo upload limit applies to square primary ground maps. Panorama resolution and imported model detail remain independent of this setting.
+
+For verification run `npm test` and `node scripts/prepare-renderer.cjs`. Revisit the same scenes, try rapidly switching sets, change quality with an existing set selected and check a saved project. Verify that no rejected texture reads persist, scene review notes remain available and all preset controls still respond.

@@ -25,8 +25,13 @@ module.exports=function prepareAssets15(input){
   edit('const texture = await decode(data,field);','const texture = await decode(data,field,key);');
   edit("async (data,field) => {\n      const image = await sceneImage('data:image/webp;base64,'+data,'Terrain detail decode');",
      `async (data,field,materialKey) => {
-      const format=materialKey.startsWith('new_')?'jpeg':'webp';
-      const image = await sceneImage('data:image/'+format+';base64,'+data,'Terrain detail decode');`);
+      if(materialKey.startsWith('new_')){
+        const texture=terrainTexture(data);
+        texture.anisotropy=Math.min(4,Dn.capabilities.getMaxAnisotropy());
+        if(field==='Diffuse')texture.colorSpace='srgb';
+        return texture;
+      }
+      const image = await sceneImage('data:image/webp;base64,'+data,'Terrain detail decode');`);
   edit("const detail=enabled&&tier==='cinematic'&&photoMaps?.length>=3&&photoMaps[0]===material.map\n      ?terrainDetailMaps13[name]:undefined;",
     "const detail=enabled&&photoMaps?.length>=3&&photoMaps[0]===material.map ? tileChoice15(name,detail15(),tier):undefined;");
   edit("params.detailEnergy13.value=detail==='sand_01'?.34:1;","params.detailEnergy13.value=detail==='sand_01'?.34:detail==='new_coast'?.66:detail==='new_basalt'?.73:detail==='new_stone'?.71:1;");

@@ -8,7 +8,9 @@ module.exports = function prepareSceneStream13(source) {
     }
     source = source.slice(0, start) + after + source.slice(start + before.length);
   }
-  const helper = fs.readFileSync(require.resolve('./scene-stream13.cjs'), 'ascii').split('if (typeof module')[0];
+  const helper = ['scene-stream13','scene-cache18'].map(id =>
+    fs.readFileSync(require.resolve('./'+id+'.cjs'), 'ascii').split('if (typeof module')[0]
+  ).join('\n') + '\nconst readProp18=propReader18(id=>window.orbitEmbeddedAssets.read(id));\n';
   edit('function meshes24(id){', helper + 'function meshes24(id){');
   edit('new C(Uint8Array.from(atob(v),c=>c.charCodeAt(0)).buffer)', 'new C(sceneBytes13(v).buffer)');
   edit('const raw=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0)).buffer;',

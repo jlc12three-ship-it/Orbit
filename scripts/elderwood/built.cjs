@@ -9,31 +9,36 @@ function built15(api){
   const up=[0,1,0],right=[1,0,0];
   const data=()=>({p:[],c:[],u:[],i:[]});
   const wood=data(),metal=data(),solid=data(),fire=data(),stone=data(),gem=data();
-  const iron=[.078,.067,.056],bronze=[.52,.28,.077],oak=[1.38,.96,.65],wax=[.88,.69,.39],red=[.43,.038,.022];
+  const iron=[.078,.067,.056],bronze=[.52,.28,.077],oak=[1.38,.96,.65],wax=[.88,.69,.39],red=[.285,.043,.027];
   let offset=[0,0,0],ca=1,sa=0;
   function place(x,z,angle){
     offset=[x,api.ground(x,z)-.018,z];ca=cos(angle);sa=sin(angle);
   }
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   function face(d,ps,c,shade){
     const a=d.p.length/3;
-    const normal=cross(sub(ps[1],ps[0]),sub(ps[2],ps[0]));
-    const n=normal.map(abs),u=n[0]>max(n[1],n[2]),v=n[1]>max(n[0],n[2]);
+    // Only stone and oak sample maps. Skip UV projection, allocation and
+    // upload for metal, glaze, fire and quartz.
+    let u,v;
     // Keep the grain lengthwise on each plank and barrel stave. Isolate
     // one strip of the siding scan so lap joints don't cross a carved edge.
     let grain,across,center,span;
-    const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-    if(d===wood&&api.maps.wood){
+    if(d===wood){
       const p=sub(ps[1],ps[0]),q=sub(ps[ps.length-1],ps[0]);
-      grain=norm(dot(p,p)>dot(q,q)?p:q);across=norm(cross(normal,grain));
+      grain=norm(dot(p,p)>dot(q,q)?p:q);across=norm(cross(cross(p,q),grain));
       const vs=ps.map(p=>dot(across,p)),lo=Math.min(...vs),hi=max(...vs);
       center=(lo+hi)*.5;span=Math.min(.57,.122/(hi-lo||1));
+    }else if(d===stone){
+      const n=cross(sub(ps[1],ps[0]),sub(ps[2],ps[0])).map(abs);
+      u=n[0]>max(n[1],n[2]);v=n[1]>max(n[0],n[2]);
     }
     for(let i=0;i<ps.length;i++){
       const [x,y,z]=ps[i];
       d.p.push(offset[0]+ca*x+sa*z,offset[1]+y,offset[2]+ca*z-sa*x);
       if(grain)d.u.push(dot(ps[i],grain)*.61+.151*(a%7),.159+.199*((a>>2)%4)+(dot(ps[i],across)-center)*span);
-      else d.u.push((u?z:x)*1.36,(v?z:y)*1.36);
-      d.c.push(...(shade?mul(c,shade[i]):c));
+      else if(d===stone)d.u.push((u?z:x)*1.36,(v?z:y)*1.36);
+      const k=shade?shade[i]:1;
+      d.c.push(c[0]*k,c[1]*k,c[2]*k);
       if(i>1)d.i.push(a,a+i-1,a+i);
     }
   }
@@ -72,21 +77,64 @@ function built15(api){
   function barrel(x,y,z,s){
     const o=[x,y,z],profile=[[0,.29],[.1,.315],[.42,.35],[.74,.315],[.84,.29]];
     const scale=p=>p.map(([h,w])=>[h*s,w*s]);
-    lathe(wood,o,up,scale(profile),oak,22,.42);
-    for(let j=0;j<22;j++){
-      const a=j*tau/22;
-      const ps=profile.map(([h,w])=>add(o,mul([w*sin(a),h,-w*cos(a)],s)));
-      for(let k=1;k<ps.length;k++)post(wood,ps[k-1],ps[k],.003*s,mul(oak,.18),4);
-    }
-    for(const [h,w] of [[.065,.314],[.208,.335],[.632,.335],[.775,.314]]){
-      lathe(metal,o,up,scale([[h-.028,w-.004],[h-.022,w+.006],[h+.022,w+.006],[h+.028,w-.004]]),iron,22,.2);
-      for(let j=0;j<6;j++){
-        const a=j*tau/6,dir=[sin(a),0,cos(a)];
-        lathe(metal,add(add(o,mul(dir,w*s)),[0,h*s,0]),dir,scale([[0,.012],[.012,.01]]),bronze,6);
+    // One continuous grain and one narrow inset seam per stave. No tiny
+    // cylinders along every edge of the cask.
+    const N=18;
+    for(let j=0;j<N;j++){
+      const plankColour=mul(oak,.81+.38*r());
+      const edge=(k,a)=>add(o,mul([profile[k][1]*sin(a),profile[k][0],profile[k][1]*cos(a)],s));
+      const a=tau*j/N,b=tau*(j+.967)/N,d=tau*(j+1)/N;
+      for(let k=1;k<profile.length;k++){
+        face(wood,[edge(k-1,a),edge(k-1,b),edge(k,b),edge(k,a)],plankColour);
+        face(wood,[edge(k-1,b),edge(k-1,d),edge(k,d),edge(k,b)],mul(oak,.24));
       }
     }
-    lathe(wood,o,up,scale([[.84,.29],[.86,.29],[.86,.264],[.844,.26]]),mul(oak,.79),22);
+    for(const [h,w] of [[.065,.314],[.208,.335],[.632,.335],[.775,.314]]){
+      lathe(metal,o,up,scale([[h-.028,w-.004],[h-.022,w+.006],[h+.022,w+.006],[h+.028,w-.004]]),iron,N,.2);
+      for(let j=0;j<4;j++){
+        const a=j*tau/4,dir=[sin(a),0,cos(a)];
+        lathe(metal,add(add(o,mul(dir,w*s)),[0,h*s,0]),dir,scale([[0,.012],[.012,.01]]),bronze,5);
+      }
+    }
+    lathe(wood,o,up,scale([[.84,.29],[.86,.29],[.86,.264],[.844,.26]]),mul(oak,.79),N);
     for(let i=-2;i<=2;i++)plank(x,y+.846*s,z+i*.09*s,(.5-.036*i*i)*s,.01*s,.085*s,mul(oak,.8+.38*r()));
+  }
+  // Thrown ceramics with a rolled lip, a dark recessed opening and a pair
+  // of bent handles. Paint bands directly on the vessel, sharing one mesh.
+  function pitcher(x,y,z,s,c){
+    const profile=[[0,.118],[.044,.126],[.142,.174],[.34,.208],[.367,.208],
+      [.421,.197],[.442,.19],[.536,.106],[.641,.088],[.661,.108],[.687,.106],
+      [.687,.079],[.614,.076]];
+    const point=(a,k)=>[x+s*profile[k][1]*cos(a),y+s*profile[k][0],z+s*profile[k][1]*sin(a)];
+    const N=16;
+    for(let j=0;j<N;j++){
+      const a=j*tau/N,b=(j+1)*tau/N;
+      for(let k=1;k<profile.length;k++){
+        const colour=(k===4||k===6||k===10)?wax:k===12?mul(c,.24):c;
+        face(solid,[point(a,k-1),point(a,k),point(b,k),point(b,k-1)],colour);
+      }
+      face(solid,[point(a,12),[x,y+.56*s,z],point(b,12)],mul(c,.09));
+    }
+    for(const side of [-1,1]){
+      // Share the section between adjacent bends so the glazed handle
+      // remains sealed at its outer edge.
+      const path=[[.081,.609],[.151,.637],[.211,.632],[.254,.601],
+        [.272,.55],[.264,.499],[.229,.459],[.175,.431]];
+      let previous;
+      for(let i=0;i<path.length;i++){
+        const [u,v]=path[i],a=path[max(0,i-1)],b=path[Math.min(path.length-1,i+1)];
+        const du=b[0]-a[0],dv=b[1]-a[1],scale=.021/hypot(du,dv);
+        const ring=Array.from({length:6},(_,j)=>{
+          const angle=j*tau/6,d=cos(angle)*scale;
+          return [x+side*(u-d*dv)*s,y+(v+d*du)*s,z+.021*s*sin(angle)];
+        });
+        if(previous)for(let j=0;j<6;j++){
+          const k=(j+1)%6;
+          face(solid,[previous[j],previous[k],ring[k],ring[j]],c);
+        }
+        previous=ring;
+      }
+    }
   }
   function box(x,y,z,w,h,t,closed){
     for(const s of [-1,1]){
@@ -109,10 +157,10 @@ function built15(api){
   }
   function candle(x,y,z,h){
     const o=[x,y,z];
-    lathe(metal,o,up,[[0,.073],[.01,.085],[.023,.07],[.04,.026],[.052,.032],[.068,.024],[.11,.016],[.118,.051],[.136,.056],[.139,.033]],bronze,16);
+    lathe(metal,o,up,[[0,.073],[.01,.085],[.023,.07],[.04,.026],[.052,.032],[.068,.024],[.11,.016],[.118,.051],[.136,.056],[.139,.033]],bronze,10);
     lathe(solid,o,up,[[.13,.029],[h-.008,.03],[h,.028],[h-.005,.017]],wax,12);
-    for(let i=0;i<7;i++){
-      const a=tau*i/7;
+    for(let i=0;i<4;i++){
+      const a=tau*i/4;
       post(solid,[x+.029*cos(a),h+y-.01-.07*r(),z+.029*sin(a)],[x+.028*cos(a),h+y-.003,z+.028*sin(a)],.004,wax,5);
     }
     post(solid,[x,y+h-.01,z],[x,y+h+.014,z],.003,iron,5);
@@ -142,25 +190,39 @@ function built15(api){
     const o=[x,y,z];
     lathe(wood,o,up,[[0,.054],[.075,.064],[.143,.054],[.143,.046],[.136,.046]],oak,16,.56);
     for(const h of [.012,.129])lathe(metal,o,up,[[h-.009,.06],[h+.009,.06]],bronze,16);
-    for(let i=0;i<9;i++){
-      const point=k=>[x+s*(.054+.044*sin(k*PI/9)),y+.073+.047*cos(k*PI/9),z];
-      post(metal,point(i),point(i+1),.009,bronze);
+    for(let i=0;i<6;i++){
+      const point=k=>[x+s*(.054+.044*sin(k*PI/6)),y+.073+.047*cos(k*PI/6),z];
+      post(metal,point(i),point(i+1),.009,bronze,5);
     }
     lathe(solid,o,up,[[.136,.046],[.142,.045]],wax,12);
   }
   if(api.name==='Tavern'){
-    place(-2.33,-.77,.34);
-    trestle(1.61,.84,.76);
-    for(const [x,z,h] of [[-.25,.08,.42],[-.12,-.07,.29],[-.39,-.05,.24]])candle(x,.76,z,h);
-    mug(.45,.76,.2,1);mug(.23,.76,-.19,-1);mug(-.59,.76,.21,-1);
-    lathe(metal,[.07,.761,.18],up,[[0,.097],[.023,.14],[.027,.14],[.012,.11]],bronze,22);
-    for(let i=0;i<3;i++)lathe(solid,[.07,.773+i*.024,.185],up,[[0,.062],[.026,.067],[.036,.056]],mul([.41,.16,.043],1+i*.18),12,.36);
-    place(2.48,-.75,-.24);barrel(0,0,0,1.18);barrel(.7,0,-.37,1.04);
-    lantern(-.07,1.004,.034);mug(.14,1.004,.103,1);box(-.42,0,.39,.61,.45,.4,true);
-    candle(-.35,.464,.44,.29);candle(-.5,.464,.39,.21);
+    place(-2.39,-.87,.24);
+    trestle(1.54,.76,.76);
+    // A single folded runner links the two place settings. Follow the
+    // edge of the trestle so the fabric reads from either side.
+    const cloth=x=>[[x,.483,-.41],[x,.751,-.393],[x,.766,-.378],
+      [x,.766,.378],[x,.751,.393],[x,.417+.014*cos(18*x),.41+.018*sin(35*x)]];
+    const stripes=[-.26,-.228,-.214,.214,.228,.26];
+    for(let i=1;i<stripes.length;i++){
+      const a=cloth(stripes[i-1]),b=cloth(stripes[i]);
+      for(let k=1;k<a.length;k++)face(solid,[a[k-1],a[k],b[k],b[k-1]],i%2?red:wax);
+    }
+    candle(-.13,.767,-.119,.435);
+    pitcher(.099,.767,.078,.54,[.123,.238,.193]);
+    mug(.48,.76,.17,1);mug(-.48,.76,-.071,-1);
+    place(2.37,-.85,-.32);
+    barrel(0,0,0,1.13);
+    lantern(0,.972,0);
+    // Bung, brass tap and small cross handle on the front of the cask.
+    post(wood,[0,.377,.359],[0,.377,.426],.073,mul(oak,.8),12);
+    post(metal,[0,.377,.425],[0,.377,.543],.032,bronze,10);
+    post(metal,[0,.379,.53],[0,.313,.53],.022,bronze);
+    post(metal,[0,.401,.476],[0,.452,.476],.017,bronze);
+    post(metal,[-.048,.452,.476],[.048,.452,.476],.014,bronze);
   }
   if(api.name==='Road'){
-    place(2.17,-1.39,-.39);
+    place(2.43,-1.54,-.31);
     beam(wood,[.031,-.17,0],[0,2.434,0],.155,.15,oak);
     lathe(metal,[0,2.42,0],up,[[0,.128],[.025,.13],[.08,.096],[.165,.008]],iron,8);
     for(const h of [.18,.31,1.85,2.27])lathe(metal,[.02*(1-h/2.5),h,0],up,[[0,.122],[.052,.123]],iron,8);
@@ -176,20 +238,30 @@ function built15(api){
       for(let i=0;i<5;i++){
         const j=(i+1)%5;face(wood,[rings[0][i],rings[1][i],rings[1][j],rings[0][j]],mul(oak,.76));
       }
+      // Painted trail markers distinguish the two destinations at a glance.
+      const mark=(u,v)=>[u*s,y+v+.092*(u+.18)*s,.145];
+      face(solid,[mark(.155,-.09),mark(.616,-.09),mark(.742,0),mark(.616,.09),mark(.155,.09)],
+        s>0?[.042,.113,.088]:red);
+      const emblem=(...points)=>face(solid,points.map(([u,v])=>[...mark(u,v).slice(0,2),.148]),wax);
+      if(s>0){
+        for(const u of [.257,.393]){
+          emblem([u-.082,-.044],[u,.074],[u+.082,-.044]);
+          emblem([u-.012,-.069],[u+.012,-.069],[u+.012,-.038],[u-.012,-.038]);
+        }
+      }else{
+        emblem([.207,-.009],[.324,.071],[.446,-.009]);
+        for(const u of [.259,.39])emblem([u-.027,-.067],[u+.027,-.067],[u+.027,-.006],[u-.027,-.006]);
+      }
       for(const f of [-1,1]){
         post(metal,[0,y+.056*f,.134],[0,y+.056*f,.155],.016,iron);
-        beam(solid,[.22*s,y+.07*f+.032*s,.144],[.57*s,y+.07*f+.072*s,.144],.006,.012,wax);
-        beam(solid,[.52*s,y+.047*f+.068*s,.144],[.63*s,y+.073*s,.144],.006,.018,wax);
+        emblem([.528,.061*f],[.58,.061*f],[.674,0],[.62,0]);
       }
     }
-    for(let i=0;i<10;i++)lathe(solid,[.015,.72+i*.023,0],up,[[0,.117],[.01,.124],[.022,.116]],mul([.45,.31,.164],.77+.37*r()),14);
-    box(.48,0,.046,.65,.45,.51,true);
-    place(-2.43,-.92,.3);
-    barrel(-.14,0,-.3,1.13);
-    box(.29,0,.32,.74,.49,.55,true);
-    box(.31,.51,.34,.52,.34,.38,true);
+    for(let i=0;i<4;i++)lathe(solid,[.015,.72+i*.025,0],up,[[0,.117],[.012,.124],[.024,.116]],mul([.45,.31,.164],.77+.37*r()),12);
+    place(-2.51,-1.1,.33);
+    box(.05,0,-.042,.91,.59,.604,true);
     // An abandoned cart wheel, iron tyre and ash spokes on a turned hub.
-    const axis=norm([.04,.27,1]),o=[-.42,.49,.53];
+    const axis=norm([.04,.27,1]),o=[-.22,.49,.397];
     const [u,v]=basis([0,0,0],axis);
     for(let j=0;j<12;j++){
       const dir=add(mul(u,cos(j*tau/12)),mul(v,sin(j*tau/12)));
@@ -197,51 +269,64 @@ function built15(api){
     }
     lathe(wood,o,axis,[[-.11,.065],[-.086,.088],[.086,.088],[.11,.065]],oak,16);
     lathe(metal,o,axis,[[.11,.066],[.137,.058],[.157,.02]],iron,12);
-    for(let j=0;j<48;j++){
-      const p=(i,w,h)=>add(add(o,mul(axis,h)),add(mul(u,w*cos(i*tau/48)),mul(v,w*sin(i*tau/48))));
+    for(let j=0;j<32;j++){
+      const p=(i,w,h)=>add(add(o,mul(axis,h)),add(mul(u,w*cos(i*tau/32)),mul(v,w*sin(i*tau/32))));
       for(const [w,h,W,H,d,c] of [[.434,-.045,.434,.045,wood,oak],[.434,.045,.495,.045,wood,oak],[.495,-.045,.434,-.045,wood,oak],[.495,.045,.495,-.045,metal,iron]])
         face(d,[p(j,w,h),p(j+1,w,h),p(j+1,W,H),p(j,W,H)],mul(c,.81+.34*r()));
     }
   }
   if(api.name==='Town'){
-    place(2.81,-1.29,-.31);
+    place(2.93,-1.54,-.27);
     trestle(2.18,.89,.67);
     for(const s of [-1,1]){
       const x=s*.995;
-      beam(wood,[x,-.15,-.27],[x,2.52,-.27],.084,.079,oak);
-      beam(wood,[x,1.48,-.27],[x,1.935,.378],.054,.065,oak);
-      beam(wood,[x,2.435,-.91],[x,1.875,.62],.071,.07,oak);
-      lathe(metal,[x,2.22,-.27],up,[[0,.075],[.043,.076]],bronze);
+      beam(wood,[x,-.15,-.27],[x,2.099,-.27],.084,.079,oak);
+      beam(wood,[x,1.48,-.27],[x,1.903,.329],.054,.065,oak);
+      // The canvas droops between the crossbars. Bow the support down
+      // with it so the beam never pokes through the roof.
+      beam(wood,[x,2.416,-.91],[x,2.073,-.27],.071,.07,oak);
+      beam(wood,[x,2.073,-.27],[x,1.851,.62],.071,.07,oak);
+      lathe(metal,[x,1.991,-.27],up,[[0,.075],[.043,.076]],bronze);
     }
-    plank(0,1.905,.597,2.22,.088,.075);
-    plank(0,2.463,-.912,2.21,.069,.078);
+    plank(0,1.892,.597,2.22,.088,.075);
+    plank(0,2.413,-.912,2.21,.069,.078);
     // Alternating linen and madder-dyed canvas with a separate scalloped hem.
-    for(let i=0;i<9;i++){
-      const c=i%2?wax:red;
+    for(let i=0;i<5;i++){
+      const c=i%2?red:mul(wax,.79);
       function canopy(u,v,edge){
         const bend=sin(u*PI);
-        return [-1.15+2.3*(i+u)/9,2.49-.557*v-.094*sin(v*PI)+.024*bend-(edge?.122+.086*bend:0),-.954+1.632*v+.024*bend-(edge?.012:0)];
+        return [-1.15+2.3*(i+u)/5,2.49-.557*v-.094*sin(v*PI)+.024*bend-(edge?.122+.086*bend:0),-.954+1.632*v+.024*bend-(edge?.012:0)];
       }
       for(let j=0;j<6;j++){
         const a=j/6,b=(j+1)/6;
-        for(let k=0;k<7;k++)face(solid,[canopy(a,k/7),canopy(b,k/7),canopy(b,(k+1)/7),canopy(a,(k+1)/7)],c);
+        for(let k=0;k<5;k++)face(solid,[canopy(a,k/5),canopy(b,k/5),canopy(b,(k+1)/5),canopy(a,(k+1)/5)],c);
         face(solid,[canopy(a,1),canopy(b,1),canopy(b,1,true),canopy(a,1,true)],mul(c,.88));
       }
     }
-    for(let i=0;i<3;i++){
-      const x=.65*(i-1);
-      box(x,.67,.122,.59,.185,.48,false);
-      const c=[[.57,.038,.017],[.9,.276,.012],[.36,.48,.043]][i];
-      for(let j=0;j<5;j++)for(let k=0;k<4;k++){
-        const o=[x+(j-2)*.105,.851+r()*.012,(k-1.5)*.106+.115];
-        lathe(solid,o,up,[[-.047,.028],[-.004,.057],[.029,.049],[.047,.019]],mul(c,.78+.41*r()),7,.13);
-        post(wood,add(o,[0,.046,0]),add(o,[.01,.072,0]),.005,oak,4);
+    // Apples and pears sit in low trays. Stagger and tilt the fruit instead
+    // of repeating a grid of identical oranges under the canopy.
+    for(const pear of [false,true]){
+      const x=pear?.236:-.53;
+      box(x,.67,.07,.696,.124,.521,false);
+      const c=pear?[.37,.416,.079]:[.53,.061,.023];
+      const shape=pear?[[-.06,.034],[-.017,.074],[.026,.068],[.081,.031],[.114,.024]]:
+        [[-.06,.029],[-.009,.072],[.046,.061],[.067,.027]];
+      for(let k=0;k<3;k++)for(let j=0;j<4-k%2;j++){
+        const o=[x+(j-1.5+.5*(k%2))*.152,.816,.07+(k-1)*.149];
+        const dir=norm([.38*r()-.19,1,.33*r()-.165]);
+        lathe(solid,o,dir,shape,mul(c,.71+.45*r()),7,.13);
+        const stem=add(o,mul(dir,shape.at(-1)[0]));
+        post(solid,stem,add(stem,[.011,.028,0]),.005,iron,4);
+        if((j+k)%3===1){
+          const leaf=[[0,.014,0],[.025,.029,.019],[.068,.027,.006],[.029,.035,-.025]];
+          face(solid,leaf.map(point=>add(stem,point)),[.047,.178,.038]);
+        }
       }
     }
-    place(-1.96,-.56,.2);
-    box(-.35,0,.17,.68,.46,.46,true);
-    barrel(.204,0,-.206,.88);
-    barrel(-.62,0,-.52,1.17);
+    pitcher(.823,.67,.093,.644,[.135,.234,.213]);
+    place(-2.36,-.83,.33);
+    pitcher(-.212,0,-.08,1.28,[.425,.141,.055]);
+    pitcher(.236,0,.144,.867,[.158,.28,.216]);
   }
   if(api.name==='Ruins'){
     ruin15(api);
@@ -254,7 +339,7 @@ function built15(api){
         beam(stone,[-w*.5*s,y,0],[w*.5*s,y,0],w*s,t,c);
       }
       lathe(stone,o,up,[[.276,.386*s],[.312,.42*s],[.35,.418*s],[.397,.362*s],[.417,.365*s],[.438,.371*s],[.456,.335*s]],pale,28,.2);
-      const N=16*4;
+      const N=12*4;
       function ring(k,y,w,jag){
         const a=tau*(k%N)/N;
         const depth=[0,.018,.032,.018][k%4];
@@ -270,18 +355,28 @@ function built15(api){
         face(stone,[lip(j),[0,h-.04,0],lip(k)],mul(iGreen(j)?stain:dark,.74+.5*r()));
       }
       function iGreen(j){return sin(.4*j)+r()>.82}
-      for(let i=0;i<17;i++){
-        const a=tau*i/17;
-        const v=[.49*cos(a)*s,.28,.47*sin(a)*s];
+      // A patch of lichen on the shaded corner of the footing.
+      for(let i=0;i<7;i++){
+        const a=.69+i*.135;
+        const v=[.425*cos(a)*s,.246,.411*sin(a)*s];
         lathe(stone,v,norm([r()-.5,.55,r()-.5]),[[-.092,.074],[0,.08],[.042,.029]],mul(stain,.43+.87*r()),6,.31);
       }
     }
     remnant(-2.72,-1.46,.43,1.91,1.02);
-    remnant(-1.84,-.52,-.19,.786,.71);
-    for(let k=0;k<16;k++){
-      const p=[1.53*r()-.94,.034,.44+r()*.29];
-      lathe(stone,p,norm([r()-.5,.8,r()-.5]),[[-.11,.092],[.037,.11],[.035+.125*r(),.074]],mul(dark,.66+r()),5,.31);
+    // The fallen upper drum has the same flutes as the surviving shaft.
+    place(-2.347,-.562,-.117);
+    const edge=(j,x)=>{
+      const a=tau*j/48,w=.237-[0,.011,.023,.011][j%4];
+      return [x,.199+cos(a)*w,sin(a)*w];
+    };
+    const fracture=Array.from({length:48},(_,i)=>.386+.049*cos(i*.3927)+.064*r());
+    for(let j=0;j<48;j++){
+      const k=(j+1)%48;
+      const a=edge(j,fracture[j]),b=edge(k,fracture[k]);
+      face(stone,[edge(j,-.343),edge(k,-.343),b,a],mul(pale,[.84,.69,.72,.82][j%4]));
+      face(stone,[a,b,[.342,.199,0]],mul(dark,.73+r()*.46));
     }
+    lathe(stone,[0,.199,0],right,[[-.44,.244],[-.416,.276],[-.39,.272],[-.377,.248],[-.337,.242]],pale,24,.17);
   }
   if(api.name==='Cave'){
     // Quartz clusters with a colour-zoned prism, darker hexagonal root,
@@ -304,36 +399,34 @@ function built15(api){
         face(gem,[edge(j,.226,1.004),edge(j+.09,.226,1.006),split(points[k],points[j],.015),points[j]],mul(c,1.42),[.74,.73,1.16,1.18]);
       }
     }
-    function cluster(x,z,size,angle){
+    function cluster(x,z,size,angle,count,tint){
       place(x,z,angle);
-      const clr=[[.049,.455,.63],[.055,.293,.516],[.045,.48,.422],[.13,.18,.491]];
-      for(let j=0;j<22;j++){
-        const a=tau*j/22,s=size*(.095+r()*.133);
+      const clr=[[.059,.334,.481],[.05,.22,.396],[.051,.369,.345]];
+      for(let j=0;j<10;j++){
+        const a=tau*j/10,s=size*(.124+r()*.107);
         const o=mul([cos(a)*.42,.025,sin(a)*.32],size);
         lathe(stone,o,norm([r()-.5,.8,r()-.5]),[[-.23,s*.7],[.025,s],[s*1.16,s*.64],[s*1.42,s*.21]],mul([.33,.441,.525],.54+.7*r()),7,.46);
       }
-      crystal([0,-.082,0],[.13,1,-.07],.166*size,1.48*size,clr[0]);
-      for(let j=0;j<32;j++){
-        const a=tau*j*.381966,b=j<8?.21:.39,d=j<8?.31:.67;
-        const p=mul([cos(a)*b,.04,sin(a)*b*.84],size);
-        const axis=[cos(a)*d,.71+.4*r(),sin(a)*d];
-        const h=size*(j<8?.65+.52*r():.17+.415*r());
-        crystal(p,axis,h*(.113+.075*r()),h,clr[j%4]);
+      const lean=tint===0?.24:-.192;
+      crystal([0,-.082,0],[lean,1,-.07],.19*size,1.48*size,clr[tint]);
+      for(let j=0;j<count;j++){
+        const a=tau*j*.381966,b=j<4?.214:.391,d=j<4?.342:.71;
+        const p=mul([cos(a)*b,-.041,sin(a)*b*.84],size);
+        const axis=[cos(a)*d+lean,.71+.4*r(),sin(a)*d];
+        const h=size*(j<4?.62+.51*r():.283+.341*r());
+        crystal(p,axis,h*(.14+.068*r()),h,j%4?clr[tint]:clr[1]);
       }
     }
-    cluster(2.48,-1.02,1.17,-.28);
-    cluster(1.67,-.15,.44,-.5);
-    cluster(-2.06,-.6,.83,.26);
-    cluster(-3.52,-2.83,1.56,.37);
-    cluster(-1.52,-2.12,.42,.72);
-    cluster(1.41,-3.84,.67,.09);
+    cluster(2.65,-1.4,1.17,-.28,14,0);
+    cluster(-2.28,-.71,.68,.26,7,2);
+    cluster(-3.66,-2.91,1.33,.37,9,1);
   }
   const counts=api.stats.built={draws:0,triangles:0};
   function commit(d,label,options,shadow=true){
     if(!d.i.length)return;
     const g=new Ce();
     g.setAttribute('position',new Oe(new Float32Array(d.p),3));
-    g.setAttribute('uv',new Oe(new Float32Array(d.u),2));
+    if(d.u.length)g.setAttribute('uv',new Oe(new Float32Array(d.u),2));
     g.setAttribute('color',new Oe(new Float32Array(d.c),3));
     g.setIndex(d.i);g.computeVertexNormals();g.computeBoundingSphere();
     const m=new Qe(g,new xs({side:2,vertexColors:true,...options}));

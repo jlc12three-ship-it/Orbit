@@ -33,8 +33,10 @@ function wild15(api){
   const baseTone=lava?lavaAsh:ice?[.41,.74,.99]:burnt?[.36,.32,.31]:waste?limestone:redrock;
   // Ring profiles hold relative elevation, radius and ambient exposure.
   const rockProfile=[[-.49,.76,.24],[.05,1,.62],[.68,.84,.91],[1,.56,1.2]];
-  const frostProfile=[[-.24,.82,.14],[.11,1,.52],[.32,.96,.67],[.33,.96,.89],
-    [.36,.96,.69],[.7,.95,.91],[.72,.95,1.26],[.75,.94,.93],[.84,.9,1],[.99,.034,1.65]];
+  // A broken ice shelf has a sloping fracture face rather than a field
+  // of identical pointed crystals. Shorter shards brace the main slab.
+  const frostProfile=[[-.32,.78,.23],[.12,1,.61],[.42,.96,.72],[.45,.97,.92],
+    [.56,.91,.79],[.84,.82,1.04],[.96,.71,1.27],[1,.57,1.43]];
   const basaltProfile=[[-.41,.88,.17],[.11,.98,.36],[.63,.92,.64],[.81,.83,.85],[.98,.8,1],[1,.62,1.46]];
   const charProfile=[[-.18,1.63,.28],[.03,1.41,.47],[.19,1,.71],[.57,.86,.51],
     [.78,.76,.7],[1,.66,1.34],[.97,.46,.57],[.82,.12,.21]];
@@ -52,7 +54,7 @@ function wild15(api){
     }
     const ring=[];
     for(let j=0;j<profile.length;j++){
-      const [u,w,k]=profile[j],row=[],start=bed.p.length/3;
+      const [u,w,k]=profile[j],row=[];
       for(let i=0;i<=n;i++){
         const l=i%n,angle=phase+tau*l/n;
         const edge=t=>wall?Math.sign(t)*pow(abs(t),.65):t;
@@ -60,8 +62,10 @@ function wild15(api){
         const width=r*w*lengths[l]*(frost?1:R(.955,1.045));
         const px=width*(a*cos(rot)-shape*b*sin(rot)),pz=width*(a*sin(rot)+shape*b*cos(rot));
         const rim=char?lips[l]*max(0,(u-.68)/.32):lips[l]*w;
-        const q=[x+u*leanX+px,y+(u+rim)*h+width*a*slope,z+u*leanZ+pz];
-        if(frost&&j===profile.length-1)q[0]+=r*.4;
+        // Copy the first position exactly at the UV seam, including its
+        // random erosion. Re-rolling its width used to leave a narrow split.
+        const cut=frost?a*.165*max(0,(u-.56)/.44):0;
+        const q=i===n?row[0]:[x+u*leanX+px,y+(u+rim+cut)*h+width*a*slope,z+u*leanZ+pz];
         row.push(q);
         const tint=mul(colour,factors[l]*k);
         const tone=frost?mix(tint,[.8,1.24,1.6],pow(max(0,u),5)*.67):tint;
@@ -71,11 +75,11 @@ function wild15(api){
       ring.push(row);
     }
     const top=ring[ring.length-1],mid=top.slice(0,n).reduce((v,p)=>add(v,p,1/n),[0,0,0]);
-    const center=pt(bed,mid,mul(colour,profile.at(-1)[2]),.5,.5);
+    const cap=mul(colour,profile.at(-1)[2]);
+    const center=pt(bed,mid,cap,mid[0],mid[2]);
     for(let i=0;i<n;i++){
-      const k=pt(bed,top[i],mul(colour,profile.at(-1)[2]),top[i][0],top[i][2]);
-      pt(bed,top[i+1],mul(colour,profile.at(-1)[2]),top[i+1][0],top[i+1][2]);
-      bed.i.push(center,k+1,k);
+      pt(bed,top[i],cap,top[i][0],top[i][2]);
+      bed.i.push(center,center+1+(i+1)%n,center+1+i);
     }
     // Crack traces follow the actual triangle edges, including the bark splits.
     if(char||profile===basaltProfile){
@@ -95,7 +99,7 @@ function wild15(api){
     }
   }
   function debris(x,z,r,h){
-    if(hypot(x,z)<.85+r)return;
+    if(hypot(x,z)<1.35+1.7*r)return;
     pillar(x,ground(x,z)-.013,z,r,h,rockProfile,mul(baseTone,R(.62,1.25)),7,r*R(-.26,.26),0,R(.56,1.3));
     rocks++;
   }
@@ -107,32 +111,32 @@ function wild15(api){
   }
   // Loose hexagonal jointing for volcanic columns, radial growth for ice.
   function cluster(x,z,size,h){
-    const n=ice?13:16;
+    const n=ice?6:10;
     for(let k=0;k<n;k++){
       const a=k*2.39996+R(-.17,.17),dist=Math.sqrt(k/n);
-      const r=size*(ice?R(.12,.27):R(.23,.39))*(1-.41*dist);
+      const r=size*(ice?R(.23,.41):R(.24,.4))*(1-.39*dist);
       const length=h*(1-.8*dist)*R(.73,1.21)*(lava?.83:1);
       const dx=cos(a),dz=sin(a),X=x+dx*dist*size,Z=z+dz*dist*size;
-      const tilt=length*(ice?.76*dist:.093);
-      const tone=ice?mix([.12,.41,.66],[.44,.79,1.13],rand()):mul(lavaAsh,R(.85,1.71));
+      const tilt=length*(ice?.42*dist:.093);
+      const tone=ice?mix([.17,.44,.63],[.55,.78,.95],rand()):mul(lavaAsh,R(.85,1.71));
       pillar(X,ground(X,Z)-r*.2,Z,r,length,ice?frostProfile:basaltProfile,tone,6,
-        dx*tilt+(ice?.14:-.065)*length,dz*tilt);
+        dx*tilt+(ice?.14:-.065)*length,dz*tilt,ice?R(.56,.89):1);
       spires++;
     }
-    scatter(x,z,size,24);
+    scatter(x,z,size,ice?8:11);
   }
   function mesa(x,z,size,h){
-    const n=waste?7:4;
+    const n=waste?5:3;
     for(let i=0;i<n;i++){
       const t=i/n,a=2.4*i+.29,X=x+cos(a)*size*t*1.24,Z=z+sin(a)*size*t*.79;
       const r=size*R(.49,.74)*(1-.48*t),len=h*(1-.73*t)*R(.84,1.16);
       pillar(X,ground(X,Z)-.15*r,Z,r,len,boulderProfile,mul(baseTone,R(.79,1.19)),11,
         len*.19,len*.06,R(.68,1.4));spires++;
     }
-    scatter(x,z,size,24);
+    scatter(x,z,size,dune?7:11);
   }
   function thorn(x,z,h){
-    if(hypot(x,z)<.96)return;
+    if(hypot(x,z)<1.35+1.36*h)return;
     plants++;
     const dry=burnt?[.082,.04,.019]:[.35,.178,.059],light=burnt?[.19,.1,.055]:[.64,.44,.213];
     function branch(a,b,r,depth){
@@ -141,7 +145,7 @@ function wild15(api){
       sliver(scrub,a,mid,r,r*.76,dry,dry);
       sliver(scrub,mid,b,r*.76,r*.29,dry,light);
       if(!depth)return;
-      for(let i=0;i<3;i++){
+      for(let i=0;i<2;i++){
         const p=i===0?mid:b,yaw=R(0,tau),axis=add(dir,[cos(yaw),R(-.6,.93),sin(yaw)],.91);
         branch(p,add(p,axis,len*R(.37,.55)),r*.55,depth-1);
       }
@@ -155,7 +159,7 @@ function wild15(api){
   function stump(x,z,h){
     const y=ground(x,z),r=h*R(.134,.243),u=R(-.31,.24),v=R(-.17,.15);
     pillar(x,y,z,r,h,charProfile,[.36,.33,.34],19,u*h,v*h);
-    for(let k=0;k<7;k++){
+    for(let k=0;k<5;k++){
       const a=2.4*k,t=R(.2,.67),dx=cos(a),dz=sin(a),l=R(.34,.82);
       const p=[x+t*u*h,y+t*h,z+t*v*h],q=add(p,[dx,R(.1,.92),dz],l*h*.46);
       const e=add(q,[dx+.22,R(-.44,1.12),dz+.25],l*h*.34);
@@ -165,36 +169,40 @@ function wild15(api){
       sliver(scrub,[x,y+r,z],root,r*.74,r*.19,[.018,.012,.012],[.05,.036,.021],6);
     }
     spires++;
-    for(let i=0;i<14;i++){
+    for(let i=0;i<6;i++){
       const a=R(0,tau),d=R(1,4)*r,X=x+cos(a)*d,Z=z+sin(a)*d;
       const p=[X,ground(X,Z)+.011,Z];
       sliver(accent,p,add(p,[R(-.1,.1),.005,R(-.085,.084)]),R(.005,.017),.002,[1,.29,.015],[.32,.03,.002]);
     }
   }
+  // The edge groups differ in height and distance. Short talus piles
+  // belong at their feet, leaving the open centre and front approach clean.
   if(ice||lava){
-    for(const row of [[-2.59,-1.48,.84,1.58],[2.4,-.87,.66,1.14],[2.13,1.12,.43,.4],
-      [-1.97,.68,.42,.49],[4.74,-5.42,1.18,1.44],[-5.33,-5.87,1.38,1.74],
-      [-5.22,.68,.86,1.49],[5.39,1.61,.97,1.88],[3.21,6.69,1.56,2.12],[-3.62,6.26,1.13,1.72]])
-      cluster(...row);
-  } else if(burnt){
-    for(const row of [[-2.43,-1.04,1.32],[2.33,-.62,.84],[2.65,-1.04,.45],[-2,.94,.39],
-      [-3.6,-3.84,2.07],[4.23,-3.46,1.71],[-5.21,3.07,1.45],[4.06,4.62,1.81]])stump(...row);
-  } else {
-    for(const [x,z,r,h] of [[-2.84,-1.42,.83,1.36],[2.45,-.78,.67,.79],[2.15,1.09,.47,.31],
-      [-2.06,.92,.38,.29],[-5.82,-4.15,1.61,2.68],[4.65,-4.18,1.53,2.54],
-      [5.82,2.62,1.48,1.75],[-4.62,4.83,1.87,2.2],[3.42,6.75,1.54,1.85]])
-      mesa(x,z,r,dune?h*.57:h);
+    const banks=ice?
+      [[-3.24,-1.57,.94,1.26],[-2.49,-.84,.44,.47],[3.26,-2.43,.74,.82],
+       [-5.24,-5.41,1.36,1.82],[4.38,3.7,.96,1.62],[-3.74,5.37,1.18,1.49]]:
+      [[-3.16,-1.93,.85,1.52],[2.88,-.77,.63,.74],[3.45,-1.35,.41,1.12],
+       [4.93,-4.67,1.2,1.78],[-5.37,-5.1,1.32,2.21],[-4.22,4.67,1.17,1.58],[4.63,3.89,1.26,1.31]];
+    for(const row of banks)cluster(...row);
+  }else if(burnt){
+    for(const row of [[-2.82,-1.27,1.08],[2.68,-.74,.62],[2.93,-1.02,.27],
+      [-4.28,-3.84,1.87],[4.38,3.76,1.4],[-4.56,4.17,1.2]])stump(...row);
+  }else{
+    const banks=dune?
+      [[-3.69,-2.1,.94,.66],[3.29,-.85,.58,.3],[-5.4,-5.51,1.62,1.39],
+       [5.84,-3.98,1.83,1.57],[5.18,4.17,1.51,.83],[-4.37,4.99,1.78,1.21]]:
+      [[-3.14,-1.58,.84,1.29],[2.94,-.91,.62,.71],[-5.82,-4.15,1.61,2.68],
+       [4.65,-4.18,1.53,2.54],[5.82,2.62,1.48,1.75],[-4.62,4.83,1.87,2.2]];
+    for(const row of banks)mesa(...row);
   }
   if(!ice&&!lava){
-    for(const row of [[-1.61,.68,.31],[1.4,.9,.28],[1.82,-.57,.42],[-2.1,-.93,.45],
-      [2.19,-2.95,.47],[-1.56,-2.17,.26],[-1.04,1.68,.2]])thorn(...row);
-    for(let i=0;i<(dune?36:18);i++){
-      const a=i*2.4,d=i%2?R(2.24,3.39):R(6.71,8.15);thorn(cos(a)*d,sin(a)*d,R(.2,.52));
+    for(const row of [[-2.26,.53,.27],[2.13,-.25,.29],[-2.48,-1.04,.4]])thorn(...row);
+    for(let i=0;i<(dune?5:9);i++){
+      const a=i*2.4,d=i%2?R(3.1,4.48):R(5.49,7.15);thorn(cos(a)*d,sin(a)*d,R(.2,.47));
     }
   }
-  for(let i=0;i<19;i++){
-    const a=i*2.4,d=R(1.19,2.49);scatter(cos(a)*d,sin(a)*d,R(.18,.49),9);
-  }
+  for(const [x,z,scale] of [[-2.22,.41,.27],[-2.11,-.62,.34],[2.22,-.51,.39],[2.46,1.08,.24]])
+    scatter(x,z,scale,dune?3:7);
   function finish(b,label,material,shadow=true){
     if(!b.i.length)return;
     const g=new Ce();
@@ -217,14 +225,14 @@ function wild15(api){
     s.fragmentShader='varying vec3 strata15;\n'+s.fragmentShader.replace('#include <color_fragment>',
       '#include <color_fragment>\nfloat vHeight=strata15.y+.021*sin(strata15.x*4.7+strata15.z*3.4);\n'+bands);
     if(ice)s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\nfloat edge15=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),2.5);totalEmissiveRadiance+=diffuseColor.rgb*(.19+.57*edge15)*vec3(.63,.94,1.);');
+      '#include <emissivemap_fragment>\nfloat edge15=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),2.5);totalEmissiveRadiance+=diffuseColor.rgb*(.128+.41*edge15)*vec3(.63,.94,1.);');
   };
   finish(bed,ice?'Glacier splinters':lava?'Basalt joints':burnt?'Fire scarred stumps':'Eroded scarps',geology);
   if(accent.i.length){
     const glow=new xs({vertexColors:true,side:tn,roughness:1});
     glow.onBeforeCompile=s=>{
       s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*2.7;');
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*1.86;');
     };
     finish(accent,'Hot fissures',glow,false);
   }

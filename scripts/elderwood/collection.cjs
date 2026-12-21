@@ -25,8 +25,13 @@ function plan15(name){
 }
 function detail15(){return sceneTier13()==='performance'?0:2;}
 function amber15(){return sceneTier13()==='cinematic'&&!!Qt('amber15')?.checked;}
+let tiles18;
 function tileRead15(key,field){
-  return window.orbitEmbeddedAssets.readTexture('tile15_'+key+'_'+field);
+  tiles18??=tileReader18(async id=>{
+    const bytes=await sceneDeadline(()=>window.orbitEmbeddedAssets.readTexture(id),'Surface read');
+    return sceneImage('data:image/jpeg;base64,'+bytes,'Surface '+id);
+  });
+  return tiles18(key,field);
 }
 function tileChoice15(name,detail,level){
   if(detail>0&&groundTiles15[name])return 'new_'+groundTiles15[name];
@@ -98,16 +103,9 @@ function syncAssets15(visible){
       if(field==='Diffuse')tex.colorSpace='srgb';
       state.textures.add(tex);
       jobs.push(async()=>{
-        const encoded=await tileRead15(k,field);
+        const img=await tileRead15(k,field);
         if(bundle15!==state)return;
-        const img=await sceneImage('data:image/jpeg;base64,'+encoded,'Surface '+k);
-        if(bundle15!==state)return;
-        if(detail===1){
-          const tile=document.createElement('canvas');
-          tile.width=tile.height=512;
-          const ctx=tile.getContext('2d',{alpha:false});
-          ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,512,512);tex.image=tile;
-        }else tex.image=img;
+        tex.image=img;
         tex.needsUpdate=true;
       });
       return tex;

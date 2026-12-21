@@ -162,7 +162,7 @@ function installTerrain13(material) {
       if(field==='Diffuse')texture.colorSpace='srgb';
       return texture;
     },
-    texture => { texture.dispose();texture.image.width=texture.image.height=1; },
+    texture => { texture.dispose();if(texture.image?.getContext)texture.image.width=texture.image.height=1; },
     (maps,pending) => {
       [params.secondColour13.value,params.secondNormal13.value,params.secondArm13.value]=maps||[null,null,null];
       state().terrainDetail = maps?'ready':pending?'loading':'off';

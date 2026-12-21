@@ -38,7 +38,7 @@ Qt('env122').addEventListener('change',syncPreset17);`);
     if(!air17(name)&&lo>=2&&lo<7)r+=Math.min(1.35,.38*lo)*(1-Math.min(1,(r-lo)/Math.max(1,hi-lo))*.45);`);
   edit("Reef:'coast_sand_rocks_02',Abyss:'rock_wall_05',Cave:","Reef:'sand_01',Abyss:'rock_wall_05',Cave:");
   edit("k=>sceneDeadline(()=>readSceneTextureAsset('ph-'+k)", "k=>sceneDeadline(()=>k.startsWith('snow_04_')?tileRead15('snow',k.slice(8)):readSceneTextureAsset('ph-'+k)");
-  edit("payload=>sceneImage('data:image/webp;base64,'+payload","payload=>sceneImage('data:image/'+(payload.startsWith('/9j/')?'jpeg':'webp')+';base64,'+payload");
+  edit("payload=>sceneImage('data:image/webp;base64,'+payload,'Scene photo decode')","photoImage18");
   const a=source.indexOf("const leafPart24=meshes24("),b=source.indexOf('for(const [id,label,icon] of extra197)',a);
   if(a<0||b<a)throw Error('Missing leaf geometry');
   edit(source.slice(a,b),"const leafGeometry24=new gs(.63,1);\n");

@@ -103,42 +103,44 @@ function dress14(){
   function spot(X,Z,spread=0){
     const a=random()*tau,r=sqrt(random())*spread;
     X+=r*cos(a);Z+=r*sin(a);
-    if(X*X+Z*Z<.86||(Z>.05&&Math.abs(X)<.88))return null;
+    if(X*X+Z*Z<1.85||(Z>.05&&Math.abs(X)<1.23))return null;
     return [C*X+S*Z,-S*X+C*Z];
   }
   function mound(X,Z,size,kind){
     const p=spot(X,Z);
     if(!p)return;
     const strength=.7+random()*.53;
-    for(let i=0;i<15;i++){
+    for(let i=0;i<9;i++){
       const q=spot(X,Z,size*.89);
-      if(q)tuft(...q,size*(.16+.34*random()),7+Math.floor(random()*7),strength);
+      if(q)tuft(...q,size*(.16+.34*random()),6+Math.floor(random()*5),strength);
     }
     if(kind===1)fern(...p,size*.88,8);
     if(kind===2){
-      for(let n=0;n<10;n++){
+      for(let n=0;n<5;n++){
         const q=spot(X,Z,.29*size);
         if(q)bloom(...q,size*(.27+.33*random()),size*(.035+.036*random()));
       }
     }
   }
-  for(let i=0;i<77;i++){
-    const a=i*2.39996,d=1.7+random()*5.2;
-    mound(cos(a)*d,sin(a)*d,.41+random()*.47,i%9===0?2:i%3===0?1:0);
+  for(let i=0;i<44;i++){
+    const a=i*2.39996,d=2.64+random()*4.3;
+    mound(cos(a)*d,sin(a)*d,.41+random()*.47,i%16===0?2:i%4===0?1:0);
   }
-  // Focal banks frame the view with arching ferns and occasional yellow blooms.
-  for(const m of [[-1.63,.73,.72,1],[-1.13,.78,.5,2],[1.72,.83,.87,1],[1.33,.53,.51,2],
-    [-2.39,-.74,.83,1],[2.08,-1.17,.61,2],[-1.44,-.9,.49,2],[1.53,-.86,.59,1],
-    [-1.35,1.35,.52,0],[1.19,1.26,.43,0],[2.45,.12,.9,0],[-1.72,-2.52,.64,1],
-    [-1.29,1.53,.73,1],[1.58,1.55,.68,1],[-1.03,1.22,.32,0],[1.01,1.08,.28,0],
-    [1.11,-1.06,.38,0],[-1.01,-.47,.34,0],[.73,-1.21,.36,0],[-.91,-2.15,.41,0]])mound(...m);
-  for(let i=0;i<17;i++){
+  // Leave the foreground to the smaller botanical layer. Patches sit
+  // along the outer banks and recede behind the chapel and the old oak.
+  for(const m of [[-2.62,.86,.71,1],[-2.01,1.13,.53,0],[2.58,.82,.78,1],
+    [-2.55,-1.16,.69,2],[2.37,-1.56,.53,0],[-2.18,-.76,.61,0],
+    [-1.83,-2.26,.72,1],[1.93,1.45,.5,0]])mound(...m);
+  for(let i=0;i<9;i++){
     const x=(random()-.5)*12,z=-4.-random()*3.8;
     mound(x,z,.61+random()*.34,i%4===0?1:0);
   }
-  for(let i=0;i<380;i++){
-    const a=random()*tau,d=.83+random()**1.6*3.3;
-    const x=cos(a)*d,z=sin(a)*d,b=random()*tau,L=.044+random()*.069;
+  // Fallen leaves collect under the branches, not in a ring at the model's feet.
+  for(let i=0;i<128;i++){
+    const a=random()*tau,d=sqrt(random())*1.52;
+    const p=spot(-2.56+cos(a)*d,-.56+sin(a)*d);
+    if(!p)continue;
+    const [x,z]=p,b=random()*tau,L=.044+random()*.062;
     const dx=cos(b)*L,dz=sin(b)*L,y=height(x,z)+.009;
     const c=mul(mix([.49,.086,.014],[.81,.41,.047],random()),.56+random()*.85);
     leaflet(x,y,z,dx,height(x+dx,z+dz)+.011-y,dz,L*.26,c,0,.005);litter++;
@@ -146,7 +148,7 @@ function dress14(){
   const geo=new Ce();
   const attr=(name,data,n)=>geo.setAttribute(name,new Oe(new Float32Array(data),n));
   attr('position',pos,3);attr('color',colour,3);attr('normal',axis,3);attr('stem14',wind,1);
-  geo.setIndex(new Oe(new Uint32Array(tri),1));geo.computeBoundingSphere();
+  geo.setIndex(new Oe(new Uint16Array(tri),1));geo.computeBoundingSphere();
   const mat=new xs({vertexColors:true,side:tn,roughness:.89});
   mat.onBeforeCompile=s=>{
     s.uniforms.fernTime14=timeUniform24;s.uniforms.fernWind14=windUniform24;

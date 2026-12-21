@@ -10,7 +10,9 @@ function ruin15(api){
   const cross=([x,y,z],[i,j,k])=>[y*k-z*j,z*i-x*k,x*j-y*i];
   const unit=v=>mul(v,1/(hypot(...v)||1));
   const jitter=d=>(2*r()-1)*d;
-  const bounds=[api.ground(2.12,-1.94),api.ground(4.28,-1.36)];
+  // Let the woodland path end at a more distant, partially overgrown gate.
+  const forest=api.name==='Forest',cx=forest?3.85:3.2,cz=forest?-2.43:-1.65;
+  const bounds=[api.ground(cx-1.08,cz-.29),api.ground(cx+1.08,cz+.29)];
   const baseY=max(...bounds,.01)-.025;
   const data=()=>({p:[],c:[],u:[],i:[]}), stone=data(),moss=data(),ivy=data();
   const pale=[1.1,1.02,.91], ash=[.76,.79,.73],shadow=[.25,.26,.225],gold=[1.28,1.02,.63];
@@ -113,9 +115,9 @@ function ruin15(api){
       arc(side,b,hi),arc(side,mid,hi),arc(side,a,hi)],depth,c,bevel,z,.45);
   }
   function archRib(side,offset,z,radius,c,first=0,last=1){
-    const p=[];
-    for(let k=0;k<=19;k++)p.push([...arc(side,first+(last-first)*k/19,offset),z]);
-    winding(stone,p,p.map(()=>radius),c,7,.04);
+    const p=[],steps=max(4,Math.ceil((last-first)*(forest?11:15)));
+    for(let k=0;k<=steps;k++)p.push([...arc(side,first+(last-first)*k/steps,offset),z]);
+    winding(stone,p,p.map(()=>radius),c,6,.04);
   }
   for(const side of [-1,1]){
     const x=side*1.059;
@@ -224,18 +226,18 @@ function ruin15(api){
       let X=x+side*.267+jitter(.013);
       brick(X,-.16+j*.257,.34-j*.024,.273,.281-j*.023,chalk(),.034,-.121*j);
     }
-    for(let j=0;j<13;j++){
+    for(let j=0;j<6;j++){
       const X=x+side*jitter(.35),Z=.38+r()*.47,h=.073+.16*r();
-      const xx=3.2+X*.959-Z*.282,zz=-1.65+X*.282+Z*.959;
+      const xx=cx+X*.959-Z*.282,zz=cz+X*.282+Z*.959;
       const y=api.ground(xx,zz)-baseY-.04;
       block([[X-h,y],[X+h*.78,y],[X+h*.63,y+h*.7],[X+h*.05,y+h],[X-h*.87,y+h*.7]],
         h*.54,chalk(),.022,Z);
       if(j%3===0)turf(X,y+h*.72,Z,h*.91,h*.62,.046);
     }
-    for(let j=0;j<9;j++){
+    for(let j=0;j<4;j++){
       const X=x+jitter(.155);
       turf(X,.225,.353+jitter(.006),.034+.086*r(),.065,.028+.049*r());
-      if(j<5)turf(X,1.549,.31+jitter(.02),.08+.05*r(),.105,.025+.06*r());
+      if(j<2)turf(X,1.549,.31+jitter(.02),.08+.05*r(),.105,.025+.06*r());
     }
   }
   // Fractures snake across the masonry, including short branches and a pale
@@ -252,11 +254,11 @@ function ruin15(api){
   fissure([[-.024,3.175],[.037,3.122],[.021,3.087],[.09,3.058],[.116,2.998]],.364,.011);
   fissure([[.021,3.087],[.003,3.052],[.024,3.012]],.364,.006);
   for(const side of [-1,1]){
-    for(let j=0;j<7;j++){
+    for(let j=0;j<4;j++){
       const x=side*(1.02+jitter(.27));
       turf(x,1.546,.326,.048+.125*r(),.072,.029+.044*r());
     }
-    for(let j=0;j<14;j++){
+    for(let j=0;j<7;j++){
       const t=r()*.86+.103;
       if(side<0&&t<.67)continue;
       const [x,y]=arc(side,t,side<0?.408:.485);
@@ -290,12 +292,12 @@ function ruin15(api){
     leaves++;
   }
   function shoot(x,y,z,len,slope,back=false,size=1){
-    const N=max(3,Math.ceil(len/.064)),phase=r()*tau,points=[],radii=[];
+    const N=max(3,Math.ceil(len/.081)),phase=r()*tau,points=[],radii=[];
     for(let j=0;j<=N;j++){
       let t=j/N;
       const p=[x+slope*t+.031*sin(t*6.3+phase)+jitter(.008),y-t*len,z+(back?-1:1)*(.027*sin(phase+t*4.3)+jitter(.016))];
       points.push(p);radii.push((.012-.008*t)*size);
-      for(let k=0;k<1+(r()<.48);k++){
+      for(let k=0;k<1+(r()<.29);k++){
         const w=size*(.028+r()*.044)*(1-.39*t);
         leaf(p,w,((j+k)%2?1:-1)*(.46+r()*.98),back);
       }
@@ -304,11 +306,11 @@ function ruin15(api){
   }
   for(const f of [-1,1]){
     for(const side of [-1,1]){
-      for(let j=0;j<(side<0?8:5);j++){
+      for(let j=0;j<(side<0?(forest?6:4):2);j++){
         const t=.08+r()*.41,[x,y]=arc(side,t,.42);
         shoot(x,y,f*(.398+jitter(.024)),.32+pow(r(),2)*1.48,jitter(.27),f<0,.76+r()*.5);
       }
-      for(let i=0;i<7;i++){
+      for(let i=0;i<(forest?4:2);i++){
         let t=r()*.36+.58;
         if(side>0&&t>.81)continue;
         const [x,y]=arc(side,t,.453);
@@ -317,7 +319,7 @@ function ruin15(api){
     }
   }
   // Woody leaders rise from the footings, split and cling to the masonry.
-  for(let j=0;j<5;j++){
+  for(let j=0;j<3;j++){
     const p=[],w=[];
     for(let k=0;k<=18;k++){
       const t=k/18;
@@ -336,13 +338,13 @@ function ruin15(api){
     geo.setIndex(dst.i);geo.computeVertexNormals();geo.computeBoundingSphere();
     const mesh=new Qe(geo,material);
     mesh.name=name;mesh.receiveShadow=true;mesh.castShadow=shadow;
-    mesh.position.set(3.2,baseY,-1.65);
+    mesh.position.set(cx,baseY,cz);
     mesh.rotation.y=-.286;
     api.group.add(mesh);
   }
   commit(stone,new xs({...api.maps.stone,vertexColors:true,side:2,roughness:1}),'Chapel / weathered limestone',true);
   commit(moss,new xs({...api.maps.moss,vertexColors:true,side:2,roughness:1}),'Chapel / moss',false);
-  commit(ivy,new xs({vertexColors:true,side:2,roughness:.78}),'Chapel / ivy',true);
+  commit(ivy,new xs({vertexColors:true,side:2,roughness:.78}),'Chapel / ivy',false);
   api.stats.ruin={blocks,leaves,triangles:(stone.i.length+moss.i.length+ivy.i.length)/3,draws:3};
 }
 

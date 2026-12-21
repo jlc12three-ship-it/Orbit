@@ -111,7 +111,7 @@ function elements15(api){
   function anemone(p,size,c,tips){
     const collar=plus(p,up,size*.34),phase=R(0,TAU);
     stem(main,[[...plus(p,up,-.06*size),.24*size],[...plus(p,up,.18*size),.245*size],[...collar,.281*size]],13,mul(c,.16),c,.18);
-    const n=deep?(size>1?34:21):21;
+    const n=deep?(size>1?21:15):14;
     for(let j=0;j<n;j++){
       const t=Math.sqrt((j+.5)/n), a=j*2.39996+phase, h=R(.52,.79)-.19*t;
       const path=[];
@@ -125,44 +125,88 @@ function elements15(api){
     }
     stats.anemones=(stats.anemones||0)+1;
   }
+  // Stacked, scalloped plates grow out from a shaded foot. Radial
+  // folds continue across the rolled lip, so the edge catches side light.
+  function plates(p,size,yaw){
+    const N=19;
+    for(let k=0;k<4;k++){
+      const phase=yaw+k*2.39996,r=size*(.48-.062*k);
+      const base=plus(p,radial(phase,.19*size,(k*.095-.04)*size));
+      const hue=mix([.433,.19,.056],[.79,.327,.094],k/4);
+      const rings=[[.03,-.17,.28],[.7,.04,.49],[1,.16,.74],[.958,.217,1.17],[.64,.135,.94],[.03,.04,.58]];
+      for(let j=0;j<rings.length;j++){
+        const [reach,height,gain]=rings[j],start=main.p.length/3;
+        for(let i=0;i<N;i++){
+          const a=i*TAU/N,wave=.11*sin(4*a+phase)+.068*cos(7*a+2*phase);
+          const d=reach*r*(1+wave),y=r*(height+reach*(wave*.79+.16*cos(a-phase)));
+          const tone=mul(j===3?[.91,.61,.32]:hue,gain*(.95+.104*sin(8*a)));
+          vertex(main,plus(base,radial(a,d,y)),tone,j===3?.14:.02);
+        }
+        if(j)join(main,start,N);
+        if(j===0||j===rings.length-1)for(let i=1;i<N-1;i++){
+          if(j)main.i.push(start,start+i+1,start+i);
+          else main.i.push(start,start+i,start+i+1);
+        }
+      }
+    }
+    stats.coralPlates=(stats.coralPlates||0)+4;
+  }
+  // Hollow mineral chimneys carry a small colony of red tube worms.
+  // The dark throats, pale rims and plumes share the existing organic batch.
+  function vents(p,size){
+    for(let k=0;k<5;k++){
+      const a=k*2.4,h=size*(1-.155*k)*R(.78,1.1),r=size*(.176-.02*k);
+      const base=plus(p,radial(a,size*.081*k,-.108*size));
+      const N=9,rough=Array.from({length:N},()=>R(.87,1.12));
+      const rings=[[0,1.47,.23],[.17,1.18,.44],[.7,.74,.53],[.91,.92,.76],[1,.83,1],[1.013,.52,.71],[.78,.38,.06]];
+      for(let j=0;j<rings.length;j++){
+        const [t,span,gain]=rings[j],start=main.p.length/3;
+        const centre=plus(base,radial(a,.19*t*h,t*h));
+        for(let i=0;i<N;i++){
+          const d=rough[i],b=i*TAU/N;
+          const tone=mul(j===4?[.48,.66,.67]:[.158,.244,.29],d*gain);
+          vertex(main,plus(centre,radial(b,span*r*d,(d-1)*.34*t*h)),tone,j===4?.17:0);
+        }
+        if(j)join(main,start,N);
+        if(j===rings.length-1)for(let i=1;i<N-1;i++)main.i.push(start,start+i+1,start+i);
+      }
+    }
+    for(let k=0;k<11;k++){
+      const a=k*2.39996,reach=R(.19,.38),h=size*R(.24,.51);
+      const root=plus(p,radial(a,size*reach,-.09*size));
+      const point=(t,r)=>[...plus(root,radial(a,t*t*h*.37,t*h)),r*size];
+      stem(main,[point(0,.034),point(.54,.022),point(1,.02)],5,[.135,.15,.18],[.65,.72,.64]);
+      stem(main,[point(.99,.02),point(1.13,.042),point(1.28,.009)],5,[.442,.055,.024],[1,.207,.085],.58,size*.012);
+    }
+    stats.ventChimneys=(stats.ventChimneys||0)+5;
+  }
   function seabed(){
-    // Place the two large colonies outside the silhouette. Lower outlying
-    // groups sit near the bottom corners in the starting view.
-    const sites=[[-2.62,-1.29,1.38],[2.46,-1.84,1.22],[2.06,.61,.61],[-1.94,.45,.47],
-      [1.64,-3.91,.88],[-4.03,-3.6,1.24],[3.76,-4.46,1.14]];
-    const coral=[[1.65,.075,.048],[1.23,.21,.024],[.82,.048,.25],[.97,.31,.028]];
-    const tips=[[1.6,.54,.22],[1.24,.69,.075],[1.57,.51,.47],[1.54,.84,.26]];
-    if(kelp)sites[0][0]= -2.94;
-    for(let i=0;i<6;i++){const [x,,z]=radial(.12+i*.54,R(3.53,4.67));sites.push([x,z,R(.72,1.16)])}
+    // Each bank has a dominant silhouette, with lower companion colonies.
+    const sites=[[-3.05,-1.64,1.19],[2.93,-1.29,1.06],[2.25,.62,.48],[-2.24,.56,.54],
+      [-4.44,-3.83,.97],[4.06,-4.18,1.17],[-3.75,2.86,1.08],[3.56,3.09,.84],[-1.31,4.78,.83]];
     sites.forEach(([x,z,s],k)=>{
       const base=api.ground(x,z);
       pivot=[x,base,z];
-      const p=[x,base+.10*s,z],colour=deep?[.31,.41,.55]:[.88,1.04,.85];
-      outcrop(pivot,.45*s,.36*s,colour,14);
-      for(let i=0;i<4;i++){
-        const a=i*1.67,r=s*R(.21,.43),[dx,,dz]=radial(a,r);
+      const p=[x,base+.1*s,z],colour=deep?[.28,.37,.48]:[.88,1.04,.85];
+      outcrop(pivot,.45*s,.36*s,colour,12);
+      for(let i=0;i<2;i++){
+        const a=i*2.17+k,r=s*R(.24,.4),[dx,,dz]=radial(a,r);
         outcrop([x+dx,api.ground(x+dx,z+dz),z+dz],s*R(.12,.24),s*R(.12,.27),colour,8);
       }
       if(reef){
-        if(k<2||k===5||k===8||k===10){
-          fan(p,s,k<2?R(-.25,.25):R(-1,1),coral[k%4],tips[k%4]);
-          if(k<2)fan(plus(p,[.26,0,.08],s),s*.63,R(.63,1.17),coral[k+2],tips[k+2]);
-        }
-        if(k<5||k===9){
-          anemone(plus(p,[-.21,.05,.15],s),s*(k<2?.39:.77),[.43,.053,.32],[1.48,.56,.29]);
-        }
-        blades(plus(p,[.23,.02,-.1],s),s*.38,9,[.12,.49,.15]);
+        if(k===0||k===5||k===7)fan(p,s,R(-.37,.37),[.78,.11,.067],[1.08,.46,.22]);
+        if(k===1||k===3||k===6)plates(p,s,R(0,TAU));
+        if(k===2||k===4||k===8)
+          anemone(p,s*.76,[.34,.067,.2],[1.14,.46,.29]);
+        if(k!==3)blades(plus(p,[.21,.04,-.12],s),s*.42,5,[.133,.36,.15]);
       }else if(kelp){
-        blades(p,s*(k<2?1.87:1.18),k<2?18:10,k%2?[.13,.41,.064]:[.22,.49,.059]);
-        blades(plus(p,[-.22,.04,.09],s),s*.53,7,[.10,.49,.27]);
-        if(k<5||k===8)anemone(plus(p,[.11,.023,.19],s),s*.54,[.58,.079,.012],[1.43,.63,.074]);
+        blades(p,s*(k===1?1.97:k===0?1.32:1.16),k<2?12:7,k%2?[.14,.34,.066]:[.24,.395,.072]);
+        if(k===0||k===3||k===6)blades(plus(p,[-.22,.04,.09],s),s*.57,5,[.084,.32,.17]);
+        if(k===1||k===2||k===6)anemone(plus(p,[.11,.023,.19],s),s*.54,[.42,.105,.04],[.97,.49,.109]);
       }else{
-        const lit=k%2?[.32,.28,1.61]:[.028,1.09,1.45];
-        anemone(p,s*.86,[.11,.019,.33],lit);
-        if(k<2){
-          anemone(plus(p,[-.32,-.04,.15],s),s*.39,[.14,.028,.3],[.72,.12,1.59]);
-          fan(plus(p,[.18,-.04,-.21],s),s*1.34,k?.16:-.22,[.062,.055,.46],[.35,.58,1.25]);
-        }
+        if(k===0||k===4||k===7)vents(p,s);
+        else if(k===1||k===6)fan(p,s*.94,R(-.34,.34),[.055,.058,.31],[.24,.37,.78]);
+        else anemone(p,s*.72,[.097,.031,.21],[.069,.63,.85]);
       }
     });
   }
@@ -175,7 +219,7 @@ function elements15(api){
     const linen=[1.03,.82,.52],trim=[.8,.42,.082];
     const ink=index%2?midnight:sunset?[.06,.09,.14]:wine;
     const panel=index%2?ochre:sunset?[.91,.22,.046]:linen;
-    const n=16;
+    const n=r>.65?14:10;
     const profile=[[-1.35,.19],[-1.25,.215],[-1.16,.247],[-1,.34],[-.79,.49],[-.57,.66],
       [-.42,.768],[-.21,.88],[.02,.946],[.26,.947],[.49,.886],[.68,.777],
       [.84,.62],[.95,.44],[1,.273],[1.024,.14],[1.024,.003]];
@@ -242,8 +286,8 @@ function elements15(api){
       if(k)join(stone,s,n);
       if(k===rings.length-1)for(let i=1;i<n-1;i++)stone.i.push(s,s+i+1,s+i);
     });
-    for(let i=0;i<23;i++){
-      const a=TAU*i/23,reach=R(.62,.83);
+    for(let i=0;i<14;i++){
+      const a=TAU*i/14,reach=R(.62,.83);
       const bottom=R(-1.29,-.39),w=R(.073,.18);
       const path=[[-.05,.91,1.1],[-.27,1,1],[-.53,.92,.86],[bottom,.68,.37]];
       if(bottom>-.53)path.splice(2,1);
@@ -251,8 +295,8 @@ function elements15(api){
         [.96,.92,.76],[.48,.51,.62]);
     }
     // Small windswept cypress crowns, built from uneven layered foliage.
-    for(let i=0;i<12;i++){
-      const a=i*2.39996,d=R(.17,.65),h=R(.21,.64)*r;
+    for(let i=0;i<6;i++){
+      const a=i*2.39996,d=R(.17,.65),h=(i===0?.76:R(.25,.58))*r;
       const b=here(d*cos(a),-.085,d*sin(a)*.76);
       const q=t=>plus(b,[.063*side*t*t,t,.033*sin(t*5+a)],h);
       stem(main,[[...q(0),h*.033],[...q(.82),h*.021]],5,[.164,.084,.03]);
@@ -274,8 +318,8 @@ function elements15(api){
       }
     }
     // Paired leaves follow a spiralling vine, with shorter sprays at its tip.
-    for(let i=0;i<24;i++){
-      const a=i*2.39996,reach=R(.82,.98),length=R(.3,1.31);
+    for(let i=0;i<11;i++){
+      const a=i*2.39996,reach=R(.82,.98),length=R(.34,1.18);
       const path=[];
       for(let j=0;j<=10;j++){
         const t=j/10,w=reach-.36*pow(1-t,7)+.03*sin(a+t*7);
@@ -294,8 +338,8 @@ function elements15(api){
       stem(main,path,3,[.047,.141,.021],[.143,.22,.046]);
     }
     // Thin veils gather over the lip and dissolve into the cloud layer.
-    for(let j=0;j<11;j++){
-      const x=side*.29+j*.019,spread=R(.019,.046),length=R(1.65,2.45);
+    for(let j=0;j<6;j++){
+      const x=side*.29+j*.026,spread=R(.019,.035),length=R(1.65,2.15);
       for(let k=0;k<=16;k++){
         const t=k/16,s=detail.p.length/3;
         const z=.46+.53*(1-pow(1-t,8))+.12*t;
@@ -313,12 +357,11 @@ function elements15(api){
       hangingGarden([-3.1,-.53,5.54],1.37,-1);
     }else{
       const k=sunset?-1:1;
-      aerostat([-4.05*k,1.36,-5.14],.94,0);
-      aerostat([4.27*k,.34,-6.05],.54,1);
-      aerostat([3.26*k,-.96,-7.14],.31,2);
-      aerostat([-4.15*k,1.05,5.95],.75,1);
-      swifts(3.47*k,1.93,-4.41,5);
-      swifts(-2.51*k,-.43,-4.37,4);
+      aerostat([-4.05*k,1.32,-5.14],sunset?.62:.81,0);
+      if(!sunset)aerostat([4.27,.39,-6.54],.44,1);
+      aerostat([-4.15*k,1.05,5.95],.62,1);
+      swifts(3.47*k,sunset?1.44:1.93,-4.41,sunset?6:4);
+      swifts(2.94*k,.86,5.51,3);
     }
   }
   function finish(g,label){
