@@ -95,7 +95,7 @@ async function photoImage18(data) {
       } finally {
         bitmap?.close();
       }
-    }, 'Scene photo decode');
+    }, 'Scene photo decode', 45000);
     if (canvas) return canvas;
   }
   // Keep native dimensions for panoramas and use the standard decoder

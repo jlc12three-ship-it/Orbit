@@ -2,7 +2,7 @@
 // Software GPU work can block the event loop for several seconds. A delayed
 // timer is not evidence that a texture failed. Keep a hard wall-clock bound.
 function sceneBudget20(remaining, elapsed, age, limit) {
-  return Math.min(remaining - Math.min(elapsed, 1000), limit * 5 - age);
+  return Math.min(remaining - Math.min(elapsed, 1000), Math.min(60000, limit * 5) - age);
 }
 function sceneDeadline(task, label, limit = 12000) {
   const start = performance.now();

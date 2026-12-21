@@ -33,3 +33,10 @@ test('a long render does not consume the entire texture deadline and a hard limi
   assert.equal(sceneBudget20(500,500,60000,12000),0);
   assert.equal(sceneBudget20(1000,1000,12000,12000),0);
 });
+
+test('a saturated decoder may finish late without extending the hard stop',()=>{
+  const {sceneBudget20}=require('../scripts/scene-loading.cjs');
+  assert.equal(sceneBudget20(33000,1000,13000,45000),32000);
+  assert.equal(sceneBudget20(32000,12000,59000,45000),1000);
+  assert.equal(sceneBudget20(25000,12000,60000,45000),0);
+});
