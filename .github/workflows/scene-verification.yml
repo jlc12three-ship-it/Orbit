@@ -1,0 +1,32 @@
+name: Orbit 0.36.72 scene verification
+on:
+  push:
+    branches: [codex/scene-checks-19]
+permissions:
+  contents: read
+jobs:
+  scenes:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1, 2, 3]
+    env:
+      SCENE_GROUP: ${{ matrix.group }}
+    runs-on: windows-latest
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright-core
+      - run: node scripts/prepare-renderer.cjs
+      - run: node scripts/verify-scenes18.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Orbit-0.36.72-scene-checks-${{ matrix.group }}
+          path: review/*.jpg
+          retention-days: 3
