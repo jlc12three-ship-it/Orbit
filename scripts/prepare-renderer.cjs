@@ -98,6 +98,8 @@ function prepareViewerSource() {
     require('./prepare-scenes18.cjs'),
     require('./prepare-forest19.cjs'),
     require('./prepare-reflection20.cjs'),
+    require('./prepare-scenes21.cjs'),
+    require('./prepare-human21.cjs'),
   ]) html = prepare(html);
   const script = /<script>([\s\S]*?)<\/script>/.exec(html);
   if (!script || !script[1].startsWith('\n(()=>')) throw new Error('Could not find the prepared viewer runtime');
@@ -129,12 +131,19 @@ async function prepareRenderer() {
     return;
   }
 
-  const { html, runtime, manifest, tiles } = prepareViewerSource();
+  let { html, runtime, manifest, tiles } = prepareViewerSource();
   const omittedBytes = [...manifest.omittedPhotos13].reduce((n, id) => n + manifest.files[id], 0);
   console.log(`Skipping ${manifest.omittedPhotos13.size} unused scene textures (${omittedBytes} bytes).`);
   const assetFiles = await loadSceneAssets(manifest);
   await require('./elderwood/tiles.cjs').installTiles15(
-    dir,path.join(root,'.cache','tiles'),tiles,assetFiles);
+    dir,path.join(root,'.cache','tiles'),tiles,assetFiles,true);
+  if(!html.includes('<html lang=en>'))throw Error('Missing tile marker anchor');
+  html=html.replace('<html lang=en>','<html lang=en data-tiles21>');
+  await require('./scene-photos21.cjs').buildPhotos21(dir,path.join(root,'.cache','photos21'),assetFiles);
+  html=html.replace(/(<script\b[^>]*\bid="(ph-[\w-]+)"[^>]* data-orbit-asset)>/g,(tag,prefix,id)=>{
+    if(!assetFiles.has(id+'.webp'))throw Error('Missing packaged photo: '+id);
+    return prefix+' data-native21>';
+  });
   const scenery = path.join(root, '..', 'scenery');
   for (const item of fs.readdirSync(scenery)) {
     if (!/^orbit-[a-z]+\.json$/.test(item)) continue;
@@ -149,7 +158,7 @@ async function prepareRenderer() {
   fs.writeFileSync(path.join(generated, 'index.html'), html.slice(0, end) + hook + html.slice(end), 'latin1');
   fs.writeFileSync(path.join(generated, 'viewer-runtime.js'), runtime, 'latin1');
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isFile() && /^[\w-]+\.txt$/.test(entry.name) && !assetFiles.has(entry.name)) {
+    if (entry.isFile() && /^[\w-]+\.(?:txt|webp|jpg)$/.test(entry.name) && !assetFiles.has(entry.name)) {
       fs.unlinkSync(path.join(dir, entry.name));
     }
   }

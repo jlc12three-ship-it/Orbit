@@ -65,7 +65,7 @@ function omittedScenePhotos13(source, files, tiles = {}) {
   const primary = /\b(?:Qt|readSceneTextureAsset)\(\s*['"]ph-['"]\s*\+\s*k\s*\)/g;
   const detail = /\breadTexture\(\s*['"]ph-['"]\s*\+\s*key\s*\+\s*['"]_['"]\s*\+\s*field\s*\)/g;
   const channels = /\[\s*['"]Diffuse['"]\s*,\s*['"]nor_gl['"]\s*,\s*['"]arm['"]\s*\]/g;
-  const references = source.match(/ph-/g) || [];
+  const references = source.replace(String.raw`/^ph-[\w-]+$/`, "").match(/ph-/g) || [];
   if ((source.match(primary) || []).length !== 1 ||
       (source.match(detail) || []).length !== Number(hasDetail) ||
       (source.match(channels) || []).length !== 1 + Number(hasDetail) ||

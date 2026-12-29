@@ -68,6 +68,9 @@ function terrainShader13(shader, params, layered) {
   Object.assign(shader.uniforms, params);
   shader.vertexShader = `
     varying vec4 terrain13;
+    #ifdef USE_EMISSIVEMAP
+      varying float crust21;
+    #endif
     uniform vec4 groundStyle13;
   ` + shader.vertexShader.replace('#include <begin_vertex>', `
     #include <begin_vertex>
@@ -78,10 +81,16 @@ function terrainShader13(shader, params, layered) {
     float mottling13 = .5 + .17 * (broad13.x+broad13.y)
       + .12 * sin(land13.x*3.3+land13.y*4.+broad13.x)
       + .085 * cos(land13.y*7.4-land13.x*4.2+broad13.y);
+    #ifdef USE_EMISSIVEMAP
+      crust21 = smoothstep(1.1,3.8,length(position.xy)+broad13.x*.24);
+    #endif
     terrain13 = vec4(broad13*.042*groundStyle13.y, mottling13, position.x);
   `);
   shader.fragmentShader = `
     varying vec4 terrain13;
+    #ifdef USE_EMISSIVEMAP
+      varying float crust21;
+    #endif
     uniform vec4 groundStyle13;
     uniform float meadow13;
     ${layered ? 'uniform sampler2D secondColour13, secondNormal13, secondArm13; uniform float detailEnergy13;' : ''}
@@ -114,12 +123,26 @@ function terrainShader13(shader, params, layered) {
       float macro13 = (variation13-.5)*groundStyle13.y;
       diffuseColor.rgb *= albedo13 * (1.+vec3(.32,.24,.15)*macro13);
     `)
+    .replace('#include <emissivemap_fragment>', `
+      #include <emissivemap_fragment>
+      #ifdef USE_EMISSIVEMAP
+        totalEmissiveRadiance *= mix(.12,1.,crust21);
+      #endif
+    `)
     .replace('#include <roughnessmap_fragment>', `
-      float roughnessFactor = clamp(roughness*arm13.g + .1*macro13,.16,1.);
+      float roughnessFactor = clamp(roughness*arm13.g + .1*macro13,max(.33,roughness*.58),1.);
     `)
     .replace('#include <normal_fragment_maps>', `
       terrainNormal13.xy *= normalScale * groundStyle13.w;
       normal = normalize(tbn * terrainNormal13);
+    `)
+    .replace('#include <lights_fragment_end>', `
+      #include <lights_fragment_end>
+      // Softly roll off the floor's brightest white or coloured glints.
+      // Preserve hue, the diffuse response and the model's own material.
+      vec3 flash21 = reflectedLight.directSpecular;
+      float peak21 = max(max(flash21.r,flash21.g),flash21.b);
+      reflectedLight.directSpecular = flash21 / (1.0 + 12.0*peak21);
     `)
     .replace('#include <aomap_fragment>', `
       #include <aomap_fragment>

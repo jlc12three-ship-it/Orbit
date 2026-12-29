@@ -1,6 +1,6 @@
 {
   "name": "orbit-desktop",
-  "version": "0.36.73",
+  "version": "0.36.74",
   "description": "Orbit 3D Viewer and Rigging Studio",
   "main": "main.cjs",
   "scripts": {
@@ -10,7 +10,8 @@
   },
   "devDependencies": {
     "electron": "^35.0.0",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "sharp": "0.35.6"
   },
   "dependencies": {
     "electron-updater": "^6.3.9"
@@ -36,7 +37,9 @@
           "viewer-runtime.js"
         ]
       },
-      "renderer/assets/*.txt"
+      "renderer/assets/*.txt",
+      "renderer/assets/*.webp",
+      "renderer/assets/*.jpg"
     ],
     "win": {
       "target": "nsis",

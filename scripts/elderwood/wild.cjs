@@ -47,20 +47,22 @@ function wild15(api){
   function pillar(x,y,z,r,h,profile,colour,n,leanX=0,leanZ=0,shape=1){
     const phase=rand()*tau,slope=R(-.24,.24),rot=R(0,tau);
     const frost=profile===frostProfile,char=profile===charProfile,wall=profile===boulderProfile;
-    const lengths=[],factors=[],lips=[];
+    const lengths=[],factors=[],lips=[],rimX=[],rimZ=[],axis=[];
+    const ca=cos(rot),sa=sin(rot);
+    const edge=t=>wall?Math.sign(t)*pow(abs(t),.65):t;
     for(let i=0;i<n;i++){
       lengths.push(frost?R(.96,1.04):R(.82,1.15));factors.push(R(.82,1.18));
       lips.push((char?R(-.26,.18):R(-.052,.052)));
+      const angle=phase+tau*i/n,a=edge(cos(angle)),b=edge(sin(angle));
+      axis.push(a);rimX.push(a*ca-shape*b*sa);rimZ.push(a*sa+shape*b*ca);
     }
     const ring=[];
     for(let j=0;j<profile.length;j++){
       const [u,w,k]=profile[j],row=[];
       for(let i=0;i<=n;i++){
-        const l=i%n,angle=phase+tau*l/n;
-        const edge=t=>wall?Math.sign(t)*pow(abs(t),.65):t;
-        const a=edge(cos(angle)),b=edge(sin(angle));
+        const l=i%n,a=axis[l];
         const width=r*w*lengths[l]*(frost?1:R(.955,1.045));
-        const px=width*(a*cos(rot)-shape*b*sin(rot)),pz=width*(a*sin(rot)+shape*b*cos(rot));
+        const px=width*rimX[l],pz=width*rimZ[l];
         const rim=char?lips[l]*max(0,(u-.68)/.32):lips[l]*w;
         // Copy the first position exactly at the UV seam, including its
         // random erosion. Re-rolling its width used to leave a narrow split.
@@ -84,7 +86,7 @@ function wild15(api){
     // Crack traces follow the actual triangle edges, including the bark splits.
     if(char||profile===basaltProfile){
       const c=[.79,.091,.008],hot=[1,.32,.031],end=[.29,.024,.003];
-      for(let l=0;l<(char?3:2);l++){
+      for(let l=0;l<(char?2:r>.24?2:1);l++){
         let a=floor(rand()*n),s=floor(R(1,3)),d=ring[s][a];
         const r0=min(.021,r*R(.027,.069)),stop=min(profile.length-1,s+floor(R(2,5)));
         for(let j=s;j<stop;j++){
@@ -100,7 +102,7 @@ function wild15(api){
   }
   function debris(x,z,r,h){
     if(hypot(x,z)<1.35+1.7*r)return;
-    pillar(x,ground(x,z)-.013,z,r,h,rockProfile,mul(baseTone,R(.62,1.25)),7,r*R(-.26,.26),0,R(.56,1.3));
+    pillar(x,ground(x,z)-.013,z,r,h,rockProfile,mul(baseTone,R(.62,1.25)),r>.16?7:5,r*R(-.26,.26),0,R(.56,1.3));
     rocks++;
   }
   function scatter(x,z,w,count){
@@ -111,10 +113,10 @@ function wild15(api){
   }
   // Loose hexagonal jointing for volcanic columns, radial growth for ice.
   function cluster(x,z,size,h){
-    const n=ice?6:10;
+    const n=ice?5:size<.7?4:7;
     for(let k=0;k<n;k++){
       const a=k*2.39996+R(-.17,.17),dist=Math.sqrt(k/n);
-      const r=size*(ice?R(.23,.41):R(.24,.4))*(1-.39*dist);
+      const r=size*(ice?R(.26,.44):R(.28,.46))*(1-.39*dist);
       const length=h*(1-.8*dist)*R(.73,1.21)*(lava?.83:1);
       const dx=cos(a),dz=sin(a),X=x+dx*dist*size,Z=z+dz*dist*size;
       const tilt=length*(ice?.42*dist:.093);
@@ -123,17 +125,19 @@ function wild15(api){
         dx*tilt+(ice?.14:-.065)*length,dz*tilt,ice?R(.56,.89):1);
       spires++;
     }
-    scatter(x,z,size,ice?8:11);
+    scatter(x,z,size,ice?5:7);
   }
   function mesa(x,z,size,h){
-    const n=waste?5:3;
+    // One wind-cut cap and a low shoulder at the nearer banks. Distant
+    // clusters retain the stepped profile without repeating a wall of stacks.
+    const near=size<1,n=near?2:waste?4:3;
     for(let i=0;i<n;i++){
       const t=i/n,a=2.4*i+.29,X=x+cos(a)*size*t*1.24,Z=z+sin(a)*size*t*.79;
-      const r=size*R(.49,.74)*(1-.48*t),len=h*(1-.73*t)*R(.84,1.16);
-      pillar(X,ground(X,Z)-.15*r,Z,r,len,boulderProfile,mul(baseTone,R(.79,1.19)),11,
-        len*.19,len*.06,R(.68,1.4));spires++;
+      const r=size*R(.49,.74)*(1-.48*t),len=h*(1-(near?1.21:.73)*t)*R(.84,1.16);
+      pillar(X,ground(X,Z)-.15*r,Z,r,len,boulderProfile,mul(baseTone,R(.79,1.19)),near?11:8,
+        len*(dune?.24:.14),len*.06,R(.68,1.4));spires++;
     }
-    scatter(x,z,size,dune?7:11);
+    scatter(x,z,size,dune?5:7);
   }
   function thorn(x,z,h){
     if(hypot(x,z)<1.35+1.36*h)return;
@@ -151,14 +155,14 @@ function wild15(api){
       }
     }
     const center=[x,ground(x,z)-.034,z];
-    for(let i=0;i<4;i++){
+    for(let i=0;i<3;i++){
       const a=i*2.4;
-      branch(center,add(center,[cos(a)+.36,R(.45,1.14),sin(a)],h*R(.36,.72)),.036*h,2);
+      branch(center,add(center,[cos(a)+.36,R(.45,1.14),sin(a)],h*R(.36,.72)),.042*h,i===2?1:2);
     }
   }
   function stump(x,z,h){
     const y=ground(x,z),r=h*R(.134,.243),u=R(-.31,.24),v=R(-.17,.15);
-    pillar(x,y,z,r,h,charProfile,[.36,.33,.34],19,u*h,v*h);
+    pillar(x,y,z,r,h,charProfile,[.36,.33,.34],13,u*h,v*h);
     for(let k=0;k<5;k++){
       const a=2.4*k,t=R(.2,.67),dx=cos(a),dz=sin(a),l=R(.34,.82);
       const p=[x+t*u*h,y+t*h,z+t*v*h],q=add(p,[dx,R(.1,.92),dz],l*h*.46);
@@ -179,30 +183,30 @@ function wild15(api){
   // belong at their feet, leaving the open centre and front approach clean.
   if(ice||lava){
     const banks=ice?
-      [[-3.24,-1.57,.94,1.26],[-2.49,-.84,.44,.47],[3.26,-2.43,.74,.82],
+      [[-3.51,-1.84,1.06,1.48],[-2.8,-1.11,.39,.39],[3.26,-2.43,.74,.82],
        [-5.24,-5.41,1.36,1.82],[4.38,3.7,.96,1.62],[-3.74,5.37,1.18,1.49]]:
-      [[-3.16,-1.93,.85,1.52],[2.88,-.77,.63,.74],[3.45,-1.35,.41,1.12],
+      [[-3.32,-2.28,.96,1.48],[3.09,-1.14,.54,.54],[3.66,-1.74,.69,1.08],
        [4.93,-4.67,1.2,1.78],[-5.37,-5.1,1.32,2.21],[-4.22,4.67,1.17,1.58],[4.63,3.89,1.26,1.31]];
     for(const row of banks)cluster(...row);
   }else if(burnt){
-    for(const row of [[-2.82,-1.27,1.08],[2.68,-.74,.62],[2.93,-1.02,.27],
+    for(const row of [[-3.14,-1.58,1.23],[2.96,-.92,.61],[3.21,-1.19,.24],
       [-4.28,-3.84,1.87],[4.38,3.76,1.4],[-4.56,4.17,1.2]])stump(...row);
   }else{
     const banks=dune?
-      [[-3.69,-2.1,.94,.66],[3.29,-.85,.58,.3],[-5.4,-5.51,1.62,1.39],
+      [[-3.69,-2.1,.98,.87],[3.29,-.85,.58,.3],[-5.4,-5.51,1.62,1.39],
        [5.84,-3.98,1.83,1.57],[5.18,4.17,1.51,.83],[-4.37,4.99,1.78,1.21]]:
-      [[-3.14,-1.58,.84,1.29],[2.94,-.91,.62,.71],[-5.82,-4.15,1.61,2.68],
+      [[-3.48,-2.02,.94,1.11],[3.19,-1.22,.62,.61],[-5.82,-4.15,1.61,2.68],
        [4.65,-4.18,1.53,2.54],[5.82,2.62,1.48,1.75],[-4.62,4.83,1.87,2.2]];
     for(const row of banks)mesa(...row);
   }
   if(!ice&&!lava){
-    for(const row of [[-2.26,.53,.27],[2.13,-.25,.29],[-2.48,-1.04,.4]])thorn(...row);
-    for(let i=0;i<(dune?5:9);i++){
+    for(const row of [[2.43,-.47,.31],[-2.73,-1.08,.34]])thorn(...row);
+    for(let i=0;i<(dune?4:6);i++){
       const a=i*2.4,d=i%2?R(3.1,4.48):R(5.49,7.15);thorn(cos(a)*d,sin(a)*d,R(.2,.47));
     }
   }
-  for(const [x,z,scale] of [[-2.22,.41,.27],[-2.11,-.62,.34],[2.22,-.51,.39],[2.46,1.08,.24]])
-    scatter(x,z,scale,dune?3:7);
+  for(const [x,z,scale] of [[-2.56,-.62,.34],[2.55,-.76,.39],[2.64,.62,.21]])
+    scatter(x,z,scale,dune?3:4);
   function finish(b,label,material,shadow=true){
     if(!b.i.length)return;
     const g=new Ce();

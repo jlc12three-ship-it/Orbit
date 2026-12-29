@@ -872,19 +872,25 @@ async function runCandidateUpgrade(root) {
         }
         const caustic = document.getElementById('caustics197');
         if (document.getElementById('asset24-caustic')) throw Error('Obsolete caustic atlas still mounted');
-        const photo = await window.orbitEmbeddedAssets.readTexture(document.querySelector('script[data-orbit-asset][id^="ph-"]').id);
+        const photo = document.querySelector('script[data-native21][id$="_Diffuse"]').id;
         const texture = new Image();
         texture.src = forest.diff;
         await texture.decode();
-        const photoTexture = new Image();
-        photoTexture.src = 'data:image/webp;base64,' + photo;
-        await photoTexture.decode();
+        const widths = [];
+        for (const [suffix,size] of [['-1024',1024],['-2048',2048],['',4096]]) {
+          const photoTexture = new Image();
+          photoTexture.src = new URL('assets/'+photo+suffix+'.webp',location.href).href;
+          await photoTexture.decode();
+          if (photoTexture.naturalHeight !== size) throw Error('Incorrect scene photo height');
+          widths.push(photoTexture.naturalWidth);
+        }
         return {
           forest: texture.naturalWidth, wood: index.length,
-          caustic: caustic.type, photo: photo.length,
+          caustic: caustic.type, widths,
         };
       });
-      assert(assetSizes.forest > 0 && assetSizes.wood > 0 && assetSizes.caustic === 'range' && assetSizes.photo > 128 * 1024);
+      assert(assetSizes.forest > 0 && assetSizes.wood > 0 && assetSizes.caustic === 'range');
+      assert.deepEqual(assetSizes.widths,[1024,2048,4096]);
       console.log('Verified lazy asset delivery, decoded scene textures and loaded the Forest environment.');
       const sceneryErrors = [];
       viewer.on('pageerror', error => sceneryErrors.push(error.message));
@@ -935,8 +941,7 @@ async function runCandidateUpgrade(root) {
         const maps = ['bark','forest','stone','wood','grass','snow','coast','red','basalt','mud','path','sand'];
         for (const name of maps) {
           const image = new Image();
-          const payload = await window.orbitEmbeddedAssets.readTexture('tile15_' + name + '_Diffuse');
-          image.src = 'data:image/jpeg;base64,' + payload;
+          image.src = new URL('assets/tile15_'+name+'_Diffuse.jpg',location.href).href;
           await image.decode();
           if (image.naturalWidth !== 1024 || image.naturalHeight !== 1024)
             throw Error('Unexpected packaged map resolution for ' + name);

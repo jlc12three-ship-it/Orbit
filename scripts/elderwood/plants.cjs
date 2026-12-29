@@ -38,7 +38,7 @@ function plants15(api){
   // Asymmetric fruiting bodies. The youngest have taller caps and a narrower rim.
   function amanita(x,z,h,R,age,orange){
     const y=ground(x,z)-.012,a=rng(0,TAU),sx=cos(a)*h*.16,sz=sin(a)*h*.16;
-    const X=x+sx,Z=z+sz,Y=y+h,N=R>.08?24:16,L=R*(1.02-.55*age);
+    const X=x+sx,Z=z+sz,Y=y+h,N=R>.1?20:14,L=R*(1.02-.55*age);
     const tiltX=rng(-.23,.20),tiltZ=rng(-.16,.1),cream=[.90,.72,.42],red=orange?[.92,.22,.014]:[.76,.044,.012];
     let prev;
     const rings=[[0,.35,.09],[.12,.37,.32],[.29,.27,.62],[.59,.18,.84],[.68,.18,.85],[.63,.32,.88],[.75,.21,.97],[.91,.16,.43],[1.07,.19,.31]];
@@ -85,7 +85,7 @@ function plants15(api){
       for(let i=4;i<cap.length;i++)if(r>=cap[i][0]){low=cap[i-1];high=cap[i];break;}
       return surface(u,v,low[1]+(high[1]-low[1])*(r-low[0])/(high[0]-low[0]));
     }
-    const dots=R>.08?26:14;
+    const dots=R>.1?21:11;
     for(let j=0;j<dots;j++){
       const phi=j*gold+a+rng(-.21,.21),r=.883*sqrt((j+.24)/dots),u=r*cos(phi),v=r*sin(phi),s=rng(.030,.076);
       const ctr=skin(u,v),top=pt(ctr[0],ctr[1]+s*.46*R,ctr[2],[1,.88,.68],u,1,v);
@@ -101,9 +101,9 @@ function plants15(api){
   }
   // Keep the warm mushroom caps on one bank. Only Fairy has a second troop.
   if(!meadow){
-    amanita(-1.79,.58,.21,.122,.89,false);
-    amanita(-1.61,.687,.138,.087,.58,false);
-    amanita(-1.755,.764,.107,.065,.22,true);
+    amanita(-1.98,.52,.22,.127,.89,false);
+    amanita(-1.79,.627,.138,.087,.58,false);
+    amanita(-1.935,.704,.107,.065,.22,true);
     if(fairy){
       amanita(1.82,-.28,.268,.148,.93,true);
       amanita(2.005,-.11,.189,.089,.38,true);
@@ -217,13 +217,13 @@ function plants15(api){
     }
   }
   if(meadow){
-    oxeyes(-1.93,.47,7,.35,.387);
-    oxeyes(-2.28,-.47,4,.19,.33);
-    oxeyes(1.73,.93,5,.25,.29);
-    flowers(2.11,-.41,3,.17,.405,false);
+    oxeyes(-1.96,.47,7,.42,.424);
+    oxeyes(-2.28,-.47,4,.26,.375);
+    oxeyes(1.91,.74,4,.23,.315);
+    flowers(2.05,-.41,3,.22,.46,false);
   }else{
-    flowers(fairy?1.77:2.07,.54,fairy?5:3,.21,fairy?.4:.324,fairy);
-    if(fairy)flowers(-2.14,-.62,3,.178,.348,false);
+    flowers(fairy?1.93:2.07,.54,fairy?4:3,.225,fairy?.4:.324,fairy);
+    if(fairy)flowers(-2.14,-.62,2,.178,.348,false);
   }
   function clover(x,z,num,span){
     for(let j=0;j<num;j++){
@@ -245,11 +245,11 @@ function plants15(api){
       counts.clover++;
     }
   }
-  for(const [x,z] of [[-1.61,.82],[-1.94,.26],[1.66,.39],[1.79,.79]])
-    clover(x,z,meadow?11:8,.173);
+  for(const [x,z] of [[-1.77,.82],[-1.94,.26],[1.85,.39],[1.98,.79]])
+    clover(x,z,meadow?8:6,.173);
   function fern(x,z,scale){
     const y=ground(x,z)-.015;
-    for(let i=0;i<7;i++){
+    for(let i=0;i<6;i++){
       const a=i*gold+rng(-.32,.32),u=cos(a),v=sin(a),l=scale*rng(.66,1.18),h=l*rng(.52,.91);
       const tone=mix([.033,.135,.044],[.19,.377,.035],rand());
       let last;
@@ -275,8 +275,8 @@ function plants15(api){
     fern(2.36,.146,.449);
     if(fairy)fern(-2.06,1.09,.367);
   }
-  for(let i=0;i<(meadow?6:14);i++){
-    let x=(i%2?1:-1)*rng(1.51,2.36),z=rng(-.42,1.03);
+  for(let i=0;i<(meadow?4:9);i++){
+    let x=(i%2?1:-1)*rng(1.69,2.36),z=rng(-.42,.94);
     const hue=mix([.076,.166,.018],[.29,.36,.037],rand());
     for(let j=0;j<9;j++){
       const a=gold*j+rand(),u=cos(a),v=sin(a),d=rng(.01,.094);

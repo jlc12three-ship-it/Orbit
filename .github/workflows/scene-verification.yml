@@ -1,13 +1,13 @@
-name: Orbit 0.36.73 single session scene verification
+name: Orbit 0.36.74 single session scene verification
 on:
   push:
-    branches: [codex/scene-session-20]
+    branches: [codex/scene-review-21]
 permissions:
   contents: read
 jobs:
   scenes:
     runs-on: windows-latest
-    timeout-minutes: 17
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -16,5 +16,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright-core
+      - run: npm test
       - run: node scripts/prepare-renderer.cjs
       - run: node scripts/verify-scenes18.cjs

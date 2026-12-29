@@ -46,7 +46,9 @@ function scenePhotoStream13(read, decode, create) {
   // superseded sets. Re-check scene ownership before allocating a bitmap.
   let active = 0;
   const pending = [];
-  const acquire = () => active < 2 ? (++active, Promise.resolve()) :
+  // Reserve the slot before the file read as well as the decode, so a
+  // superseded set never leaves large unconsumed strings in the queue.
+  const acquire = () => active < 2 ? (++active, null) :
     new Promise(resolve => pending.push(resolve));
   function release(){
     if (pending.length) pending.shift()();
@@ -73,11 +75,12 @@ function scenePhotoStream13(read, decode, create) {
     const current = () => entries.get(key) === entry;
     entry.request = Promise.resolve().then(async () => {
       if (!current()) return null;
-      const payload = await read(key);
-      if (!current()) return null;
-      await acquire();
+      const wait = acquire();
+      if (wait) await wait;
       let image;
       try {
+        if (!current()) return null;
+        const payload = await read(key);
         if (!current()) return null;
         image = await decode(payload);
       } finally { release(); }

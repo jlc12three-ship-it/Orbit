@@ -44,11 +44,14 @@ function oak15(api) {
       for(let i=0;i<=n;i++){
         const a=i*tau/n,ang=a+phase+.14*sin(arc*1.4)+arc*.12;
         const ridge=n<8?0:.62*sin(5*ang+arc*.64)+.33*cos(9*ang+arc*1.32)+.27*sin(14*ang-arc*1.4);
-        const radial=add(mul(side,cos(a)),across,sin(a)),radius=p[3]*(1+ridge*.109);
-        const q=add(p,radial,radius);
-        const moss=n<8?0:min(1,max(0,.18+radial[1]+.43*cos(10*q[0]+5*q[2]+2*q[1])+.28*sin(13*q[1]+q[0])-.16*arc));
-        const gain=(.93+.32*ridge)*min(1,max(.29,.42+(q[1]-Y)*2.5));
-        wood.p.push(...q);wood.uv.push(u0+span*i/n,v0+arc*.64);
+        // Write directly into the batch. A full crown has thousands of
+        // ring points and does not need temporary vectors for each one.
+        const u=cos(a),v=sin(a),radius=p[3]*(1+ridge*.109);
+        const ny=side[1]*u+across[1]*v;
+        const x=p[0]+radius*(side[0]*u+across[0]*v),y=p[1]+radius*ny,z=p[2]+radius*(side[2]*u+across[2]*v);
+        const moss=n<8?0:min(1,max(0,.18+ny+.43*cos(10*x+5*z+2*y)+.28*sin(13*y+x)-.16*arc));
+        const gain=(.93+.32*ridge)*min(1,max(.29,.42+(y-Y)*2.5));
+        wood.p.push(x,y,z);wood.uv.push(u0+span*i/n,v0+arc*.64);
         wood.c.push(gain*(1.17-.34*moss),gain*(1.02+.67*moss),gain*(.86-.29*moss));
         const k=start+i;
         if(j&&i<n)wood.i.push(k-n-1,k-n,k,k-n,k+1,k);
@@ -58,31 +61,39 @@ function oak15(api) {
   // Each crown spray has individually folded leaves in a spiral around the
   // living twig. Stiffer midribs lead into soft tips with a different wind phase.
   function blade(p,a,len,lift,tone){
-    const along=[cos(a),lift,sin(a)],across=[-sin(a),R(-.53,.53),cos(a)];
+    const u=cos(a),v=sin(a),roll=R(-.53,.53);
     const base=leaves.w.length,wide=(marsh?R(.16,.23):R(.24,.36))*len;
     function point(t,s,y,k){
-      const q=add(add(p,along,t*len),across,s*wide);
-      leaves.p.push(q[0],q[1]+y*len,q[2]);leaves.c.push(...mul(tone,k));leaves.w.push(len*t);
+      const l=t*len,w=s*wide;
+      leaves.p.push(p[0]+u*l-v*w,p[1]+lift*l+roll*w+y*len,p[2]+v*l+u*w);
+      leaves.c.push(tone[0]*k,tone[1]*k,tone[2]*k);leaves.w.push(l);
     }
-    point(0,0,0,.31);point(.4,-.86,.12,.84);point(.65,-1,.12,1.1);
-    point(1,0,-.04,1.32);point(.72,.94,.1,1.05);point(.36,.82,.09,.7);
+    // Keep the fold and silhouette on high sprays with a four-face blade.
+    // Low branches retain their rounded shoulders for close inspection.
+    const high=p[1]>2.85||marsh,N=high?4:6;
+    point(0,0,0,.31);
+    if(high)point(.54,-1.12,.12,.94);
+    else{point(.4,-.86,.12,.84);point(.65,-1,.12,1.1);}
+    point(1,0,-.04,1.32);
+    if(high)point(.57,1.07,.1,.92);
+    else{point(.72,.94,.1,1.05);point(.36,.82,.09,.7);}
     point(.55,0,.18,.87);
-    for(let i=0;i<6;i++)leaves.i.push(base+6,base+i,base+(i+1)%6);
+    for(let i=0;i<N;i++)leaves.i.push(base+N,base+i,base+(i+1)%N);
     count++;
   }
   function spray(p,axis,size,tone){
     const tip=add(p,axis,size),mid=add(mix(p,tip,.5),up,.13*size);
-    limb([[...p,.019*size],[...mid,.012*size],[...tip,.002*size]],4,1);
-    const phase=R(0,tau),leafCount=marsh?6:8;
+    limb([[...p,.019*size],[...mid,.012*size],[...tip,.002*size]],3,1);
+    const phase=R(0,tau),leafCount=marsh?6:7;
     for(let k=0;k<leafCount;k++){
       const u=(k+.5)/leafCount,base=u<.5?mix(p,mid,u*2):mix(mid,tip,2*u-1);
-      blade(base,phase+2.4*k+R(-.26,.26),R(.105,.183),R(-.73,marsh?-.14:.41),mul(tone,R(.84,1.17)*(.7+.4*u)));
+      blade(base,phase+2.4*k+R(-.26,.26),R(.119,.207),R(-.73,marsh?-.14:.41),mul(tone,R(.84,1.17)*(.7+.4*u)));
     }
   }
-  function crown(p,yaw,reach,slope,fan=5){
+  function crown(p,yaw,reach,slope,fan=p[1]>2.85?4:5){
     const end=add(p,[cos(yaw),slope,sin(yaw)],reach);
     const knee=add(mix(p,end,.54),[.12,.095,.1],reach);
-    limb([[...p,.057*reach],[...knee,.029*reach],[...end,.008*reach]],6,2);
+    limb([[...p,.057*reach],[...knee,.029*reach],[...end,.008*reach]],5,1);
     const gold=pow(rand(),2.6);
     const colour=marsh?mix([.06,.12,.054],[.2,.21,.063],gold)
       :fairy?mix([.065,.237,.118],[.43,.347,.089],gold)
@@ -109,8 +120,8 @@ function oak15(api) {
     }
     const p=foot(.54,-.07,.035,.099);
     limb([at(.215*cos(a),R(.44,.84),.215*sin(a),.154),foot(.31,.08,.195,.185),p,
-      foot(.79,.075,.011,.065),foot(.98,.11,-.035,.036),foot(1.13,.14,-.12,.006)],12,2);
-    limb([p,foot(.64,-.2,.02,.054),foot(.86,-.32,-.02,.031),foot(.94,-.41,-.087,.007)],8,2);
+      foot(.79,.075,.011,.065),foot(.98,.11,-.035,.036),foot(1.13,.14,-.12,.006)],10,2);
+    limb([p,foot(.64,-.2,.02,.054),foot(.86,-.32,-.02,.031),foot(.94,-.41,-.087,.007)],6,1);
   }
   function arm(path,n=14,steps=3){
     const pts=path.map(t=>at(...t));limb(pts,n,steps);return pts;

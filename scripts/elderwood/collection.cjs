@@ -28,6 +28,10 @@ function amber15(){return sceneTier13()==='cinematic'&&!!Qt('amber15')?.checked;
 let tiles18;
 function tileRead15(key,field){
   tiles18??=tileReader18(async id=>{
+    if(document.documentElement.hasAttribute('data-tiles21')){
+      if(!/^tile15_[a-z]+_(?:Diffuse|nor_gl|arm)$/.test(id))throw Error('Unexpected surface tile');
+      return sceneImage(sceneURL21(id+'.jpg'),'Surface '+id);
+    }
     const bytes=await sceneDeadline(()=>window.orbitEmbeddedAssets.readTexture(id),'Surface read');
     return sceneImage('data:image/jpeg;base64,'+bytes,'Surface '+id);
   });
@@ -75,6 +79,15 @@ function clearAssets15(){
   for(const tex of state.textures)tex.dispose();
   state.textures.clear();
 }
+// Keep the original layer indices and seeds, even when a lower density
+// means that only some layers are present. Moving within a band is free.
+function layerMask21(layers,density,flags){
+  let mask=0;
+  for(let i=0;i<layers.length;i++){
+    if(density>=i*18+1 && flags[layers[i]+'15On']!==false)mask|=1<<i;
+  }
+  return mask;
+}
 function syncAssets15(visible){
   const name=setName123,status=Qt('envStatus122').dataset;
   const detail=detail15(),density=+(Qt('density180')?.value??100);
@@ -83,14 +96,14 @@ function syncAssets15(visible){
     if(status.assetPhase15!=='off'){status.assetPhase15='off';delete status.assets15;}
     return;
   }
-  const key=[name,detail,Qt('seed13').value,Qt('land135').value,Qt('rise135').value].join('/');
+  const layers=plan15(name),mask=layerMask21(layers,density,window);
+  const key=[name,detail,mask,Qt('seed13').value,Qt('land135').value,Qt('rise135').value].join('/');
   if(key!==bundle15?.key){
     clearAssets15();
-    const layers=plan15(name);
     if(!layers.length)return;
     const root=new ri();
     root.rotation.y=17*Math.PI/180;
-    const state=bundle15={root,key,textures:new Set(),layers:[],stats:{}};
+    const state=bundle15={root,key,textures:new Set(),stats:{}};
     status.assetPhase15='loading';
     set123.add(root);
     const jobs=[],maps={},ct=Math.cos(root.rotation.y),st=Math.sin(root.rotation.y);
@@ -119,6 +132,7 @@ function syncAssets15(visible){
       }});
     }
     for(const [i,layer] of layers.entries()){
+      if(!(mask&(1<<i)))continue;
       const group=new ri();root.add(group);
       let seed=(Number(Qt('seed13').value)*48611+layer.charCodeAt(0)*541+layer.length*131)>>>0;
       const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -134,7 +148,6 @@ function syncAssets15(visible){
           if(layer!=='floor'&&layer!=='plants')sightMaterial15(mat);
         }
       });
-      state.layers.push({layer,group,threshold:i*18+1});
     }
     root.visible=false;
     status.assets15=JSON.stringify(state.stats);
@@ -150,8 +163,5 @@ function syncAssets15(visible){
     });
   }
   extent15.value=pi.visible?Math.min(1.2,(pi.geometry.boundingSphere?.radius||1)*pi.scale.x*.88):0;
-  for(const part of bundle15.layers){
-    part.group.visible=density>=part.threshold&&window[({oak:'oak15On',floor:'floor15On',plants:'plants15On',ruin:'ruin15On'})[part.layer]||part.layer+'15On']!==false;
-  }
 }
-if (typeof module !== 'undefined') module.exports={plan15,groundTiles15,tileChoice15};
+if (typeof module !== 'undefined') module.exports={plan15,groundTiles15,tileChoice15,layerMask21};

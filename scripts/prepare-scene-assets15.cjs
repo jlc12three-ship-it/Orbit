@@ -33,7 +33,12 @@ module.exports=function prepareAssets15(input){
       }
       const image = await sceneImage('data:image/webp;base64,'+data,'Terrain detail decode');`);
   edit("const detail=enabled&&tier==='cinematic'&&photoMaps?.length>=3&&photoMaps[0]===material.map\n      ?terrainDetailMaps13[name]:undefined;",
-    "const detail=enabled&&photoMaps?.length>=3&&photoMaps[0]===material.map ? tileChoice15(name,detail15(),tier):undefined;");
+    `// The 1k detail tiles are independent of the primary maps. Start the
+    // bounded secondary stream in parallel, even before the first photo binds.
+    // The terrain shader remains disabled until its primary maps are valid.
+    const detail=tier!=='performance' && Qt('ground').checked && name===setName123 &&
+      !name.startsWith('Studio') && !forestFastPreview()
+      ? tileChoice15(name,detail15(),tier):undefined;`);
   edit("params.detailEnergy13.value=detail==='sand_01'?.34:1;","params.detailEnergy13.value=detail==='sand_01'?.34:detail==='new_coast'?.66:detail==='new_basalt'?.73:detail==='new_stone'?.71:1;");
   edit('<div id="scene134">',`<div id="scene134"><div id="collection15">
   <label id="amberRow15" hidden><input type="checkbox" id="amber15" checked> Amber Clearing</label></div>`);

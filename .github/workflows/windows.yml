@@ -1,7 +1,7 @@
-name: Orbit 0.36.73 Windows validation and desktop release
+name: Orbit 0.36.74 Windows validation and desktop release
 on:
   push:
-    branches: [codex/scene-memory-20]
+    branches: [codex/scene-release-21]
 permissions:
   contents: read
 concurrency:
@@ -19,7 +19,7 @@ jobs:
           node-version: '22'
       - name: Verify release version and publisher
         run: |
-          node -e "const p=require('./package.json'), a=require('node:assert/strict'); a.equal(p.version,'0.36.73'); a.equal(p.build.publish.provider,'github'); a.equal(p.build.publish.owner+'/'+p.build.publish.repo,process.env.GITHUB_REPOSITORY)"
+          node -e "const p=require('./package.json'), a=require('node:assert/strict'); a.equal(p.version,'0.36.74'); a.equal(p.build.publish.provider,'github'); a.equal(p.build.publish.owner+'/'+p.build.publish.repo,process.env.GITHUB_REPOSITORY)"
       - run: npm test
       - run: node --check main.cjs
       - run: node --check preload.cjs
@@ -37,9 +37,10 @@ jobs:
       - run: node scripts/windows-upgrade.cjs
   windows-release-candidate:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     outputs:
       checksums: ${{ steps.seal.outputs.checksums }}
+      archive_sha256: ${{ steps.seal.outputs.archive_sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,24 +65,46 @@ jobs:
       - run: npm run dist
       - name: Verify the packaged viewer entry point
         run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'viewer-runtime.js')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
-      - name: Record the exact installer, blockmap and updater feed before testing
-        id: seal
-        shell: pwsh
+      - name: Record the installer, blockmap and feed before testing
+        shell: python
         run: |
-          $hashes = @{}
-          foreach ($name in 'Orbit-Setup-0.36.73.exe','Orbit-Setup-0.36.73.exe.blockmap','latest.yml') {
-            $hashes[$name] = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
-          }
-          "checksums=$($hashes | ConvertTo-Json -Compress)" >> $env:GITHUB_OUTPUT
+          import hashlib, json, pathlib
+          names = ['Orbit-Setup-0.36.74.exe', 'Orbit-Setup-0.36.74.exe.blockmap', 'latest.yml']
+          def digest(name):
+              with open(pathlib.Path('dist') / name, 'rb') as f:
+                  return hashlib.file_digest(f, 'sha256').hexdigest()
+          pathlib.Path('candidate-before.json').write_text(json.dumps({n: digest(n) for n in names}))
+      - run: node scripts/windows-upgrade.cjs --candidate
+      - name: Seal the validated release files in one archive
+        id: seal
+        shell: python
+        run: |
+          import hashlib, json, os, pathlib, zipfile
+          def digest(path):
+              with open(path, 'rb') as f:
+                  return hashlib.file_digest(f, 'sha256').hexdigest()
+          expected = json.loads(pathlib.Path('candidate-before.json').read_text())
+          names = ['Orbit-Setup-0.36.74.exe', 'Orbit-Setup-0.36.74.exe.blockmap', 'latest.yml']
+          assert set(expected) == set(names), 'Unexpected staged files'
+          for name in names:
+              assert digest(pathlib.Path('dist') / name) == expected[name], 'Candidate changed during Windows tests: ' + name
+          archive = pathlib.Path('tested-orbit.zip')
+          with zipfile.ZipFile(archive, 'w', zipfile.ZIP_STORED) as z:
+              for name in names:
+                  z.write(pathlib.Path('dist') / name, name)
+          with zipfile.ZipFile(archive) as z:
+              for name in names:
+                  with z.open(name) as f:
+                      assert hashlib.file_digest(f, 'sha256').hexdigest() == expected[name], 'Archive checksum mismatch: ' + name
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              out.write('checksums=' + json.dumps(expected, separators=(',', ':')) + '\n')
+              out.write('archive_sha256=' + digest(archive) + '\n')
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.73-Windows-candidate
-          path: |
-            dist/Orbit-Setup-0.36.73.exe
-            dist/Orbit-Setup-0.36.73.exe.blockmap
-            dist/latest.yml
+          name: Orbit-0.36.74-Windows-candidate
+          path: tested-orbit.zip
+          compression-level: 0
           if-no-files-found: error
-      - run: node scripts/windows-upgrade.cjs --candidate
   scene-checks:
     strategy:
       fail-fast: false
@@ -90,7 +113,7 @@ jobs:
     env:
       SCENE_GROUP: ${{ matrix.group }}
     runs-on: windows-latest
-    timeout-minutes: 17
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -103,7 +126,7 @@ jobs:
       - run: node scripts/verify-scenes20.cjs
   publish-desktop:
     needs: [test, windows-upgrade-test, windows-release-candidate, scene-checks]
-    if: success() && github.repository == 'jlc12three-ship-it/Orbit' && github.ref == 'refs/heads/codex/scene-memory-20'
+    if: success() && github.repository == 'jlc12three-ship-it/Orbit' && github.ref == 'refs/heads/codex/scene-release-21'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -111,7 +134,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Orbit-0.36.73-Windows-candidate
+          name: Orbit-0.36.74-Windows-candidate
           path: candidate
       - name: Verify the tested files, stage a draft and promote it to the desktop updater
         working-directory: candidate
@@ -120,11 +143,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TESTED_SHA256: ${{ needs.windows-release-candidate.outputs.checksums }}
+          TESTED_ARCHIVE_SHA256: ${{ needs.windows-release-candidate.outputs.archive_sha256 }}
         run: |
-          import base64, hashlib, json, os, pathlib, re, subprocess, time
+          import base64, hashlib, json, os, pathlib, re, subprocess, time, zipfile
           repo = os.environ['GH_REPO']
           sha = os.environ['GITHUB_SHA']
-          version, baseline = '0.36.73', 'v0.36.72'
+          version, baseline = '0.36.74', 'v0.36.72'
           tag, title = 'v' + version, 'Orbit ' + version
           exe = 'Orbit-Setup-' + version + '.exe'
           names = [exe, exe + '.blockmap', 'latest.yml']
@@ -137,6 +161,12 @@ jobs:
               with open(name,'rb') as f:
                   return hashlib.file_digest(f,algorithm).digest()
           expected = json.loads(os.environ['TESTED_SHA256'])
+          require(set(os.listdir()) == {'tested-orbit.zip'} and set(expected) == set(names), 'Unexpected candidate archive')
+          require(digest('tested-orbit.zip','sha256').hex() == os.environ['TESTED_ARCHIVE_SHA256'], 'Transport checksum mismatch')
+          with zipfile.ZipFile('tested-orbit.zip') as z:
+              require(sorted(z.namelist()) == sorted(names), 'Unexpected archive entries')
+              z.extractall('.')
+          os.unlink('tested-orbit.zip')
           require(set(os.listdir()) == set(names) == set(expected), 'Unexpected candidate contents')
           for name in names:
               require(os.path.getsize(name) > 0 and digest(name,'sha256').hex() == expected[name],
@@ -176,7 +206,7 @@ jobs:
 
           guard()
           subprocess.run(['gh','release','create',tag,*names,'--repo',repo,'--draft','--target',sha,
-                          '--title',title,'--notes','All 21 environments have clearer space for your model, with revised props and lighter geometry. Forest opens progressively. Ground texture decoding and sky reflections now use less memory when switching scenes.'],check=True)
+                          '--title',title,'--notes','All 21 environments have clearer space, revised props and lighter geometry. Standard and Performance now load smaller native textures. Cinematic retains the original 4K maps. Includes the progressive Forest and reflection improvements from the prior validation build.'],check=True)
           drafts = [r for r in releases() if r['tag_name'] == tag]
           require(len(drafts)==1, 'Expected one new draft')
           rid = drafts[0]['id']

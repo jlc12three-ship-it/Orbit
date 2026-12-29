@@ -52,7 +52,9 @@ function parseOrbitModel(buffer, isObj, signal, showStage) {
         const raw = data.geometry;
         const geometry = new Ce();
         for (const [name, attribute] of Object.entries(raw.attributes)) {
-          geometry.setAttribute(name, new le(attribute.array, attribute.itemSize));
+          // Worker transfer already gives this window sole ownership of the floats.
+          const Attribute = attribute.array instanceof Float32Array ? Oe : le;
+          geometry.setAttribute(name, new Attribute(attribute.array, attribute.itemSize));
         }
         geometry.boundingBox = new Vn(new N(...data.min), new N(...data.max));
         if (data.radius !== undefined) geometry.boundingSphere = new ai(new N(), data.radius);

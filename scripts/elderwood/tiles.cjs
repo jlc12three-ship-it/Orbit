@@ -8,7 +8,7 @@ function validTile15(file,data){
   return data.length>10000&&data.length<12000000&&data[0]===255&&data[1]===216&&
     createHash('sha256').update(data).digest('hex')===file.sha256;
 }
-async function installTiles15(dir,cache,records,assets){
+async function installTiles15(dir,cache,records,assets,native=false){
   await fs.mkdir(cache,{recursive:true});
   const work=[];
   for(const [name,pack] of Object.entries(records)){
@@ -39,8 +39,8 @@ async function installTiles15(dir,cache,records,assets){
           }
         }
       }
-      const dest=id+'.txt';
-      await fs.writeFile(path.join(dir,dest),bytes.toString('base64'));
+      const dest=id+(native?'.jpg':'.txt');
+      await fs.writeFile(path.join(dir,dest),native?bytes:bytes.toString('base64'));
       assets.add(dest);
     }
   };

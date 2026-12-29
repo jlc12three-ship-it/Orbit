@@ -75,7 +75,31 @@ function photoCanvas18(image, size) {
   return canvas;
 }
 
+// The native files use the same relative layout inside the Windows ASAR
+// and in an unpacked desktop app. Build output lives one level deeper in dev.
+function sceneURL21(file){
+  const base=location.pathname.includes('/renderer/generated/')?'../assets/':'assets/';
+  return new URL(base+file,location.href).href;
+}
+async function localPhoto21(id,limit){
+  if(!/^ph-[\w-]+$/.test(id))throw Error('Unexpected scene photo');
+  const url=suffix=>sceneURL21(id+suffix+'.webp');
+  const square = /_(Diffuse|nor_gl|arm)$/.test(id);
+  if(square && (limit===1024 || limit===2048)){
+    try{
+      const img=await sceneImage(url('-'+limit),'Scene tier photo');
+      if(img.naturalWidth===limit && img.naturalHeight===limit)return img;
+    }catch{
+      // An unavailable or corrupt working size must not break the scene.
+    }
+  }
+  const img=await sceneImage(url(''),'Original scene photo');
+  if(square && img.naturalWidth>limit)return photoCanvas18(img,limit)||img;
+  return img;
+}
+
 async function photoImage18(data) {
+  if (data?.localPhoto21) return localPhoto21(data.localPhoto21,data.limit);
   if (typeof data !== 'string') return data; // Already decoded snow tile.
   const bytes = sceneBytes13(data);
   const blob = new Blob([bytes], {type:'image/webp'});

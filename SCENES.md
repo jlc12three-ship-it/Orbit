@@ -56,7 +56,7 @@ Run `node --test`, then `node scripts/prepare-renderer.cjs`. The renderer build 
 
 ## Desktop delivery
 
-Publish completed Orbit updates to the stable Windows updater after validation. Keep individual test builds off the feed. Start the next update from the latest published tag so cumulative work remains intact. Advance the app version, validation branch, installer and release guard together. Test the upgrade from the current stable version, verify the candidate checksums, and publish the tested installer with its matching blockmap and latest.yml. Check the latest pointer and tag commit before reporting delivery. Leave download and restart under the user's control.
+Always deliver completed Orbit updates through the existing stable in-app Windows updater after validation. The installed application checks on opening, and the user chooses when to download and restart. Portable builds and manual ZIP downloads are optional previews, not the normal delivery path. Keep unvalidated builds off the feed. Start the next update from the latest published tag so cumulative work remains intact. Advance the app version, validation branch, installer and release guard together. Test the upgrade from the current stable version, verify the candidate checksums, and publish the tested installer with its matching blockmap and latest.yml. Check the latest pointer and tag commit before reporting delivery. Leave download and restart under the user's control.
 
 ## Scene review
 
@@ -87,3 +87,14 @@ The viewer and scene workspaces first show trunks, ferns and ground cover. The h
 Primary ground maps use at most two simultaneous bitmap decodes. Orbit releases temporary bitmaps after drawing them to the target size, frees the canvas when leaving a scene and skips queued work for replaced maps. Snow reuses the existing material tiles. The visible sky retains its 4096 × 2048 panorama. The separate image for lighting and reflections uses widths of 512, 1024 and 2048 pixels for Performance, Standard and Cinematic respectively. Texture timeouts count up to one second per timer tick so a slow graphics frame can finish without discarding pending texture callbacks. File reads have 12 seconds of responsive time. Image decodes share browser workers with the rest of the scene and have 45 seconds. Both have a 60-second wall-clock cap, checked when the renderer next services timers. These limits never delay a successful operation.
 
 The Windows checks open all 24 presets in four groups and check texture readiness before capturing a frame. A fifth group switches quality and rapidly changes presets. Each group runs in a disposable checkout because the diagnostic script instruments the generated viewer.
+
+## Scene review · 0.36.74
+
+- Clearer space around the model in the woodland, marsh and meadow scenes. There are six bare trees in Dead Forest and fewer overlapping clusters, thorns and branches.
+- The tavern tables and cups fit the stools. Smaller reef and cavern clusters, a windmill on Floating Isles, hand-built kelp and more subdued ground reflections give each setting a clearer silhouette. The centre of Lava Canyon has a darker crust.
+- Low scene density skips hidden geometry and its material work. A density change inside one visibility band keeps the existing extra scenery. Sky scenes skip the hidden terrain mesh and dome.
+- Primary ground photos are installed in three sizes. The 1K and 2K copies are generated at build time. The nine full-size material sets and two panoramas are byte-preserved. The 1K snow set is unchanged. A damaged working copy falls back to the original.
+- Ground photos, sky images and surface tiles load from local files. The desktop bridge still serves the other scene assets. At most two primary images can be in flight together, even while switching scenes. Detail tiles may load alongside them. A new scene discards obsolete results.
+- The optional human guide is constructed once on first use and the model loader can reuse floating-point arrays transferred by its worker.
+
+For a clean build use Node 22.12 or newer with npm install, then npm test and node scripts/prepare-renderer.cjs. The first build requires access to the pinned image sources. The generated photos and material tiles are bundled for offline viewing. The scene-release-21 workflow checks the actual Windows upgrade, verifies all scene groups, seals the tested installer, and publishes its matching blockmap and updater feed only after the checks pass.

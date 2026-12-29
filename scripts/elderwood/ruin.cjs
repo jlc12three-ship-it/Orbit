@@ -12,7 +12,9 @@ function ruin15(api){
   const jitter=d=>(2*r()-1)*d;
   // Let the woodland path end at a more distant, partially overgrown gate.
   const forest=api.name==='Forest',cx=forest?3.85:3.2,cz=forest?-2.43:-1.65;
-  const bounds=[api.ground(cx-1.08,cz-.29),api.ground(cx+1.08,cz+.29)];
+  const ca=cos(.286),sa=sin(.286);
+  const surface=(x,z)=>api.ground(cx+x*ca-z*sa,cz+x*sa+z*ca);
+  const bounds=[surface(-1.059,0),surface(1.059,0)];
   const baseY=max(...bounds,.01)-.025;
   const data=()=>({p:[],c:[],u:[],i:[]}), stone=data(),moss=data(),ivy=data();
   const pale=[1.1,1.02,.91], ash=[.76,.79,.73],shadow=[.25,.26,.225],gold=[1.28,1.02,.63];
@@ -21,13 +23,20 @@ function ruin15(api){
   // UV projection follows each facet's dominant plane, with the same texel size
   // on the vault, side faces and ledges. Never stretch one tile over a thin bevel.
   function face(dst,points,colour,scale=1.26,offset=0,falloff){
-    const n=cross(sub(points[1],points[0]),sub(points[2],points[0])).map(abs);
-    const edge=n[0]>max(n[1],n[2]),top=n[1]>max(n[0],n[2]);
+    // Ivy uses only vertex colour. Avoid generating unused UVs and
+    // temporary vectors for every tiny facet of the chipped stone.
+    let edge=false,top=false;
+    if(dst!==ivy){
+      const a=points[0],b=points[1],c=points[2];
+      const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],u=c[0]-a[0],v=c[1]-a[1],w=c[2]-a[2];
+      const nx=abs(y*w-z*v),ny=abs(z*u-x*w),nz=abs(x*v-y*u);
+      edge=nx>max(ny,nz);top=ny>max(nx,nz);
+    }
     const a=dst.p.length/3;
     for(let i=0;i<points.length;i++){
-      const p=points[i];
-      dst.p.push(...p);dst.c.push(...(falloff?mul(colour,falloff[i]):colour));
-      dst.u.push((edge?p[2]:p[0])*scale+offset,(top?p[2]:p[1])*scale+offset*.71);
+      const p=points[i],k=falloff?falloff[i]:1;
+      dst.p.push(p[0],p[1],p[2]);dst.c.push(colour[0]*k,colour[1]*k,colour[2]*k);
+      if(dst!==ivy)dst.u.push((edge?p[2]:p[0])*scale+offset,(top?p[2]:p[1])*scale+offset*.71);
       if(i>1)dst.i.push(a,a+i-1,a+i);
     }
   }
@@ -83,12 +92,12 @@ function ruin15(api){
       last=ring;
     }
   }
-  function turned(x,y,z,sections,c,n=9){
+  function turned(x,y,z,sections,c,n=7){
     winding(stone,sections.map(a=>[x,y+a[0],z]),sections.map(a=>a[1]),c,n,.035);
   }
   // Soft convex patches straddle the ledges, with small irregular hanging lobes.
   function turf(x,y,z,rx,rz,h){
-    const steps=9,top=[],skirt=[],bottom=[];
+    const steps=6,top=[],skirt=[],bottom=[];
     const c=mul([.93,1.02,.67],.61+.46*r()),tip=[x+rx*jitter(.23),y+h,z+rz*jitter(.2)];
     for(let i=0;i<steps;i++){
       const q=tau*i/steps,dx=rx*cos(q)*(1+jitter(.22)),dz=rz*sin(q)*(1+jitter(.21));
@@ -122,7 +131,8 @@ function ruin15(api){
   for(const side of [-1,1]){
     const x=side*1.059;
     // Footings sink below both uneven banks. Cap and base overhang the pier.
-    brick(x,-.45,.79,.555,.434,ash,.026);
+    const foot=min(-.45,...[-.39,.39].flatMap(dx=>[-.43,.43].map(z=>surface(x+dx,z)-baseY-.09)));
+    brick(x,foot,.79,.105-foot,.434,ash,.026);
     brick(x,.082,.738,.144,.398,chalk(),.029);
     brick(x,.207,.638,.096,.347,chalk());
     brick(x,.278,.597,.052,.305,pale,.012);
@@ -137,10 +147,8 @@ function ruin15(api){
         const X=x+j*.153,Z=f*(j?.271:.316),R=j?.057:.089;
         const bands=[[0,R*1.45],[.05,R*1.28],[.072,R*1.32],[.089,R]];
         turned(X,.305,Z,bands,pale);
-        for(let k=0;k<3;k++){
-          const y=.391+k*.294;
-          turned(X,y,Z,[[0,R*.92],[.008,R],[.282,R*.96],[.293,R*.88]],k===1?ash:chalk(),10);
-        }
+        // A single tapered shaft avoids six hidden end caps between courses.
+        turned(X,.391,Z,[[0,R*.92],[.018,R],[.44,R*.96],[.856,R],[.882,R*.88]],chalk(),j?7:9);
         turned(X,1.258,Z,[[0,R],[.024,R*1.15],[.046,R*.98],[.109,R*1.54],[.148,R*1.49]],pale);
       }
       for(let k=-2;k<=2;k++){
@@ -161,7 +169,6 @@ function ruin15(api){
       archRib(side,.062,z,.054,pale);
       archRib(side,.15,z,.024,ash);
       archRib(side,.343,z,.037,pale);
-      archRib(side,.39,z,.016,ash);
       archRib(side,.475,.319*f,.023,pale,0,side<0?.68:.27);
       if(side>0)archRib(side,.475,.319*f,.023,pale,.427,.984);
       // Alternating sunk lozenges cut into the face of the middle band.
@@ -170,7 +177,7 @@ function ruin15(api){
         if(side===-1&&j===7)continue;
         block([arc(side,t-.031,.246),arc(side,t,.177),arc(side,t+.03,.246),
                arc(side,t,.312)],.018,mul(ash,.48),.006,z);
-        if(j%2===0)block([arc(side,t-.018,.246),arc(side,t,.204),arc(side,t+.018,.246),
+        if(j%4===0)block([arc(side,t-.018,.246),arc(side,t,.204),arc(side,t+.018,.246),
                arc(side,t,.287)],.019,gold,.006,z+f*.018);
       }
     }
@@ -226,10 +233,9 @@ function ruin15(api){
       let X=x+side*.267+jitter(.013);
       brick(X,-.16+j*.257,.34-j*.024,.273,.281-j*.023,chalk(),.034,-.121*j);
     }
-    for(let j=0;j<6;j++){
+    for(let j=0;j<4;j++){
       const X=x+side*jitter(.35),Z=.38+r()*.47,h=.073+.16*r();
-      const xx=cx+X*.959-Z*.282,zz=cz+X*.282+Z*.959;
-      const y=api.ground(xx,zz)-baseY-.04;
+      const y=surface(X,Z)-baseY-.04;
       block([[X-h,y],[X+h*.78,y],[X+h*.63,y+h*.7],[X+h*.05,y+h],[X-h*.87,y+h*.7]],
         h*.54,chalk(),.022,Z);
       if(j%3===0)turf(X,y+h*.72,Z,h*.91,h*.62,.046);
@@ -292,13 +298,13 @@ function ruin15(api){
     leaves++;
   }
   function shoot(x,y,z,len,slope,back=false,size=1){
-    const N=max(3,Math.ceil(len/.081)),phase=r()*tau,points=[],radii=[];
+    const N=max(3,Math.ceil(len/.112)),phase=r()*tau,points=[],radii=[];
     for(let j=0;j<=N;j++){
       let t=j/N;
       const p=[x+slope*t+.031*sin(t*6.3+phase)+jitter(.008),y-t*len,z+(back?-1:1)*(.027*sin(phase+t*4.3)+jitter(.016))];
       points.push(p);radii.push((.012-.008*t)*size);
       for(let k=0;k<1+(r()<.29);k++){
-        const w=size*(.028+r()*.044)*(1-.39*t);
+        const w=size*(.039+r()*.049)*(1-.39*t);
         leaf(p,w,((j+k)%2?1:-1)*(.46+r()*.98),back);
       }
     }
@@ -306,11 +312,11 @@ function ruin15(api){
   }
   for(const f of [-1,1]){
     for(const side of [-1,1]){
-      for(let j=0;j<(side<0?(forest?6:4):2);j++){
+      for(let j=0;j<(side<0?(forest?4:3):2);j++){
         const t=.08+r()*.41,[x,y]=arc(side,t,.42);
         shoot(x,y,f*(.398+jitter(.024)),.32+pow(r(),2)*1.48,jitter(.27),f<0,.76+r()*.5);
       }
-      for(let i=0;i<(forest?4:2);i++){
+      for(let i=0;i<(forest?3:2);i++){
         let t=r()*.36+.58;
         if(side>0&&t>.81)continue;
         const [x,y]=arc(side,t,.453);
@@ -334,7 +340,7 @@ function ruin15(api){
     const geo=new Ce();
     geo.setAttribute('position',new Oe(new Float32Array(dst.p),3));
     geo.setAttribute('color',new Oe(new Float32Array(dst.c),3));
-    geo.setAttribute('uv',new Oe(new Float32Array(dst.u),2));
+    if(dst.u.length)geo.setAttribute('uv',new Oe(new Float32Array(dst.u),2));
     geo.setIndex(dst.i);geo.computeVertexNormals();geo.computeBoundingSphere();
     const mesh=new Qe(geo,material);
     mesh.name=name;mesh.receiveShadow=true;mesh.castShadow=shadow;
