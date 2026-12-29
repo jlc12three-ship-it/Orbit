@@ -1,0 +1,45 @@
+# Orbit infrastructure reset — audit and preservation
+29 December 2026 (AEST)
+
+## Status
+Feature development paused. This branch is isolated for the infrastructure reset; no application code or release has been changed. The local development environment failed to start, so this is a remote repository audit, not a fresh installation or execution test.
+
+## Verified baseline and checkpoint
+- Repository: jlc12three-ship-it/Orbit (public).
+- Latest stable GitHub release: v0.36.74; release tag resolves to 65ba9318eedc96d172e5482d1238d9ae8d7b976b.
+- Checkpoint: checkpoint/orbit-0.36.74-before-infrastructure-reset points to the same commit; keep unchanged. Preserve v0.36.74 and v0.36.72 release assets.
+- Default main branch points to da60b5faef0779de6aa593a2143f4982877e1e38 and has an older, much smaller source tree. Do not build from main or automatically merge the old tree over the released source.
+- GitHub release assets: Orbit-Setup-0.36.74.exe (367352940 bytes; SHA-256 951bc6fbc4258a5efaf8e9c7694e1fcafadc2b52b59b19a96f6fb553e777740c), matching latest.yml and installer blockmap. GitHub reports all uploaded. Direct binary download/hash were not independently repeated here.
+- Existing renderer, rigging, painting, animations, collections, scene tools and project format are out of scope for feature changes.
+
+## Existing architecture and dependencies
+Electron 35 (semver range), electron-builder 26.18.0, electron-updater 6.3.9 (semver range), sharp 0.35.6 (build-time). NSIS graphical installer has destination selection and file association registration for STL, OBJ and .orbit. Bundled renderer is generated from renderer/viewer.html and renderer/viewer-runtime.js plus extensive checked-in transforms. Build downloads the versioned renderer-assets-v1 bundle (GitHub digest matches manifest SHA-256, size 262673173 bytes) and checksum-pinned texture inputs, then packages generated renderer assets. No separate AI engine or model is declared in package.json; no separate mandatory runtime executable is evident in the inspected desktop entry points. Complete source and network/security inventory still pending. No package-lock.json is present in the release root; CI uses npm install, and version ranges permit dependency drift. Runtime provision and offline usability must be tested from a clean system rather than assumed.
+
+## Verified infrastructure findings
+1. main.cjs starts the viewer immediately if packaged renderer exists; launcher.html is a fallback, not the standard startup experience. Its fallback allows an arbitrary HTML selection rather than guided repair. The existing 640x430 launcher does not meet the premium 40/60 branded launcher brief.
+2. updates.cjs intentionally sets autoDownload and autoInstallOnAppQuit false; initial application startup checks for versions, but download and restart/install require user clicks. Maintain the viewer's pre-install recovery mechanism for manual updates; automatic startup updates must occur before a document is opened.
+3. Current installed-package detection requires Windows, packaged Electron, Uninstall Orbit.exe and resources/app-update.yml. Development and portable builds are intentionally update-disabled. Keep a safe explicit distinction; do not advertise portability as the primary installation route.
+4. The installer contains historical fixes for legacy NSIS uninstall failures in 0.36.1/0.36.2, and cross-volume TEMP staging. These are documented in build/installer.nsh; keep tested compatibility until replaced by a proven solution. Actual user installation failures and current install location not yet collected.
+5. GitHub NSIS feed has differential blockmaps. Prior CI exercised successful partial transfer and range-error full-download fallback; a scene-filled installer remains ~367 MB. Consider stable asset separation/caching only with evidence that it improves real patch size and does not undermine integrity or runtime loading.
+6. No dedicated persistent launcher diagnostics, explicit repair/rollback UI, or post-install health acknowledgement is evident in the desktop entry points. Current project recovery is distinct from binary rollback. Installer CI log reports code signing skipped because a certificate was not configured; release SHA hashes are not a substitute for Windows publisher signing. Do not embed private signing keys.
+7. Version and publishing workflow are hard-coded to the release branch/version/baseline. The published commit passed an integrity-checked draft promotion job, but maintain a single canonical source branch and reusable version-driven gated release process. Do not modify the public stable release before candidate tests pass.
+
+## User data preservation
+- Explicit .orbit project exports and original STL/OBJ files live at user-selected locations; do not move or delete them.
+- Electron app.getPath('userData') contains collection-folders.json and collection-thumbnails; preferences in renderer localStorage, project recovery copies in IndexedDB database orbit-projects/version 1, object store recovery (latest and previous). Preserve application name/appId, renderer origin/path semantics and existing data location. Typical Windows Electron profile uses a subdirectory of %APPDATA%; resolve the actual profile and install paths on Windows rather than assuming a folder name. Existing custom install path can be user-selected.
+- Before fresh uninstall, export active project to .orbit and back up the entire discovered Orbit userData profile as well as external project/model directories. Do not automatically uninstall the user's copy, reset data, or delete previous releases.
+- Inspect existing logs and actual Windows install/registry/userData paths once execution becomes available. No actual user machine files were accessed during this audit.
+
+## Previous release validation (verified historical CI, not new execution)
+GitHub Actions run 52446388915 at the release SHA completed successfully. All nine jobs passed: Node tests, Windows upgrade test, Windows release candidate, five scene verification groups and publish-desktop. Candidate log shows cross-volume install (D: install, C: temp), successful update/relaunch to 0.36.74, differential transfer 208347652/367352940 bytes, forced range failure and full-download fallback, recovery copy retained, file associations/cold and warm activation, scene loading, project recovery, collections, rig binding and paint/project round-trip checks. The release job verified the exact tested artifact hashes against the promoted release. This does not establish a new installer or automatic-startup update test.
+
+## Next steps and release gates
+1. Restore execution environment or use a suitable Windows CI candidate runner. Inspect full source, asset inventory, approved launcher screenshot, existing shared Oddworks launcher code, actual installer/user data layout, and dependency/build reproducibility. Keep checkpoint/ release tags intact.
+2. Build isolated branded startup launcher; show actual versions, destination, check/download/verify/install progress, safe offline launch, diagnostics/log opening, retry and repair. Preserve file association, queued file opening, single-instance behaviour, in-viewer update UI and project recovery. Avoid automatic interruption of unsaved work; startup update occurs before opening the viewer. Design a bounded startup fallback when feed is unavailable.
+3. Implement persistent redacted logging and crash handling, verified update state, failure recovery and rollback to an explicitly verified prior version; prevent repeated installations on restart. Cache/reuse stable assets safely. Do not claim rollback merely because a prior release is available.
+4. Pin dependencies and commit lockfile after validation, preserve bundled assets and NSIS cross-volume fixes, test graphical shortcuts, silent installer instrumentation, paths with spaces, clean install without developer tools, offline startup, interrupted/corrupt download, manual/automatic updates, rollback/repair, uninstall/reinstall and actual user data persistence. Update the existing regression suite to locate viewer after launcher startup rather than bypassing the launcher in production.
+5. Select a new version only after reviewing competing tags/releases; run Windows and product regression tests. Seal exact installer, blockmap and version-matched latest.yml; preserve last working releases and publish candidate to authorised Orbit GitHub updater only after passing required gates. Verify live asset accessibility, checksum and updater discovery.
+6. Handover one Windows Setup.exe only. State actual Windows tests and limits. Resume feature development after fresh-install validation.
+
+## Current limitations
+The scratch executor failed to initialise. This audit used the connected GitHub API and existing release/CI records. No complete local clone, asset binary examination, new build, Windows execution, actual user-machine inspection or new release has been performed. No new installation download should be supplied until the reset is implemented and verified.
