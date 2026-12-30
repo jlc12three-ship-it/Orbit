@@ -226,6 +226,16 @@ async function exerciseEditing(viewer) {
   });
   await viewer.getByText('Creature test fixture.obj', { exact: true }).waitFor();
   await viewer.getByRole('tab', { name: 'Pose & Animate' }).click();
+  const advancedFit = viewer.locator('[data-rig-advanced="fit"]');
+  assert.equal(await advancedFit.count(), 1);
+  assert.equal(await advancedFit.getAttribute('open'), null, 'Advanced fitting should start closed.');
+  assert.equal(await viewer.getByRole('button', { name: 'Auto Rig', exact: true }).isVisible(), true);
+  assert.equal(await viewer.locator('select[data-pose="engineMode"]').isVisible(), false);
+  assert.equal(await viewer.locator('[data-rig-advanced="motion"]').getAttribute('open'), null);
+  assert.equal(await viewer.locator('[data-rig-advanced="motion"] [data-action="motionSwap7"]').count(), 1);
+  assert.equal(await viewer.locator('[data-pose="clipDeck"] > [data-action="clipGLB"]').count(), 1);
+  await advancedFit.locator('summary').first().click();
+  assert.equal(await advancedFit.getAttribute('open'), '');
   const engine = viewer.locator('select[data-pose="engineMode"]');
   assert.equal(await engine.inputValue(), 'adaptive');
   assert.equal(await engine.locator('option:checked').textContent(), 'Adaptive 10');
@@ -249,6 +259,9 @@ async function exerciseEditing(viewer) {
     if (image.naturalWidth !== 48) throw Error('Snapshot depth preview did not load.');
   });
   await snapshots.getByRole('button', { name: 'Close', exact: true }).click();
+  await advancedFit.locator('summary').first().click();
+  assert.equal(await advancedFit.getAttribute('open'), null);
+  assert.equal(await viewer.locator('[data-action="snapshots"]').isVisible(), false);
   await viewer.getByRole('combobox', { name: 'Rig type' }).selectOption('creature');
   await viewer.getByRole('button', { name: 'Auto Idle', exact: true }).click();
   await viewer.getByRole('button', { name: 'Stop Idle', exact: true }).waitFor();
@@ -615,7 +628,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.72';
+  const baselineVersion = '0.36.74';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);

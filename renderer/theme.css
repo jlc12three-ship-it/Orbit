@@ -621,3 +621,40 @@ body:not([data-workspace="inspector"]) #overlapPanel { display: none; }
 }
 
 /* End desktop window palette and toolbar */
+
+/* Rigging: progressive disclosure; compact default, original controls retained. */
+#controlRail #panel details.posePanel.orbitRigCompact { margin-bottom: 9px !important; }
+#panel .orbitRigCompact .poseContent { gap: 6px; }
+#panel .orbitRigCompact .poseButtons:not(:has(> button:not([hidden]))) { display: none; }
+#panel .poseContent .orbitRigAdvanced {
+  min-width: 0;
+  margin: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--orbit-border, #375363);
+  border-radius: 7px;
+}
+#panel .poseContent .orbitRigAdvanced > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 0;
+  color: var(--orbit-text, #c8e6e2);
+}
+#panel .poseContent .orbitRigAdvanced[open],
+#panel .poseContent .orbitRigAdvancedBody { display: grid; gap: 7px; min-width: 0; }
+#panel .poseContent .orbitRigAdvanced:not([open]) > :not(summary) { display: none !important; }
+#panel .poseContent .orbitRigAdvanced[data-rig-advanced="motion"]:not(:has(.orbitRigAdvancedBody > [data-pose]:not([hidden]))) { display: none; }
+#panel .poseContent .orbitRigAdvanced > label:has(> select) {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+}
+#panel .poseContent .orbitRigAdvanced > label:has(> input[type=checkbox]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+#panel .poseContent .orbitRigAdvanced > label > select { margin: 0; }

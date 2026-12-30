@@ -101,6 +101,11 @@ function prepareViewerSource() {
     require('./prepare-scenes21.cjs'),
     require('./prepare-human21.cjs'),
   ]) html = prepare(html);
+  // The layout is the final renderer transform, after all rig engines add their controls.
+  const rigLayoutAnchor = 'const poseJointSelection=document.createElement(\'select\');';
+  if (html.split(rigLayoutAnchor).length !== 2) throw new Error('Rigging layout anchor changed');
+  const rigLayout = require('./simplify-rig-panels.cjs').toString();
+  html = html.replace(rigLayoutAnchor, () => '(' + rigLayout + ')(posePanel, meshPartsPanel);\n' + rigLayoutAnchor);
   const script = /<script>([\s\S]*?)<\/script>/.exec(html);
   if (!script || !script[1].startsWith('\n(()=>')) throw new Error('Could not find the prepared viewer runtime');
   html = html.replace(script[0], runtimeTag);
