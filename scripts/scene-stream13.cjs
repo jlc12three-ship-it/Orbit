@@ -85,8 +85,14 @@ function scenePhotoStream13(read, decode, create) {
         image = await decode(payload);
       } finally { release(); }
       if (!current()) { releaseCanvas(image); return null; }
-      entry.texture = create(image);
-      return entry.texture;
+      try {
+        entry.texture = create(image);
+        return entry.texture;
+      } catch (error) {
+        // A failed GPU upload must not retain the decoded canvas.
+        releaseCanvas(image);
+        throw error;
+      }
     }).catch(error => {
       if (!current()) return null;
       entries.delete(key);

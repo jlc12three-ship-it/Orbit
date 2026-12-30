@@ -103,3 +103,22 @@ test('desktop thumbnails are reused after restart and refreshed when a model cha
   await rm(source);
   await assert.rejects(collection.getThumbnail(file.id), { code: 'ENOENT' });
 });
+
+test('bounded metadata batches retain all models, sizes and cancellation semantics', async t => {
+  const temp = await mkdtemp(path.join(tmpdir(), 'orbit-batch-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const folder = path.join(temp, 'Models');
+  await mkdir(folder);
+  const names = Array.from({ length: 67 }, (_, i) => 'mesh-' + String(i).padStart(3, '0') + '.obj');
+  await Promise.all(names.map(name => writeFile(path.join(folder, name), 'v 0 0 0\nv 1 0 0\nf 1 2 3\n')));
+  const collection = createCollectionFolders(path.join(temp, 'prefs.json'), 1024);
+  const listing = await collection.choose(folder);
+  assert.deepEqual(listing.files.map(f => f.name).sort(), names);
+  assert(listing.files.every(f => f.size === 24));
+  const found = await collection.search('mesh-', '');
+  assert.deepEqual(found.files.map(f => f.name), listing.files.map(f => f.name));
+  const stale = collection.search('mesh-', '');
+  const current = collection.search('mesh-005', '');
+  assert.equal(await stale, null);
+  assert.deepEqual((await current).files.map(f => f.name), ['mesh-005.obj']);
+});

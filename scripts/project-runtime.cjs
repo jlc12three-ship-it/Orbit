@@ -66,6 +66,7 @@ async function readOrbitProject(project) {
     throw Error('Unsupported or damaged project.');
   }
   const modelEnd = 12 + length + data.modelBytes;
+  if (modelEnd > project.size) throw Error('Incomplete project data.');
   const model = new File([project.slice(12 + length, modelEnd)], data.name);
   const layers = [];
   let base;
@@ -150,13 +151,16 @@ function restoreProjectView(view) {
 }
 
 async function restoreOrbitProject(project) {
-  if (restoringProject) return;
+  if (restoringProject) throw Error('A project is already opening.');
   restoringProject = true;
+  const requestedRevision = Rh;
   try {
     const { data, model, layers, base } = await readOrbitProject(project);
+    if (requestedRevision !== Rh) throw Error('Project opening was replaced by another model.');
     const loading = Uh(model, data.vertices);
     const revision = Rh;
     if (!await loading) throw Error('The saved model could not open.');
+    if (revision !== Rh) throw Error('Project opening was replaced by another model.');
     if (data.rig) await openOrbitRig(new Blob([JSON.stringify(data.rig)]), true);
     else if (Array.isArray(data.meshParts) && data.meshParts.length) restoreOrbitMeshParts(data.meshParts);
     if (revision !== Rh) throw Error('Project opening was replaced by another model.');
@@ -176,7 +180,12 @@ function recoveryDatabase() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('orbit-projects', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('recovery');
-    request.onsuccess = () => resolve(request.result);
+    let blocked = false;
+    request.onblocked = () => { blocked = true; reject(Error('Recovery storage is blocked by another window.')); };
+    request.onsuccess = () => {
+      if (blocked) request.result.close();
+      else resolve(request.result);
+    };
     request.onerror = () => reject(request.error);
   });
 }
@@ -186,7 +195,14 @@ async function recoveryTransaction(mode, callback) {
   try {
     return await new Promise((resolve, reject) => {
       const transaction = database.transaction('recovery', mode);
-      const request = callback(transaction.objectStore('recovery'));
+      let request;
+      try {
+        request = callback(transaction.objectStore('recovery'));
+      } catch (error) {
+        try { transaction.abort(); } catch {}
+        reject(error);
+        return;
+      }
       transaction.oncomplete = () => resolve(request.result);
       transaction.onabort = () => reject(transaction.error || Error('Recovery storage could not complete.'));
     });

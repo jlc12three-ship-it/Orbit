@@ -26,3 +26,12 @@ test('overlap still measures degenerate reference edges', () => {
   edge.positions.set([0, 0, 0, 3, 0, 0, 3, 0, 0]);
   assert.deepEqual([...measure(mesh(), edge)], [1]);
 });
+
+test('overlap finds the closest translated face across many spatial partitions', () => {
+  const points = [];
+  for (let x = 0; x < 100; x++) points.push(x*3,0,.25,x*3+3,0,.25,x*3,3,.25);
+  const ref = { ...mesh(), positions: Float32Array.from(points) };
+  const primary = { ...ref, positions: Float32Array.from(points, (value, i) => i%3===2 ? 0 : value) };
+  assert.equal(measure(primary, ref).length, 100);
+  assert([...measure(primary, ref)].every(distance => distance === .25));
+});

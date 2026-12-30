@@ -92,7 +92,7 @@ function visitMeshPickingIndex(tree, ray, visitFace) {
 }
 
 function visitNearestMeshFaces(tree, point, visitFace) {
-  if (!tree.root) return;
+  if (!tree.root) return Infinity;
   const coordinates = [point.x, point.y, point.z];
   let best = Infinity;
   function distanceToBox(box) {
@@ -119,6 +119,7 @@ function visitNearestMeshFaces(tree, point, visitFace) {
     }
   }
   walk(tree.root, distanceToBox(tree.root.box));
+  return best;
 }
 
 if (typeof module !== 'undefined' && module.exports) {

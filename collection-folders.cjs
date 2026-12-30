@@ -1,13 +1,22 @@
 const { createHash, randomUUID } = require('node:crypto');
-const { lstat, mkdir, open, readdir, readFile, realpath, rename, rm, writeFile } = require('node:fs/promises');
+const { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } = require('node:fs/promises');
 const path = require('node:path');
+const { modelRevision, readStableFile } = require('./file-read.cjs');
 
 const thumbnailLimit = 512;
 const maxThumbnailLength = 384 * 1024;
 const previewVersion = 1;
 
-function modelRevision(info) {
-  return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(':');
+// Limit outstanding filesystem work, retaining directory order and cancellation.
+const metadataBatchSize = 16;
+
+async function mapMetadata(items, describe, current = () => true) {
+  const results = [];
+  for (let i = 0; i < items.length && current(); i += metadataBatchSize) {
+    const batch = await Promise.all(items.slice(i, i + metadataBatchSize).map(describe));
+    for (const result of batch) if (result) results.push(result);
+  }
+  return results;
 }
 
 function createCollectionFolders(settingsFile, maxModelBytes) {
@@ -42,10 +51,14 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
   }
 
   async function save(next) {
-    const temporary = settingsFile + '.tmp';
-    await writeFile(temporary, JSON.stringify(next));
-    await rename(temporary, settingsFile);
-    state = next;
+    const temporary = settingsFile + '.' + randomUUID() + '.tmp';
+    try {
+      await writeFile(temporary, JSON.stringify(next));
+      await rename(temporary, settingsFile);
+      state = next;
+    } finally {
+      await rm(temporary, { force: true });
+    }
   }
 
   function publicState() {
@@ -85,15 +98,15 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
     const directory = await resolveFolder(root, trail);
     const entries = await readdir(directory, { withFileTypes: true });
     const dirs = [];
-    const files = [];
+    const names = [];
     const models = new Map();
     for (const entry of entries) {
       if (!isSegment(entry.name)) continue;
       if (entry.isDirectory()) dirs.push(entry.name);
       if (!entry.isFile() || !/\.(stl|obj)$/i.test(entry.name)) continue;
-      const file = await describeModel(models, root, directory, entry.name);
-      if (file) files.push(file);
+      names.push(entry.name);
     }
+    const files = await mapMetadata(names, name => describeModel(models, root, directory, name));
     if (state.last?.root !== root || state.last.trail.join('/') !== trail.join('/')) {
       await save({ ...state, last: { root, trail } });
     }
@@ -139,6 +152,7 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
         continue;
       }
       const relativeFolder = path.relative(start, folder).split(path.sep).join('/');
+      const names = [];
       for (const entry of entries) {
         if (revision !== searchRevision) return null;
         if (!isSegment(entry.name)) continue;
@@ -146,9 +160,12 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
         if (!entry.isFile() || !entry.name.toLowerCase().includes(needle)) continue;
         const extension = /\.(stl|obj)$/i.exec(entry.name)?.[1].toUpperCase();
         if (!extension || (format && format !== extension)) continue;
-        const file = await describeModel(models, last.root, folder, entry.name);
-        if (file) matches.push({ ...file, relativeFolder });
+        names.push(entry.name);
       }
+      const files = await mapMetadata(names, name => describeModel(models, last.root, folder, name),
+        () => revision === searchRevision);
+      if (revision !== searchRevision) return null;
+      for (const file of files) matches.push({ ...file, relativeFolder });
     }
 
     if (revision !== searchRevision) return null;
@@ -171,20 +188,11 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
 
   async function readModel(id, forPreview = false) {
     const actual = await resolveModel(id);
-    const handle = await open(actual, 'r');
-    try {
-      const info = await handle.stat({ bigint: true });
-      if (!info.isFile() || info.size < 15 || info.size > maxModelBytes) throw Error('Invalid model size.');
-      const data = Buffer.allocUnsafe(Number(info.size));
-      const revision = modelRevision(info);
-      const { bytesRead } = await handle.read(data, 0, data.length, 0);
-      if (bytesRead !== data.length || revision !== modelRevision(await handle.stat({ bigint: true }))) {
-        throw Error('The model changed while it was being read.');
-      }
-      return forPreview ? { data, revision } : data;
-    } finally {
-      await handle.close();
-    }
+    const result = await readStableFile(actual, {
+      minimum: 15, maximum: maxModelBytes, invalidMessage: 'Invalid model size.',
+      changedMessage: 'The model changed while it was being read.',
+    });
+    return forPreview ? result : result.data;
   }
 
   async function getThumbnail(id) {
@@ -214,10 +222,11 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
       await mkdir(thumbnailDirectory, { recursive: true });
       if (!thumbnailIndexReady) {
         const files = (await readdir(thumbnailDirectory)).filter(name => /^[a-f0-9]{64}\.json$/.test(name));
-        const entries = await Promise.all(files.map(async name => {
+        const entries = await mapMetadata(files, async name => {
           const file = path.join(thumbnailDirectory, name);
-          return { file, modified: (await lstat(file)).mtimeMs };
-        }));
+          try { return { file, modified: (await lstat(file)).mtimeMs }; }
+          catch (error) { if (error.code !== 'ENOENT') throw error; return null; }
+        });
         entries.sort((a, b) => a.modified - b.modified);
         for (const entry of entries) thumbnailFiles.add(entry.file);
         thumbnailIndexReady = true;

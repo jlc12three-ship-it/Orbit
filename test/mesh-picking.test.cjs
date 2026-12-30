@@ -50,7 +50,7 @@ test('nearest-face picking prunes distant triangles without requiring a camera r
   const points = Array.from({ length: 3000 }, (_, i) => [Math.floor(i / 3) * 10, i % 3, 0]);
   const tree = buildMeshPickingIndex(attribute(points), null);
   let nearest = -1, tested = 0, best = Infinity;
-  visitNearestMeshFaces(tree, { x: 4011, y: 1, z: 3 }, face => {
+  const returned = visitNearestMeshFaces(tree, { x: 4011, y: 1, z: 3 }, face => {
     tested++;
     const distance = (face * 10 - 4011) ** 2 + 9;
     if (distance < best) {
@@ -60,5 +60,10 @@ test('nearest-face picking prunes distant triangles without requiring a camera r
     return best;
   });
   assert.equal(nearest, 401);
+  assert.equal(returned, 10);
   assert.ok(tested < 100);
+});
+
+test('nearest mesh traversal returns Infinity for an empty mesh', () => {
+  assert.equal(visitNearestMeshFaces(buildMeshPickingIndex(attribute([])), {x:0,y:0,z:0}, () => assert.fail()), Infinity);
 });

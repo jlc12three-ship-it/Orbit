@@ -1,7 +1,8 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell } = require('electron');
 const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
-const { open, readFile } = require('node:fs/promises');
+const { readFile } = require('node:fs/promises');
+const { readStableFile } = require('./file-read.cjs');
 const { createUpdates } = require('./updates.cjs');
 
 const launcherPath = path.join(__dirname, 'launcher.html');
@@ -189,19 +190,14 @@ handleOrbit('orbit-next-model', async () => {
   if (!file) return null;
   const name = path.basename(file);
   try {
-    const handle = await open(file, 'r');
-    try {
-      const info = await handle.stat();
-      if (!info.isFile()) throw new Error('The selected path is not a file.');
-      const { size } = info;
-      const project = /\.orbit$/i.test(name);
-      if (size < (project ? 12 : 15) || size > (project ? maxProjectBytes : maxModelBytes)) {
-        throw new Error(project ? 'Invalid project size (360 MB maximum).' : 'File must be between 15 bytes and 150 MB.');
-      }
-      return { name, project, data: await handle.readFile() };
-    } finally {
-      await handle.close();
-    }
+    const project = /\.orbit$/i.test(name);
+    const { data } = await readStableFile(file, {
+      minimum: project ? 12 : 15, maximum: project ? maxProjectBytes : maxModelBytes,
+      notFileMessage: 'The selected path is not a file.',
+      invalidMessage: project ? 'Invalid project size (360 MB maximum).' : 'File must be between 15 bytes and 150 MB.',
+      changedMessage: 'The file changed while it was being read.',
+    });
+    return { name, project, data };
   } catch (error) {
     return { error: `Could not open ${name}: ${error.message}` };
   }

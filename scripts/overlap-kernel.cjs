@@ -64,26 +64,15 @@ function measureOverlapSurfaces(primary, reference) {
     const x = (source[a] + source[b] + source[c]) / 3;
     const y = (source[a + 1] + source[b + 1] + source[c + 1]) / 3;
     const z = (source[a + 2] + source[b + 2] + source[c + 2]) / 3;
-    let best = Infinity;
-    function visit(node) {
-      const box = node.box;
-      const lower = Math.max(box[0] - x, x - box[3], 0) ** 2 +
-        Math.max(box[1] - y, y - box[4], 0) ** 2 + Math.max(box[2] - z, z - box[5], 0) ** 2;
-      if (lower >= best) return;
-      if (node.left) {
-        visit(node.left);
-        visit(node.right);
-        return;
-      }
-      for (let i = node.start; i < node.end; i++) {
-        const j = tree.faces[i] * 3;
-        const da = 3 * (targetIndices ? targetIndices[j] : j);
-        const db = 3 * (targetIndices ? targetIndices[j + 1] : j + 1);
-        const dc = 3 * (targetIndices ? targetIndices[j + 2] : j + 2);
-        best = Math.min(best, overlapTriangleDistance(x, y, z, target, da, db, dc));
-      }
-    }
-    visit(tree.root);
+    // Visit the nearer branch first to establish a tight distance bound.
+    // Reuse the same exact nearest-face traversal as mesh inspection.
+    const best = visitNearestMeshFaces(tree, { x, y, z }, face => {
+      const j = face * 3;
+      const da = 3 * (targetIndices ? targetIndices[j] : j);
+      const db = 3 * (targetIndices ? targetIndices[j + 1] : j + 1);
+      const dc = 3 * (targetIndices ? targetIndices[j + 2] : j + 2);
+      return overlapTriangleDistance(x, y, z, target, da, db, dc);
+    });
     distances[face] = Math.sqrt(best);
   }
   return distances;

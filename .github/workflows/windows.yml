@@ -1,7 +1,7 @@
-name: Orbit 0.36.75 Windows validation and desktop release
+name: Orbit 0.36.76 Windows validation and desktop release
 on:
   push:
-    branches: [codex/rigging-cleanup-22]
+    branches: [codex/maintenance-23]
 permissions:
   contents: read
 concurrency:
@@ -19,7 +19,7 @@ jobs:
           node-version: '22'
       - name: Verify release version and publisher
         run: |
-          node -e "const p=require('./package.json'), a=require('node:assert/strict'); a.equal(p.version,'0.36.75'); a.equal(p.build.publish.provider,'github'); a.equal(p.build.publish.owner+'/'+p.build.publish.repo,process.env.GITHUB_REPOSITORY)"
+          node -e "const p=require('./package.json'), a=require('node:assert/strict'); a.equal(p.version,'0.36.76'); a.equal(p.build.publish.provider,'github'); a.equal(p.build.publish.owner+'/'+p.build.publish.repo,process.env.GITHUB_REPOSITORY)"
       - run: npm test
       - run: node --check main.cjs
       - run: node --check preload.cjs
@@ -53,23 +53,23 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path release-baseline -Force | Out-Null
-          $installer = "release-baseline/Orbit-Setup-0.36.74.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.74/Orbit-Setup-0.36.74.exe" -OutFile $installer
-          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne "951bc6fbc4258a5efaf8e9c7694e1fcafadc2b52b59b19a96f6fb553e777740c") {
+          $installer = "release-baseline/Orbit-Setup-0.36.75.exe"
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.75/Orbit-Setup-0.36.75.exe" -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne "2acf2ce7a8c08037daa49ac217fa357c2309a0333b631e77445529f6295bfd85") {
             throw "Upgrade test installer checksum mismatch."
           }
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.74/Orbit-Setup-0.36.74.exe.blockmap" -OutFile "$installer.blockmap"
-          if ((Get-FileHash "$installer.blockmap" -Algorithm SHA256).Hash -ne "6628057c66c9b989a109a3748d788b87672040eedf90adbca5271284cc5eefd0") {
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.75/Orbit-Setup-0.36.75.exe.blockmap" -OutFile "$installer.blockmap"
+          if ((Get-FileHash "$installer.blockmap" -Algorithm SHA256).Hash -ne "b244d6504fbe75f239911ec9215576eca74e749add2ce90471dce03a9f3cb71b") {
             throw "Upgrade test blockmap checksum mismatch."
           }
       - run: npm run dist
       - name: Verify the packaged viewer entry point
-        run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'viewer-runtime.js')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
+        run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, 'file-read.cjs').size || !a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'viewer-runtime.js')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
       - name: Record the installer, blockmap and feed before testing
         shell: python
         run: |
           import hashlib, json, pathlib
-          names = ['Orbit-Setup-0.36.75.exe', 'Orbit-Setup-0.36.75.exe.blockmap', 'latest.yml']
+          names = ['Orbit-Setup-0.36.76.exe', 'Orbit-Setup-0.36.76.exe.blockmap', 'latest.yml']
           def digest(name):
               with open(pathlib.Path('dist') / name, 'rb') as f:
                   return hashlib.file_digest(f, 'sha256').hexdigest()
@@ -84,7 +84,7 @@ jobs:
               with open(path, 'rb') as f:
                   return hashlib.file_digest(f, 'sha256').hexdigest()
           expected = json.loads(pathlib.Path('candidate-before.json').read_text())
-          names = ['Orbit-Setup-0.36.75.exe', 'Orbit-Setup-0.36.75.exe.blockmap', 'latest.yml']
+          names = ['Orbit-Setup-0.36.76.exe', 'Orbit-Setup-0.36.76.exe.blockmap', 'latest.yml']
           assert set(expected) == set(names), 'Unexpected staged files'
           for name in names:
               assert digest(pathlib.Path('dist') / name) == expected[name], 'Candidate changed during Windows tests: ' + name
@@ -101,7 +101,7 @@ jobs:
               out.write('archive_sha256=' + digest(archive) + '\n')
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.75-Windows-candidate
+          name: Orbit-0.36.76-Windows-candidate
           path: tested-orbit.zip
           compression-level: 0
           if-no-files-found: error
@@ -126,7 +126,7 @@ jobs:
       - run: node scripts/verify-scenes20.cjs
   publish-desktop:
     needs: [test, windows-upgrade-test, windows-release-candidate, scene-checks]
-    if: success() && github.repository == 'jlc12three-ship-it/Orbit' && github.ref == 'refs/heads/codex/rigging-cleanup-22'
+    if: success() && github.repository == 'jlc12three-ship-it/Orbit' && github.ref == 'refs/heads/codex/maintenance-23'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -134,7 +134,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Orbit-0.36.75-Windows-candidate
+          name: Orbit-0.36.76-Windows-candidate
           path: candidate
       - name: Verify the tested files, stage a draft and promote it to the desktop updater
         working-directory: candidate
@@ -148,7 +148,7 @@ jobs:
           import base64, hashlib, json, os, pathlib, re, subprocess, time, zipfile
           repo = os.environ['GH_REPO']
           sha = os.environ['GITHUB_SHA']
-          version, baseline = '0.36.75', 'v0.36.74'
+          version, baseline = '0.36.76', 'v0.36.75'
           tag, title = 'v' + version, 'Orbit ' + version
           exe = 'Orbit-Setup-' + version + '.exe'
           names = [exe, exe + '.blockmap', 'latest.yml']
@@ -206,7 +206,7 @@ jobs:
 
           guard()
           subprocess.run(['gh','release','create',tag,*names,'--repo',repo,'--draft','--target',sha,
-                          '--title',title,'--notes','Simplified the Pose & Animate rigging panels. Legacy engine selection, scan tools, fitting overrides and detailed motion controls are collapsed into advanced sections. Core rigging, preview, playback and export remain accessible. Existing rig data and engine defaults are unchanged.'],check=True)
+                          '--title',title,'--notes','Performance and reliability maintenance: shared nearest-surface search, reduced creature weight allocations, bounded collection metadata reads, safer model and project loading, recovery transaction handling and GPU texture failure cleanup. Existing interface, project formats and rig defaults are unchanged. See docs/MAINTENANCE-0.36.76.md for benchmark methodology and results.'],check=True)
           drafts = [r for r in releases() if r['tag_name'] == tag]
           require(len(drafts)==1, 'Expected one new draft')
           rid = drafts[0]['id']

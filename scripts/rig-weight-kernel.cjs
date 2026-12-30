@@ -98,8 +98,11 @@ function computeRigWeights(input, onProgress) {
    for(const i of armJoints)distances[i]/=(1-headBias)**2;
   }
   if(tailJoints.length>=2){
-   const tailDistance=Math.min(...tailJoints.map(i=>distances[i]));
-   const bodyDistance=Math.min(...torsoJoints.map(i=>distances[i]));
+   // This is a per-vertex hot path. Avoid two short-lived arrays and
+   // argument spreads for every vertex without changing the weight formula.
+   let tailDistance=Infinity,bodyDistance=Infinity;
+   for(const i of tailJoints)tailDistance=Math.min(tailDistance,distances[i]);
+   for(const i of torsoJoints)bodyDistance=Math.min(bodyDistance,distances[i]);
    // Keep distant tail vertices on the tail chain and leave a blend at the root.
    const isolation=Math.max(0,Math.min(1,(Math.sqrt(bodyDistance)-Math.sqrt(tailDistance))/(span*.09)));
    if(isolation>0)for(const i of torsoJoints)distances[i]=isolation===1?Infinity:distances[i]/(1-isolation)**2;

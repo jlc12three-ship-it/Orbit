@@ -1,0 +1,70 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const vm = require('node:vm');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const raw = readFileSync(path.join(__dirname, '../scripts/project-runtime.cjs'), 'utf8');
+const source = raw.slice(0, raw.indexOf("document.addEventListener('DOMContentLoaded'"));
+function runtime(extra = {}) {
+  return vm.runInNewContext(source + '\n({ readOrbitProject, restoreOrbitProject, recoveryDatabase, recoveryTransaction, setRevision(value) { Rh = value; } });',
+    { Blob, File, TextEncoder, TextDecoder, ...extra });
+}
+function project(modelBytes, actualBytes = modelBytes) {
+  const manifest = JSON.stringify({ version: 1, name: 'model.obj', modelBytes, vertices: 3 });
+  const size = new ArrayBuffer(4);
+  new DataView(size).setUint32(0, manifest.length, true);
+  return new Blob(['ORBITP1\n', size, manifest, new Uint8Array(actualBytes)]);
+}
+test('truncated models are rejected before allocating paint layers', async () => {
+  await assert.rejects(runtime().readOrbitProject(project(50, 20)), /Incomplete project data/);
+  assert.equal((await runtime().readOrbitProject(project(50))).model.size, 50);
+});
+test('duplicate project opens reject instead of reporting a false success', async () => {
+  const api = runtime({ Rh: 1, Uh: () => assert.fail('Invalid data reached model loader') });
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const input = { size: 12, slice: () => ({ arrayBuffer: () => pending }) };
+  const first = api.restoreOrbitProject(input);
+  await assert.rejects(api.restoreOrbitProject(input), /already opening/);
+  finish(new ArrayBuffer(12));
+  await assert.rejects(first, /not an Orbit project/);
+});
+test('blocked recovery storage rejects and closes a late connection', async () => {
+  const request = {};
+  const api = runtime({ indexedDB: { open: () => request } });
+  const opening = api.recoveryDatabase();
+  request.onblocked();
+  await assert.rejects(opening, /blocked/);
+  let closed = false;
+  request.result = { close: () => { closed = true; } };
+  request.onsuccess();
+  assert(closed);
+});
+test('a failed recovery callback aborts its transaction and closes storage', async () => {
+  const request = {};
+  let aborted = false, closed = false;
+  const api = runtime({ indexedDB: { open: () => request } });
+  const operation = api.recoveryTransaction('readwrite', () => { throw Error('Write failed'); });
+  request.result = {
+    transaction: () => ({ objectStore: () => ({}), abort: () => { aborted = true; } }),
+    close: () => { closed = true; },
+  };
+  request.onsuccess();
+  await assert.rejects(operation, /Write failed/);
+  assert(aborted && closed);
+});
+
+test('a model selected during project decoding is not overwritten by the older project', async () => {
+  const api = runtime({ Rh: 1, Uh: () => assert.fail('Stale project reached model loader') });
+  const blob = project(50);
+  let unblock;
+  const gate = new Promise(resolve => { unblock = resolve; });
+  const input = { size: blob.size, slice(start, end) {
+    const part = blob.slice(start, end);
+    return start === 0 ? { async arrayBuffer() { await gate; return part.arrayBuffer(); } } : part;
+  } };
+  const opening = api.restoreOrbitProject(input);
+  api.setRevision(2);
+  unblock();
+  await assert.rejects(opening, /replaced by another model/);
+});

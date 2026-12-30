@@ -91,3 +91,23 @@ test('a failed image can be retried without reloading its successful sibling', a
   assert.deepEqual(await pool.load(['colour', 'normal']), ['colour', 'normal']);
   assert.deepEqual(reads, ['colour', 'normal', 'normal']);
 });
+
+test('a failed GPU texture allocation releases its decoded canvas and permits retry', async () => {
+  const images = [];
+  let fail = true;
+  const pool = scenePhotoStream13(pass, () => {
+    const image = { width: 4096, height: 4096, getContext() {} };
+    images.push(image);
+    return image;
+  }, image => {
+    if (fail) throw Error('GPU allocation failed');
+    return { image, dispose() {} };
+  });
+  await assert.rejects(pool.load(['sky']), /GPU allocation failed/);
+  assert.deepEqual([images[0].width, images[0].height], [1, 1]);
+  fail = false;
+  const [texture] = await pool.load(['sky']);
+  assert.equal(texture.image.width, 4096);
+  pool.keep([]);
+  assert.deepEqual([images[1].width, images[1].height], [1, 1]);
+});
