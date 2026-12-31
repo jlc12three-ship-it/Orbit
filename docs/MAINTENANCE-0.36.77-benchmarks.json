@@ -1,0 +1,282 @@
+{
+  "memoryInitial": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "total": 357052612,
+    "compressedBytes": 1558370,
+    "entryCount": 81,
+    "omittedCount": 47,
+    "retainedBytes": 219757170,
+    "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5",
+    "summary": {
+      "legacy": {
+        "ms": 1583.504207,
+        "peakRssKiB": 748576
+      },
+      "stream": {
+        "ms": 2604.659507,
+        "peakRssKiB": 150436
+      }
+    },
+    "samples": {
+      "legacy": [
+        {
+          "mode": "legacy",
+          "ms": 1583.504207,
+          "peakRssKiB": 748576,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        },
+        {
+          "mode": "legacy",
+          "ms": 1573.753606,
+          "peakRssKiB": 748540,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        },
+        {
+          "mode": "legacy",
+          "ms": 2282.390805,
+          "peakRssKiB": 748776,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        }
+      ],
+      "stream": [
+        {
+          "mode": "stream",
+          "ms": 2604.659507,
+          "peakRssKiB": 128716,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        },
+        {
+          "mode": "stream",
+          "ms": 2784.1715910000003,
+          "peakRssKiB": 150436,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        },
+        {
+          "mode": "stream",
+          "ms": 2055.297347,
+          "peakRssKiB": 154652,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        }
+      ]
+    }
+  },
+  "memoryTuned": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "total": 357052612,
+    "compressedBytes": 1558370,
+    "entryCount": 81,
+    "omittedCount": 47,
+    "retainedBytes": 219757170,
+    "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5",
+    "summary": {
+      "legacy": {
+        "ms": 2189.67538,
+        "peakRssKiB": 748556
+      },
+      "stream": {
+        "ms": 1112.435616,
+        "peakRssKiB": 146712
+      }
+    },
+    "samples": {
+      "legacy": [
+        {
+          "mode": "legacy",
+          "ms": 2826.849254,
+          "peakRssKiB": 748556,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        },
+        {
+          "mode": "legacy",
+          "ms": 1682.258295,
+          "peakRssKiB": 748564,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        },
+        {
+          "mode": "legacy",
+          "ms": 2189.67538,
+          "peakRssKiB": 748440,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        }
+      ],
+      "stream": [
+        {
+          "mode": "stream",
+          "ms": 1112.435616,
+          "peakRssKiB": 146712,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        },
+        {
+          "mode": "stream",
+          "ms": 986.462266,
+          "peakRssKiB": 162152,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        },
+        {
+          "mode": "stream",
+          "ms": 1371.59408,
+          "peakRssKiB": 146000,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        }
+      ]
+    }
+  },
+  "memoryFinal": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "total": 357052612,
+    "compressedBytes": 1558370,
+    "entryCount": 81,
+    "omittedCount": 47,
+    "retainedBytes": 219757170,
+    "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5",
+    "summary": {
+      "legacy": {
+        "ms": 994.7512139999999,
+        "peakRssKiB": 748688
+      },
+      "stream": {
+        "ms": 661.647656,
+        "peakRssKiB": 167808
+      }
+    },
+    "samples": {
+      "legacy": [
+        {
+          "mode": "legacy",
+          "ms": 2104.597459,
+          "peakRssKiB": 748688,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        },
+        {
+          "mode": "legacy",
+          "ms": 994.7512139999999,
+          "peakRssKiB": 748740,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        },
+        {
+          "mode": "legacy",
+          "ms": 596.893039,
+          "peakRssKiB": 748204,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        }
+      ],
+      "stream": [
+        {
+          "mode": "stream",
+          "ms": 1256.8372180000001,
+          "peakRssKiB": 167808,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        },
+        {
+          "mode": "stream",
+          "ms": 661.647656,
+          "peakRssKiB": 169712,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        },
+        {
+          "mode": "stream",
+          "ms": 424.316628,
+          "peakRssKiB": 146464,
+          "bytes": 219757170,
+          "count": 34,
+          "sha256": "37b695be90b9bad512002e95bcc97ecf8700e7edb4453338726950fa3a8a6ad5"
+        }
+      ]
+    }
+  },
+  "meshInitial": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "triangles": 320000,
+    "identicalTree": true,
+    "beforeMs": 393.6402130000006,
+    "afterMs": 253.47971999999982,
+    "speedup": 1.5529455887042989,
+    "samples": {
+      "before": [
+        412.41743199999985,
+        450.7621180000001,
+        440.8208029999996,
+        359.39001199999984,
+        357.0771340000001,
+        393.6402130000006,
+        362.5426319999997
+      ],
+      "after": [
+        286.17267100000004,
+        203.61701399999993,
+        257.0189569999998,
+        191.65050199999996,
+        253.47971999999982,
+        310.4823660000002,
+        182.7995119999996
+      ]
+    }
+  },
+  "meshFinal": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "triangles": 320000,
+    "identicalTree": true,
+    "beforeMs": 160.64882799999987,
+    "afterMs": 117.7537440000001,
+    "speedup": 1.364277878077488,
+    "samples": {
+      "before": [
+        375.82438599999995,
+        355.11826199999996,
+        152.825151,
+        165.14798399999995,
+        132.90124800000012,
+        159.82603700000027,
+        160.64882799999987
+      ],
+      "after": [
+        204.88541599999996,
+        288.13434199999995,
+        138.86297100000002,
+        88.15142100000003,
+        117.7537440000001,
+        85.81843200000003,
+        113.59715400000005
+      ]
+    }
+  }
+}

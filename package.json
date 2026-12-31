@@ -1,6 +1,6 @@
 {
   "name": "orbit-desktop",
-  "version": "0.36.76",
+  "version": "0.36.77",
   "description": "Orbit 3D Viewer and Rigging Studio",
   "main": "main.cjs",
   "scripts": {
@@ -11,6 +11,7 @@
   "devDependencies": {
     "electron": "^35.0.0",
     "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1",
     "sharp": "0.35.6"
   },
   "dependencies": {
@@ -57,6 +58,11 @@
       "provider": "github",
       "owner": "jlc12three-ship-it",
       "repo": "Orbit"
+    }
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "7.8.6"
     }
   }
 }

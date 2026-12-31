@@ -67,3 +67,16 @@ test('nearest-face picking prunes distant triangles without requiring a camera r
 test('nearest mesh traversal returns Infinity for an empty mesh', () => {
   assert.equal(visitNearestMeshFaces(buildMeshPickingIndex(attribute([])), {x:0,y:0,z:0}, () => assert.fail()), Infinity);
 });
+
+test('picking index respects transformed and interleaved attribute getters', () => {
+  const raw = new Float32Array([99,1,2,3, 99,4,5,6, 99,7,8,9]);
+  const pos = {
+    array: raw, count: 3,
+    getX(i){return this.array[i*4+1]*2},
+    getY(i){return -this.array[i*4+2]},
+    getZ(i){return this.array[i*4+3]+.25},
+  };
+  const tree = buildMeshPickingIndex(pos, {count:3,getX:i=>2-i});
+  assert.deepEqual([...tree.faces],[0]);
+  assert.deepEqual(tree.root.box,[2,-8,3.25,14,-2,9.25]);
+});

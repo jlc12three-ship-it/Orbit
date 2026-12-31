@@ -3,8 +3,8 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
-const { gunzipSync } = require('node:zlib');
-const { omittedScenePhotos13, removeOmittedMarkers13, scenePayloads13 } = require('./scene-package13.cjs');
+const { omittedScenePhotos13, removeOmittedMarkers13 } = require('./scene-package13.cjs');
+const { extractSceneArchive } = require('./scene-archive.cjs');
 
 const root = path.join(__dirname, '..', 'renderer');
 const generated = path.join(root, 'generated');
@@ -35,9 +35,6 @@ async function loadSceneAssets(manifest) {
   }
 
   const entries = Object.entries(manifest.files);
-  const total = entries.reduce((sum, [, length]) => sum + length, 0);
-  const contents = gunzipSync(fs.readFileSync(archive), { maxOutputLength: total });
-  if (contents.length !== total) throw new Error('Scene asset archive size mismatch');
   const written = new Set();
   function writeAsset(id, contents) {
     if (!/^[\w-]+$/.test(id) || written.has(id + '.txt')) throw Error('Invalid or duplicate scene asset: ' + id);
@@ -45,7 +42,7 @@ async function loadSceneAssets(manifest) {
     fs.writeFileSync(path.join(dir, filename), contents);
     written.add(filename);
   }
-  for (const [id, payload] of scenePayloads13(contents, entries, manifest.omittedPhotos13)) {
+  await extractSceneArchive(archive, entries, manifest.omittedPhotos13, (id, payload) => {
     if (id === 'wood13') {
       const items = Object.entries(JSON.parse(payload.toString('utf8')));
       for (const [key, item] of items) writeAsset('scenery-' + key, JSON.stringify(item));
@@ -53,7 +50,7 @@ async function loadSceneAssets(manifest) {
     } else {
       writeAsset(id, payload);
     }
-  }
+  });
   return written;
 }
 

@@ -12,38 +12,49 @@ function parseOrbitModel(buffer, isObj, signal, showStage) {
   try {
     worker = new Worker(url);
   } catch {
-    return Promise.resolve({ geometry: isObj ? parseOrbitOBJ(buffer) : new ka().parse(buffer), buffer });
+    return Promise.resolve().then(() => {
+      if (signal?.aborted) throw Error('Model load cancelled.');
+      return { geometry: isObj ? parseOrbitOBJ(buffer) : new ka().parse(buffer), buffer };
+    });
   } finally {
     URL.revokeObjectURL(url);
   }
 
   return new Promise((resolve, reject) => {
+    let settled = false;
     function finish() {
+      if (settled) return false;
+      settled = true;
+      worker.onmessage = worker.onerror = worker.onmessageerror = null;
       worker.terminate();
       signal?.removeEventListener('abort', cancel);
       if (activeOrbitModelParse === cancel) activeOrbitModelParse = null;
+      return true;
     }
     function cancel() {
-      finish();
-      reject(new Error('Model load replaced by a newer request.'));
+      if (finish()) reject(new Error('Model load replaced by a newer request.'));
     }
     if (signal) signal.addEventListener('abort', cancel, { once: true });
     else activeOrbitModelParse = cancel;
     worker.onerror = event => {
       event.preventDefault();
-      finish();
-      reject(new Error('The model parser worker failed.'));
+      if (finish()) reject(new Error('The model parser worker failed.'));
     };
     worker.onmessageerror = () => {
-      finish();
-      reject(new Error('Could not read the parsed mesh.'));
+      if (finish()) reject(new Error('Could not read the parsed mesh.'));
     };
     worker.onmessage = ({ data }) => {
-      if (data.stage) {
-        showStage?.(data.stage);
+      if (settled) return;
+      if (!data || typeof data !== 'object') {
+        if (finish()) reject(new Error('Invalid model parser response.'));
         return;
       }
-      finish();
+      if (data.stage) {
+        try { showStage?.(data.stage); }
+        catch (error) { if (finish()) reject(error); }
+        return;
+      }
+      if (!finish()) return;
       if (data.error) {
         reject(new Error(data.error));
         return;
@@ -70,10 +81,13 @@ function parseOrbitModel(buffer, isObj, signal, showStage) {
       }
     };
     try {
+      if (signal?.aborted) {
+        cancel();
+        return;
+      }
       worker.postMessage({ buffer, isObj, prepareForViewer }, [buffer]);
     } catch (error) {
-      finish();
-      reject(error);
+      if (finish()) reject(error);
     }
   });
 }

@@ -3,29 +3,35 @@ function buildMeshPickingIndex(position, index) {
   const faces = new Uint32Array(count);
   const BoundsArray = position.array instanceof Float32Array ? Float32Array : Float64Array;
   const bounds = new BoundsArray(count * 6);
-  const axes = ['getX', 'getY', 'getZ'];
+  // Explicit coordinate access keeps hot getter call sites monomorphic and
+  // works with normalized, interleaved and custom BufferAttribute adapters.
   for (let face = 0; face < count; face++) {
     faces[face] = face;
-    const corner = face * 3;
+    const corner = face * 3, offset = face * 6;
     const a = index ? index.getX(corner) : corner;
     const b = index ? index.getX(corner + 1) : corner + 1;
     const c = index ? index.getX(corner + 2) : corner + 2;
-    for (let axis = 0; axis < 3; axis++) {
-      const get = axes[axis];
-      const x = position[get](a), y = position[get](b), z = position[get](c);
-      bounds[face * 6 + axis] = Math.min(x, y, z);
-      bounds[face * 6 + axis + 3] = Math.max(x, y, z);
-    }
+    const ax = position.getX(a), bx = position.getX(b), cx = position.getX(c);
+    const ay = position.getY(a), by = position.getY(b), cy = position.getY(c);
+    const az = position.getZ(a), bz = position.getZ(b), cz = position.getZ(c);
+    bounds[offset] = Math.min(ax, bx, cx);
+    bounds[offset + 1] = Math.min(ay, by, cy);
+    bounds[offset + 2] = Math.min(az, bz, cz);
+    bounds[offset + 3] = Math.max(ax, bx, cx);
+    bounds[offset + 4] = Math.max(ay, by, cy);
+    bounds[offset + 5] = Math.max(az, bz, cz);
   }
 
   function build(start, end) {
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     for (let i = start; i < end; i++) {
       const offset = faces[i] * 6;
-      for (let axis = 0; axis < 3; axis++) {
-        box[axis] = Math.min(box[axis], bounds[offset + axis]);
-        box[axis + 3] = Math.max(box[axis + 3], bounds[offset + axis + 3]);
-      }
+      box[0] = Math.min(box[0], bounds[offset]);
+      box[1] = Math.min(box[1], bounds[offset + 1]);
+      box[2] = Math.min(box[2], bounds[offset + 2]);
+      box[3] = Math.max(box[3], bounds[offset + 3]);
+      box[4] = Math.max(box[4], bounds[offset + 4]);
+      box[5] = Math.max(box[5], bounds[offset + 5]);
     }
     if (end - start <= 24) return { box, start, end };
     let axis = 0;
