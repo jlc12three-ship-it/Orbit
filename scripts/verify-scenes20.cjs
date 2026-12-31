@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const { _electron: electron } = require('playwright-core');
 const assert = require('node:assert/strict');
+const { verifyRuntime } = require('./verify-runtime.cjs');
 (async () => {
   // Expose only diagnostics in this disposable CI checkout. Keep the
   // installed app, the source renderer and the release feed untouched.
@@ -25,6 +26,7 @@ const assert = require('node:assert/strict');
   assert(Number.isInteger(group)&&group>=0&&group<=4);
   const errors=[];
   try {
+    await verifyRuntime(app);
     const page=await app.firstWindow();
     page.on('console',msg=>{
       if(['warning','error'].includes(msg.type()) && !msg.text().includes('GL Driver Message'))

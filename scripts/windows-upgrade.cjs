@@ -9,6 +9,7 @@ const { createHash } = require('node:crypto');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { once } = require('node:events');
 const { chromium, _electron: electron } = require('playwright-core');
+const { verifyRuntime } = require('./verify-runtime.cjs');
 
 async function waitForRelaunch(executable, previousPid, targetVersion) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
@@ -628,7 +629,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.76';
+  const baselineVersion = '0.36.77';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -722,9 +723,17 @@ async function runCandidateUpgrade(root) {
       args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     });
     try {
+      await verifyRuntime(differentialApp);
       const viewer = await differentialApp.firstWindow();
       await viewer.waitForURL('**/renderer/index.html');
       await viewer.getByText('No model loaded', { exact: true }).waitFor();
+      assert.deepEqual(await viewer.evaluate(() => ({
+        recovery: typeof globalThis.orbitRecoveryBridge?.register,
+        collection: typeof globalThis.orbitCollection?.state,
+        textures: typeof globalThis.orbitEmbeddedAssets?.readTexture,
+        require: typeof globalThis.require,
+      })), { recovery: 'function', collection: 'function', textures: 'function', require: 'undefined' });
+      console.log('Verified sandboxed packaged preload bridges after the runtime upgrade.');
       const { x, y } = await viewer.evaluate(() => {
         const canvas = document.querySelector('#stage canvas[data-engine]');
         if (!canvas) throw Error('Forest viewport is unavailable.');

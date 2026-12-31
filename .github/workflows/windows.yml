@@ -1,7 +1,7 @@
-name: Orbit 0.36.77 Windows validation and desktop release
+name: Orbit 0.36.78 Windows validation and desktop release
 on:
   push:
-    branches: [codex/maintenance-24]
+    branches: [codex/maintenance-25]
 permissions:
   contents: read
 concurrency:
@@ -20,7 +20,7 @@ jobs:
           cache: npm
       - name: Verify release version and publisher
         run: |
-          node -e "const p=require('./package.json'), a=require('node:assert/strict'); a.equal(p.version,'0.36.77'); a.equal(p.build.publish.provider,'github'); a.equal(p.build.publish.owner+'/'+p.build.publish.repo,process.env.GITHUB_REPOSITORY)"
+          node -e "const p=require('./package.json'), a=require('node:assert/strict'); a.equal(p.version,'0.36.78'); a.equal(p.build.publish.provider,'github'); a.equal(p.build.publish.owner+'/'+p.build.publish.repo,process.env.GITHUB_REPOSITORY)"
       - run: npm ci --ignore-scripts
       - run: npm audit --omit=dev --audit-level=moderate
       - run: npm test
@@ -58,13 +58,13 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path release-baseline -Force | Out-Null
-          $installer = "release-baseline/Orbit-Setup-0.36.76.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.76/Orbit-Setup-0.36.76.exe" -OutFile $installer
-          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne "fba6ac84969485db05bcf0dde4aeffd53fcb92c726286e3317ac5dd7e78c6631") {
+          $installer = "release-baseline/Orbit-Setup-0.36.77.exe"
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.77/Orbit-Setup-0.36.77.exe" -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne "59c3a7b0e35aa719dd18874aff00707425cbb80d91f3f4a97cdb67a65866fefa") {
             throw "Upgrade test installer checksum mismatch."
           }
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.76/Orbit-Setup-0.36.76.exe.blockmap" -OutFile "$installer.blockmap"
-          if ((Get-FileHash "$installer.blockmap" -Algorithm SHA256).Hash -ne "e302c4c7f4f8cca7b6f1f8dc35b4792f5b9877e38c25f824761d1aa7c3a2f4f2") {
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.77/Orbit-Setup-0.36.77.exe.blockmap" -OutFile "$installer.blockmap"
+          if ((Get-FileHash "$installer.blockmap" -Algorithm SHA256).Hash -ne "bfcb89ff090c374c4f998f6d950237ae8df0d08ffdd23edd77c604d6b041f449") {
             throw "Upgrade test blockmap checksum mismatch."
           }
       - run: npm run dist
@@ -75,7 +75,7 @@ jobs:
         shell: python
         run: |
           import hashlib, json, pathlib
-          names = ['Orbit-Setup-0.36.77.exe', 'Orbit-Setup-0.36.77.exe.blockmap', 'latest.yml']
+          names = ['Orbit-Setup-0.36.78.exe', 'Orbit-Setup-0.36.78.exe.blockmap', 'latest.yml']
           def digest(name):
               with open(pathlib.Path('dist') / name, 'rb') as f:
                   return hashlib.file_digest(f, 'sha256').hexdigest()
@@ -90,7 +90,7 @@ jobs:
               with open(path, 'rb') as f:
                   return hashlib.file_digest(f, 'sha256').hexdigest()
           expected = json.loads(pathlib.Path('candidate-before.json').read_text())
-          names = ['Orbit-Setup-0.36.77.exe', 'Orbit-Setup-0.36.77.exe.blockmap', 'latest.yml']
+          names = ['Orbit-Setup-0.36.78.exe', 'Orbit-Setup-0.36.78.exe.blockmap', 'latest.yml']
           assert set(expected) == set(names), 'Unexpected staged files'
           for name in names:
               assert digest(pathlib.Path('dist') / name) == expected[name], 'Candidate changed during Windows tests: ' + name
@@ -107,7 +107,7 @@ jobs:
               out.write('archive_sha256=' + digest(archive) + '\n')
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.77-Windows-candidate
+          name: Orbit-0.36.78-Windows-candidate
           path: tested-orbit.zip
           compression-level: 0
           if-no-files-found: error
@@ -133,7 +133,7 @@ jobs:
       - run: node scripts/verify-scenes20.cjs
   publish-desktop:
     needs: [test, windows-upgrade-test, windows-release-candidate, scene-checks]
-    if: success() && github.repository == 'jlc12three-ship-it/Orbit' && github.ref == 'refs/heads/codex/maintenance-24'
+    if: success() && github.repository == 'jlc12three-ship-it/Orbit' && github.ref == 'refs/heads/codex/maintenance-25'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -141,7 +141,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Orbit-0.36.77-Windows-candidate
+          name: Orbit-0.36.78-Windows-candidate
           path: candidate
       - name: Verify the tested files, stage a draft and promote it to the desktop updater
         working-directory: candidate
@@ -155,7 +155,7 @@ jobs:
           import base64, hashlib, json, os, pathlib, re, subprocess, time, zipfile
           repo = os.environ['GH_REPO']
           sha = os.environ['GITHUB_SHA']
-          version, baseline = '0.36.77', 'v0.36.76'
+          version, baseline = '0.36.78', 'v0.36.77'
           tag, title = 'v' + version, 'Orbit ' + version
           exe = 'Orbit-Setup-' + version + '.exe'
           names = [exe, exe + '.blockmap', 'latest.yml']
@@ -213,7 +213,7 @@ jobs:
 
           guard()
           subprocess.run(['gh','release','create',tag,*names,'--repo',repo,'--draft','--target',sha,
-                          '--title',title,'--notes','Maintenance: locked dependencies and deterministic npm ci, bounded streaming of the scene archive, faster dense-mesh picking index construction, and hardened worker cancellation and failure handling. Existing interface, project formats, scene assets and rig defaults are unchanged. See docs/MAINTENANCE-0.36.77.md for benchmark methodology and results.'],check=True)
+                          '--title',title,'--notes','Reliability: move from unsupported Electron 35 to pinned Electron 45.8.3, verify the real running runtime and sandboxed preload bridges in Windows tests, and preserve the existing interface, project formats and rig defaults. See docs/MAINTENANCE-0.36.78.md for the audit and release gates.'],check=True)
           drafts = [r for r in releases() if r['tag_name'] == tag]
           require(len(drafts)==1, 'Expected one new draft')
           rid = drafts[0]['id']
