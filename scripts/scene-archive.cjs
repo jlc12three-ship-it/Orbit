@@ -53,12 +53,25 @@ async function* scenePayloadStream(readable, entries, omitted = new Set()) {
 // pipeline propagates both read and gzip errors (including bad CRCs) and
 // destroys both streams when the destination fails.
 async function extractSceneArchive(archive, entries, omitted, writeAsset) {
-  await pipeline(createReadStream(archive, {highWaterMark: 256 * 1024}),
-    createGunzip({chunkSize: 256 * 1024}), async chunks => {
-    for await (const [id, payload] of scenePayloadStream(chunks, entries, omitted)) {
-      await writeAsset(id, payload);
-    }
-  });
+  let destinationError;
+  try {
+    await pipeline(createReadStream(archive, {highWaterMark: 256 * 1024}),
+      createGunzip({chunkSize: 256 * 1024}), async chunks => {
+        try {
+          for await (const [id, payload] of scenePayloadStream(chunks, entries, omitted)) {
+            // Capture a write error before iterator cleanup can abort the
+            // gunzip stream. Node 22 may otherwise return only AbortError.
+            try { await writeAsset(id, payload); }
+            catch (error) { destinationError = error; throw error; }
+          }
+        } catch (error) {
+          if (!destinationError && error.name !== 'AbortError') destinationError = error;
+          throw error;
+        }
+      });
+  } catch (error) {
+    throw destinationError || error;
+  }
 }
 
 module.exports = { scenePayloadStream, extractSceneArchive };

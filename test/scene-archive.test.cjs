@@ -53,6 +53,7 @@ test('gzip pipeline propagates CRC, input and destination errors without hanging
   await extractSceneArchive(file,entries,new Set(['hello']),(id,bytes)=>saved.push([id,bytes.toString()]));
   assert.deepEqual(saved,[['world','WORLD']]);
   await assert.rejects(extractSceneArchive(file,entries,new Set(),()=>{throw Error('write failed')}),/write failed/);
+  await assert.rejects(extractSceneArchive(file,entries,new Set(),async()=>{throw Error('async write failed')}),/async write failed/);
   await assert.rejects(extractSceneArchive(path.join(dir,'missing.gz'),entries,new Set(),()=>{}),/ENOENT/);
   const damaged=Buffer.from(valid);damaged[damaged.length-8]^=0xff;
   await fs.writeFile(file,damaged);

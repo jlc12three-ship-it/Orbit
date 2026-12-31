@@ -31,7 +31,7 @@ Archive retained bytes: 219,757,170, 34 entries, matching SHA-256 `37b695be90b9b
 
 ## Rescan and release gates
 
-- 415/415 local tests passed; zero failures, skips, cancellations.
+- 415/415 local tests passed on Node 24.24.0 and Node 22.24.0; zero failures, skips, cancellations. The first remote Node 22 test caught a generic AbortError masking the intended destination failure. The extractor now preserves the originating non-abort error before async iterator cleanup; synchronous and asynchronous write failure assertions both pass. The first CI run was not promoted.
 - Generated renderer successfully compiled (3,462,824 bytes).
 - Clean locked install and production audit completed. Package and lock root versions/declarations agree. Registry artifact integrity is fixed in lockfile.
 - Windows release workflow must pass its nine automated jobs before stable promotion: local/CI tests, packager, historical and current upgrades, five scene groups and publication integrity. ASAR gate confirms actual updater/semver versions. Prior 0.36.76 installer and blockmap pinned by verified hashes.
