@@ -1,7 +1,7 @@
-name: Orbit 0.36.80 Windows validation and desktop release
+name: Orbit 0.36.81 Windows validation and desktop release
 on:
   push:
-    branches: [codex/maintenance-27]
+    branches: [codex/maintenance-28]
 permissions:
   contents: read
 concurrency:
@@ -20,7 +20,7 @@ jobs:
           cache: npm
       - name: Verify release version and publisher
         run: |
-          node -e "const p=require('./package.json'), a=require('node:assert/strict'); a.equal(p.version,'0.36.80'); a.equal(p.build.publish.provider,'github'); a.equal(p.build.publish.owner+'/'+p.build.publish.repo,process.env.GITHUB_REPOSITORY)"
+          node -e "const p=require('./package.json'), a=require('node:assert/strict'); a.equal(p.version,'0.36.81'); a.equal(p.build.publish.provider,'github'); a.equal(p.build.publish.owner+'/'+p.build.publish.repo,process.env.GITHUB_REPOSITORY)"
       - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=low
       - run: npm test
@@ -58,24 +58,24 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path release-baseline -Force | Out-Null
-          $installer = "release-baseline/Orbit-Setup-0.36.79.exe"
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.79/Orbit-Setup-0.36.79.exe" -OutFile $installer
-          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne "08aef5786e893747fbd73af24da6da2e8df6cff92468128070b160acce186cc2") {
+          $installer = "release-baseline/Orbit-Setup-0.36.80.exe"
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.80/Orbit-Setup-0.36.80.exe" -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne "5a7bd6a360feb1c4df93af0c2e50930d0fc71e37d8a0b59e59d641d8ca23372c") {
             throw "Upgrade test installer checksum mismatch."
           }
-          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.79/Orbit-Setup-0.36.79.exe.blockmap" -OutFile "$installer.blockmap"
-          if ((Get-FileHash "$installer.blockmap" -Algorithm SHA256).Hash -ne "9b37950d4d49d33bef963c64586ddc0024e6916178b0593f52a41c876da0a85d") {
+          Invoke-WebRequest -Uri "https://github.com/jlc12three-ship-it/Orbit/releases/download/v0.36.80/Orbit-Setup-0.36.80.exe.blockmap" -OutFile "$installer.blockmap"
+          if ((Get-FileHash "$installer.blockmap" -Algorithm SHA256).Hash -ne "4a040394704de5f976cd99205421fe6cac3b95659c6d6262a327e107d1d4a912") {
             throw "Upgrade test blockmap checksum mismatch."
           }
       - run: npm run dist
       - name: Verify the packaged viewer entry point
-        run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, 'diagnostics.cjs').size || !a.statFile(p, 'collection-settings.cjs').size || !a.statFile(p, 'installer-integrity.cjs').size || !a.statFile(p, 'recovery-installers.cjs').size || !a.statFile(p, 'file-read.cjs').size || !a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'viewer-runtime.js')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
+        run: node -e "const a = require('@electron/asar'), path = require('node:path'); const p = 'dist/win-unpacked/resources/app.asar'; if (!a.statFile(p, 'desktop-save.cjs').size || !a.statFile(p, 'diagnostics.cjs').size || !a.statFile(p, 'collection-settings.cjs').size || !a.statFile(p, 'installer-integrity.cjs').size || !a.statFile(p, 'recovery-installers.cjs').size || !a.statFile(p, 'file-read.cjs').size || !a.statFile(p, path.join('renderer', 'index.html')).size || !a.statFile(p, path.join('renderer', 'viewer-runtime.js')).size || !a.statFile(p, path.join('renderer', 'assets', 'envAsset-Forest.txt')).size) process.exit(1)"
       - run: node scripts/verify-packaged-dependencies.cjs
       - name: Record the installer, blockmap and feed before testing
         shell: python
         run: |
           import hashlib, json, pathlib
-          names = ['Orbit-Setup-0.36.80.exe', 'Orbit-Setup-0.36.80.exe.blockmap', 'latest.yml']
+          names = ['Orbit-Setup-0.36.81.exe', 'Orbit-Setup-0.36.81.exe.blockmap', 'latest.yml']
           def digest(name):
               with open(pathlib.Path('dist') / name, 'rb') as f:
                   return hashlib.file_digest(f, 'sha256').hexdigest()
@@ -90,7 +90,7 @@ jobs:
               with open(path, 'rb') as f:
                   return hashlib.file_digest(f, 'sha256').hexdigest()
           expected = json.loads(pathlib.Path('candidate-before.json').read_text())
-          names = ['Orbit-Setup-0.36.80.exe', 'Orbit-Setup-0.36.80.exe.blockmap', 'latest.yml']
+          names = ['Orbit-Setup-0.36.81.exe', 'Orbit-Setup-0.36.81.exe.blockmap', 'latest.yml']
           assert set(expected) == set(names), 'Unexpected staged files'
           for name in names:
               assert digest(pathlib.Path('dist') / name) == expected[name], 'Candidate changed during Windows tests: ' + name
@@ -107,7 +107,7 @@ jobs:
               out.write('archive_sha256=' + digest(archive) + '\n')
       - uses: actions/upload-artifact@v4
         with:
-          name: Orbit-0.36.80-Windows-candidate
+          name: Orbit-0.36.81-Windows-candidate
           path: tested-orbit.zip
           compression-level: 0
           if-no-files-found: error
@@ -133,7 +133,7 @@ jobs:
       - run: node scripts/verify-scenes20.cjs
   publish-desktop:
     needs: [test, windows-upgrade-test, windows-release-candidate, scene-checks]
-    if: success() && github.repository == 'jlc12three-ship-it/Orbit' && github.ref == 'refs/heads/codex/maintenance-27'
+    if: success() && github.repository == 'jlc12three-ship-it/Orbit' && github.ref == 'refs/heads/codex/maintenance-28'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -141,7 +141,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Orbit-0.36.80-Windows-candidate
+          name: Orbit-0.36.81-Windows-candidate
           path: candidate
       - name: Verify the tested files, stage a draft and promote it to the desktop updater
         working-directory: candidate
@@ -155,7 +155,7 @@ jobs:
           import base64, hashlib, json, os, pathlib, re, subprocess, time, zipfile
           repo = os.environ['GH_REPO']
           sha = os.environ['GITHUB_SHA']
-          version, baseline = '0.36.80', 'v0.36.79'
+          version, baseline = '0.36.81', 'v0.36.80'
           tag, title = 'v' + version, 'Orbit ' + version
           exe = 'Orbit-Setup-' + version + '.exe'
           names = [exe, exe + '.blockmap', 'latest.yml']
@@ -213,7 +213,7 @@ jobs:
 
           guard()
           subprocess.run(['gh','release','create',tag,*names,'--repo',repo,'--draft','--target',sha,
-                          '--title',title,'--notes','Commercial-readiness maintenance: recoverable Collection metadata, bounded cache reads, installer integrity re-verification, cancellable downloads, verified installation repair and previous-release rollback, and patched build dependencies. Existing project formats, creative features and update provider are preserved. See docs/MAINTENANCE-0.36.80.md for details.'],check=True)
+                          '--title',title,'--notes','Commercial-readiness maintenance: transactional native project, rig, GLB, video and diagnostic saves; Cinema timeout, cancellation and cleanup; graphics safe mode and context-loss recovery; embedded rig validation before geometry commit. Existing project formats and creative workflows are preserved. See docs/MAINTENANCE-0.36.81.md for details.'],check=True)
           drafts = [r for r in releases() if r['tag_name'] == tag]
           require(len(drafts)==1, 'Expected one new draft')
           rid = drafts[0]['id']

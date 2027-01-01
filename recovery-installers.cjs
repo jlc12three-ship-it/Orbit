@@ -9,8 +9,8 @@ const { validateInstallerInfo, verifyInstaller } = require('./installer-integrit
 // The previous, successfully published and independently verified release.
 // Never follow a renderer-supplied URL, file path, version or hash.
 const previousRelease = Object.freeze({
-  version: '0.36.79', size: 397421815, algorithm: 'sha256',
-  digest: '08aef5786e893747fbd73af24da6da2e8df6cff92468128070b160acce186cc2',
+  version: '0.36.80', size: 397456699, algorithm: 'sha256',
+  digest: '5a7bd6a360feb1c4df93af0c2e50930d0fc71e37d8a0b59e59d641d8ca23372c',
 });
 const hosts = new Set(['github.com', 'release-assets.githubusercontent.com',
   'objects.githubusercontent.com', 'github-releases.githubusercontent.com']);

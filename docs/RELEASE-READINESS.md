@@ -21,10 +21,4 @@ Do not enable paid restrictions without an approved licensing and pricing policy
 | Governance | Privacy policy, purchase/license terms, refund/support policy, dependency and asset licenses, accessibility, minimum supported OS/GPU, release notes, recovery documentation, support process. |
 | Release approval | Tested candidate, source and binary hashes, previous stable release, clean-machine and physical hardware check, regression evidence for each paid workflow. Promote only after all unresolved release blockers are closed or explicitly accepted. |
 
-Current phase: v0.36.79 is the verified live baseline. v0.36.80 adds durable
-Collection settings, update verification and cancellation, pinned previous
-installer recovery, exact-tag repair and dependency audit remediation.
-Promotion is gated on real Windows install/upgrade/rollback testing.
-Authenticode signing, automatic recovery after a complete process failure,
-GPU safe mode, commercial licensing, and physical hardware soak validation
-remain release blockers. No paid functionality is locked in this pass.
+Current phase: 0.36.80 passed all nine release jobs, including real Windows upgrade, recovery and rollback; its tested installer, blockmap and feed hashes matched the live release. Candidate 0.36.81 adds native staged project, rig, GLB, video and diagnostic saves, graphics safe mode, context-loss and encoder recovery, and rig-project prevalidation. Its release remains gated on the full installed Windows candidate suite. No paid functionality is locked in this pass. Authenticode signing, complete-process recovery, commercial licensing, asset rights confirmation and physical hardware soak validation remain paid-release blockers.

@@ -7,10 +7,10 @@ const { EventEmitter } = require('node:events');
 const { test } = require('node:test');
 const { createRecoveryInstallers, previousRelease, readRepairRelease, downloadVerifiedInstaller, startRecoveryInstaller } = require('../recovery-installers.cjs');
 
-const version = '0.36.80';
+const version = '0.36.81';
 const bytes = Buffer.from('verified installer fixture for release testing');
 const digest = crypto.createHash('sha256').update(bytes).digest('hex');
-const descriptor = { version: '0.36.79', size: bytes.length, algorithm: 'sha256', digest };
+const descriptor = { version: '0.36.80', size: bytes.length, algorithm: 'sha256', digest };
 const urlFor = v => 'https://github.com/jlc12three-ship-it/Orbit/releases/download/v' + v + '/Orbit-Setup-' + v + '.exe';
 const release = v => ({ tag_name: 'v' + v, draft: false, prerelease: false, assets: [{
   name: 'Orbit-Setup-' + v + '.exe', state: 'uploaded', browser_download_url: urlFor(v),
@@ -34,9 +34,9 @@ async function setup(t, options = {}) {
 }
 
 test('production rollback is pinned to the independently verified previous release', () => {
-  assert.equal(previousRelease.version, '0.36.79');
-  assert.equal(previousRelease.size, 397421815);
-  assert.equal(previousRelease.digest, '08aef5786e893747fbd73af24da6da2e8df6cff92468128070b160acce186cc2');
+  assert.equal(previousRelease.version, '0.36.80');
+  assert.equal(previousRelease.size, 397456699);
+  assert.equal(previousRelease.digest, '5a7bd6a360feb1c4df93af0c2e50930d0fc71e37d8a0b59e59d641d8ca23372c');
 });
 
 test('rollback downloads only the pinned installer and requires confirmation before launch', async t => {
