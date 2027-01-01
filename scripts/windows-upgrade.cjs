@@ -10,6 +10,7 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const { once } = require('node:events');
 const { chromium, _electron: electron } = require('playwright-core');
 const { verifyRuntime } = require('./verify-runtime.cjs');
+const { installedVersion } = require('./installed-version.cjs');
 
 async function waitForRelaunch(executable, previousPid, targetVersion) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
@@ -22,20 +23,16 @@ async function waitForRelaunch(executable, previousPid, targetVersion) {
     });
     if (relaunch) {
       try {
-        const { extractFile } = require('@electron/asar');
-        const manifest = extractFile(path.join(path.dirname(executable), 'resources', 'app.asar'), 'package.json');
-        if (JSON.parse(manifest).version === targetVersion) return;
+        if (installedVersion(executable) === targetVersion) return;
       } catch {
         // The installer can still be replacing the archive.
       }
     }
     await sleep(1000);
   }
-  const { extractFile } = require('@electron/asar');
   let installed;
-  try {
-    installed = JSON.parse(extractFile(path.join(path.dirname(executable), 'resources', 'app.asar'), 'package.json')).version;
-  } catch {}
+  try { installed = installedVersion(executable); }
+  catch (error) { console.error('Installed version could not be read:', error.message); }
   console.error('Installer processes:', execFileSync('tasklist.exe', ['/FI', 'IMAGENAME eq Orbit-Setup*', '/FO', 'CSV'], {
     encoding: 'utf8',
   }).trim());

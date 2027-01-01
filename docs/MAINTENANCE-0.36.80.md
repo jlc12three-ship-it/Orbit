@@ -74,3 +74,5 @@ promoted after all jobs pass and binary/feed hashes match the tested artifacts.
 ### Candidate rollback gate follow-up
 
 The second Windows candidate restored the actual model, scene and Collection after an injected renderer crash, but the previous installer failed to relaunch on the custom installation volume. The candidate remained unpublished. Recovery now launches from outside the installation directory and supplies a same-volume temporary directory before the previous installer starts; a failure to establish staging fails closed. The next installed gate must prove actual rollback and data preservation before publication.
+
+The third candidate confirmed that the actual previous installer completed: Windows listed Orbit 0.36.79 at the registered custom installation path, including its app.asar. The test was still reading a cached ASAR index after the in-place replacement. A fresh-index version helper and a regression test now prevent stale header/offset checks from blocking or incorrectly accepting an upgrade or rollback. Relaunch and user-data checks remain mandatory.
