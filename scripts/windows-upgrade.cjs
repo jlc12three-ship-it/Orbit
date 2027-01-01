@@ -1082,7 +1082,9 @@ async function runCandidateUpgrade(root) {
       const archived = (await fs.readdir(profile)).find(name => name.startsWith('collection-folders.json.damaged-'));
       assert(archived);
       assert.deepEqual(await fs.readFile(path.join(profile, archived)), damaged);
-      await viewer.getByRole('button', { name: 'Back to viewer', exact: false }).click();
+      await viewer.locator('#viewerTab').click();
+      await viewer.locator('#collectionView').waitFor({ state: 'hidden' });
+      assert.equal(await viewer.locator('#viewerTab').getAttribute('aria-selected'), 'true');
       console.log('Verified installed Collection recovered the latest pins and preserved the damaged file.');
       // Deliberately terminate the installed viewer renderer on the disposable
       // runner after committing a fresh recovery project to IndexedDB.
