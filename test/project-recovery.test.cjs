@@ -68,3 +68,25 @@ test('a model selected during project decoding is not overwritten by the older p
   unblock();
   await assert.rejects(opening, /replaced by another model/);
 });
+
+
+test('recovery writes explicitly request strict durability and wait for transaction completion', async () => {
+  const request = {};
+  let args, complete, closed = false;
+  const transaction = { objectStore: () => ({}) };
+  const api = runtime({ indexedDB: { open: () => request } });
+  const writing = api.recoveryTransaction('readwrite', () => ({ result: 'committed' })).then(value => { complete = value; return value; });
+  request.result = {
+    transaction: (...params) => { args = params; return transaction; },
+    close: () => { closed = true; },
+  };
+  request.onsuccess();
+  await Promise.resolve();
+  assert.equal(args[0], 'recovery');
+  assert.equal(args[1], 'readwrite');
+  assert.equal(args[2].durability, 'strict');
+  assert.equal(complete, undefined);
+  transaction.oncomplete();
+  assert.equal(await writing, 'committed');
+  assert(closed);
+});

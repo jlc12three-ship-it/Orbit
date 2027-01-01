@@ -32,6 +32,7 @@ For a paid creation tool, these are release risks independent of feature quality
 - IPC notifications tolerate destroyed/crashed windows. No change to Orbit file
   formats, user settings, paid feature behavior, dependency versions or updater
   provider.
+- Recovery writes now explicitly request strict IndexedDB transaction durability. The first Windows candidate passed fallback launcher/reopen and diagnostic copy but did not confirm the restored model label; publishing was blocked. The second candidate checks the committed checkpoint on both sides of the crash and the normal serializer’s model bytes, name and scene fields. It does not assume a visible label alone proves work was restored.
 - Test gates: local log retention, privacy, interrupted session, storage failure,
   and malformed logs; actual installed Windows test intentionally crashes the
   viewer, copies the report from the recovery launcher, reopens the viewer,

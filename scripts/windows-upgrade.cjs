@@ -391,7 +391,7 @@ async function exerciseFailedImports(viewer) {
 
 // Use the installed app's actual serializer. Intercept only the detached
 // download link so the disposable runner never needs a native Save As prompt.
-async function readPaintProject(viewer) {
+async function readSavedProject(viewer) {
   const buffer = Buffer.from(await viewer.evaluate(async () => {
     let url;
     const click = HTMLAnchorElement.prototype.click;
@@ -409,7 +409,13 @@ async function readPaintProject(viewer) {
   }));
   assert.equal(buffer.toString('ascii', 0, 8), 'ORBITP1\n');
   const headerEnd = 12 + buffer.readUInt32LE(8);
-  const { paint, vertices, modelBytes } = JSON.parse(buffer.toString('utf8', 12, headerEnd));
+  const manifest = JSON.parse(buffer.toString('utf8', 12, headerEnd));
+  return { buffer, headerEnd, manifest };
+}
+
+async function readPaintProject(viewer) {
+  const { buffer, headerEnd, manifest } = await readSavedProject(viewer);
+  const { paint, vertices, modelBytes } = manifest;
   const bytes = buffer.subarray(headerEnd + modelBytes);
   assert.equal(bytes.length, vertices * (12 + paint.layers.length * 28));
   // Ignore the live camera and scene in comparisons. Include all paint
@@ -1046,9 +1052,9 @@ async function runCandidateUpgrade(root) {
         terrain.value = '3.7';
         terrain.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      await viewer.waitForFunction(() => new Promise(resolve => {
+      const readCheckpoint = page => page.evaluate(() => new Promise(resolve => {
         const request = indexedDB.open('orbit-projects', 1);
-        request.onerror = () => resolve(false);
+        request.onerror = () => resolve(null);
         request.onsuccess = () => {
           const db = request.result;
           const tx = db.transaction('recovery', 'readonly');
@@ -1059,12 +1065,20 @@ async function runCandidateUpgrade(root) {
               const blob = item.result;
               const view = new DataView(await blob.slice(8, 12).arrayBuffer());
               const manifest = JSON.parse(await blob.slice(12, 12 + view.getUint32(0, true)).text());
-              resolve(manifest.name === 'Project scene model.obj' && manifest.scene.fields.terrain122 === '3.7');
-            } catch { resolve(false); }
+              resolve({ name: manifest.name, terrain: manifest.scene.fields.terrain122, size: blob.size });
+            } catch { resolve(null); }
           };
-          tx.onabort = () => { db.close(); resolve(false); };
+          tx.onabort = () => { db.close(); resolve(null); };
         };
-      }), null, { timeout: 45000, polling: 500 });
+      }));
+      let checkpoint;
+      for (let attempt = 0; attempt < 90; attempt++) {
+        checkpoint = await readCheckpoint(viewer);
+        if (checkpoint?.name === 'Project scene model.obj' && checkpoint?.terrain === '3.7') break;
+        await sleep(500);
+      }
+      assert(checkpoint?.name === 'Project scene model.obj' && checkpoint?.terrain === '3.7', 'Fresh checkpoint did not commit.');
+      console.log('Committed pre-crash checkpoint:', checkpoint);
       const fallbackWindow = projectApp.waitForEvent('window', { timeout: 30000 });
       await projectApp.evaluate(({ BrowserWindow }) => {
         const main = BrowserWindow.getAllWindows().find(window => window.webContents.getURL().endsWith('/renderer/index.html'));
@@ -1085,9 +1099,18 @@ async function runCandidateUpgrade(root) {
       const reopened = await reopenedWindow;
       await reopened.waitForURL('**/renderer/index.html');
       await reopened.locator('#settings9').click();
+      const preserved = await readCheckpoint(reopened);
+      console.log('Stored checkpoint after crash:', preserved);
+      assert.deepEqual(preserved, checkpoint, 'The committed checkpoint changed after the crash.');
       await reopened.getByRole('button', { name: 'Restore last session', exact: true }).click();
       await reopened.getByText('Project opened.', { exact: true }).waitFor({ timeout: 60000 });
-      await reopened.getByText('Project scene model.obj', { exact: true }).waitFor();
+      // Verify the actual restored project via its normal serializer, not
+      // a possibly hidden or responsive model-name label under Settings.
+      const restored = await readSavedProject(reopened);
+      console.log('Restored checkpoint manifest:', { name: restored.manifest.name, terrain: restored.manifest.scene.fields.terrain122 });
+      assert.equal(restored.manifest.name, 'Project scene model.obj');
+      assert.equal(restored.manifest.scene.fields.terrain122, '3.7');
+      assert.deepEqual(restored.buffer.subarray(restored.headerEnd, restored.headerEnd + restored.manifest.modelBytes), projectModel);
       assert.equal(await reopened.locator('#terrain122').inputValue(), '3.7');
       await reopened.getByRole('button', { name: 'Copy diagnostics', exact: true }).click();
       await reopened.getByText('Diagnostics copied.', { exact: true }).waitFor();

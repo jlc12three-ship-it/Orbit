@@ -194,7 +194,11 @@ async function recoveryTransaction(mode, callback) {
   const database = await recoveryDatabase();
   try {
     return await new Promise((resolve, reject) => {
-      const transaction = database.transaction('recovery', mode);
+      // A recovery checkpoint is user-created work, not disposable cache.
+      // Request strict durability so completion waits for the persistent write.
+      const transaction = mode === 'readwrite'
+        ? database.transaction('recovery', mode, { durability: 'strict' })
+        : database.transaction('recovery', mode);
       let request;
       try {
         request = callback(transaction.objectStore('recovery'));
