@@ -148,6 +148,33 @@ function setupDesktop(closeForm) {
   updates.append(heading, status, actions);
   closeForm.before(updates);
 
+  const diagnostics = document.createElement('section');
+  diagnostics.className = 'orbit-settings-updates';
+  const diagnosticsHeading = document.createElement('h4');
+  diagnosticsHeading.textContent = 'Diagnostics';
+  const diagnosticsStatus = document.createElement('p');
+  diagnosticsStatus.setAttribute('role', 'status');
+  const diagnosticsActions = document.createElement('div');
+  diagnosticsActions.className = 'orbit-update-actions';
+  for (const [label, channel, done] of [
+    ['Copy diagnostics', 'orbit-diagnostics-copy', 'Diagnostics copied.'],
+    ['Open log folder', 'orbit-diagnostics-folder', 'Log folder opened.'],
+    ['Export diagnostics', 'orbit-diagnostics-export', 'Diagnostics exported.'],
+  ]) {
+    const control = button(label, async () => {
+      control.disabled = true;
+      try {
+        const result = await ipcRenderer.invoke(channel);
+        diagnosticsStatus.textContent = result === false ? 'Export cancelled.' : done;
+      } catch { diagnosticsStatus.textContent = 'Diagnostics are unavailable. Check access to local storage.'; }
+      finally { control.disabled = false; }
+    });
+    diagnosticsActions.append(control);
+  }
+  diagnostics.append(diagnosticsHeading, diagnosticsActions, diagnosticsStatus);
+  closeForm.before(diagnostics);
+
+
   const defaults = button('Choose Windows file defaults', () => run('orbit-open-defaults'));
   void ipcRenderer.invoke('orbit-defaults-available').then(available => {
     if (available) closeForm.before(defaults);

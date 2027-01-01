@@ -629,7 +629,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.77';
+  const baselineVersion = '0.36.78';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -1039,6 +1039,60 @@ async function runCandidateUpgrade(root) {
       await viewer.waitForURL('**/renderer/index.html');
       await verifyProject(viewer);
       console.log('Verified Windows project association and cold and warm .orbit opening.');
+      // Deliberately terminate the installed viewer renderer on the disposable
+      // runner after committing a fresh recovery project to IndexedDB.
+      await viewer.evaluate(() => {
+        const terrain = document.getElementById('terrain122');
+        terrain.value = '3.7';
+        terrain.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await viewer.waitForFunction(() => new Promise(resolve => {
+        const request = indexedDB.open('orbit-projects', 1);
+        request.onerror = () => resolve(false);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction('recovery', 'readonly');
+          const item = tx.objectStore('recovery').get('latest');
+          tx.oncomplete = async () => {
+            db.close();
+            try {
+              const blob = item.result;
+              const view = new DataView(await blob.slice(8, 12).arrayBuffer());
+              const manifest = JSON.parse(await blob.slice(12, 12 + view.getUint32(0, true)).text());
+              resolve(manifest.name === 'Project scene model.obj' && manifest.scene.fields.terrain122 === '3.7');
+            } catch { resolve(false); }
+          };
+          tx.onabort = () => { db.close(); resolve(false); };
+        };
+      }), null, { timeout: 45000, polling: 500 });
+      const fallbackWindow = projectApp.waitForEvent('window', { timeout: 30000 });
+      await projectApp.evaluate(({ BrowserWindow }) => {
+        const main = BrowserWindow.getAllWindows().find(window => window.webContents.getURL().endsWith('/renderer/index.html'));
+        if (!main) throw Error('Viewer was not found for the crash test.');
+        main.webContents.forcefullyCrashRenderer();
+      });
+      const fallback = await fallbackWindow;
+      await fallback.waitForURL('**/launcher.html');
+      await fallback.getByText('The Orbit viewer stopped unexpectedly.', { exact: false }).waitFor();
+      await fallback.getByRole('button', { name: 'Copy diagnostics', exact: true }).click();
+      await fallback.getByText('Diagnostics copied.', { exact: true }).waitFor();
+      const report = await projectApp.evaluate(({ clipboard }) => clipboard.readText());
+      const logs = report.trimEnd().split('\n').slice(1).map(JSON.parse);
+      assert(logs.some(entry => entry.event === 'renderer-gone' && entry.window === 'viewer' && ['killed', 'crashed'].includes(entry.reason)));
+      assert(!report.includes('Project scene model.obj') && !report.includes(project), 'Project data leaked into copied diagnostics.');
+      const reopenedWindow = projectApp.waitForEvent('window', { timeout: 30000 });
+      await fallback.getByRole('button', { name: 'Reopen Orbit', exact: true }).click();
+      const reopened = await reopenedWindow;
+      await reopened.waitForURL('**/renderer/index.html');
+      await reopened.locator('#settings9').click();
+      await reopened.getByRole('button', { name: 'Restore last session', exact: true }).click();
+      await reopened.getByText('Project opened.', { exact: true }).waitFor({ timeout: 60000 });
+      await reopened.getByText('Project scene model.obj', { exact: true }).waitFor();
+      assert.equal(await reopened.locator('#terrain122').inputValue(), '3.7');
+      await reopened.getByRole('button', { name: 'Copy diagnostics', exact: true }).click();
+      await reopened.getByText('Diagnostics copied.', { exact: true }).waitFor();
+      console.log('Verified injected renderer crash, fallback diagnostics, explicit reopen and preserved recovery project.');
+
     } finally {
       await projectApp.close().catch(() => {});
     }

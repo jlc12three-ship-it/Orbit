@@ -3,27 +3,37 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
+const { setImmediate: waitImmediate } = require('node:timers/promises');
 
 test('the scene asset IPC sends the complete file as its first and only reply', async () => {
   const handlers = new Map();
   const contents = '{"diff":"data:image/webp;base64,example"}';
   let startup;
   let viewer;
+  const windows = [], notes = [], order = [];
   class Window {
     constructor() {
       viewer = this;
-      this.webContents = { setWindowOpenHandler() {}, on() {} };
+      windows.push(this);
+      order.push('create');
+      this.events = new Map();
+      this.webContents = { setWindowOpenHandler() {}, on: (name, fn) => this.events.set(name, fn), isDestroyed: () => this.destroyed, isCrashed: () => Boolean(this.crashed), send() {} };
     }
-    async loadFile() {}
+    async loadFile(file) { this.file = file; }
+    isDestroyed() { return Boolean(this.destroyed); }
+    focus() {}
+    destroy() { this.destroyed = true; order.push('destroy'); this.closed?.(); }
+    close() { this.destroy(); }
     on() {}
-    once() {}
+    once(name, callback) { if (name === 'closed') this.closed = callback; }
   }
 
   const electron = {
     app: {
       getVersion: () => '0.36.5',
+      getPath: () => 'fake',
       requestSingleInstanceLock: () => true,
-      whenReady: () => ({ then: callback => { startup = callback; } }),
+      whenReady: () => ({ then: callback => { startup = callback; return { catch() {} }; } }),
       on() {},
     },
     BrowserWindow: Window,
@@ -38,11 +48,12 @@ test('the scene asset IPC sends the complete file as its first and only reply', 
   const main = path.join(__dirname, '..', 'main.cjs');
   vm.runInNewContext('(function () {\n' + fs.readFileSync(main, 'utf8') + '\n})()', {
     __dirname: path.dirname(main),
-    process, console,
+    process: { ...process, on() {}, cwd: process.cwd }, console, setImmediate,
     require(id) {
       switch (id) {
         case 'electron': return electron;
         case 'electron-updater': return { autoUpdater: {} };
+        case './diagnostics.cjs': return { createDiagnostics: () => ({ record: (event, details) => notes.push({ event, details }), end() {} }) };
         case './updates.cjs': return { createUpdates: () => ({ check() {} }) };
         case './file-read.cjs': return require('../file-read.cjs');
         case 'node:fs/promises': return { async readFile(file, encoding) {
@@ -75,4 +86,22 @@ test('the scene asset IPC sends the complete file as its first and only reply', 
   assert.equal(await loadTexture(event, 'envAsset-Forest'), contents);
   await assert.rejects(loadTexture(event, 'ph-../../file'), /Invalid Orbit scene texture/);
   await assert.rejects(loadTexture({ sender: {}, senderFrame: { parent: null } }, 'envAsset-Forest'), /Invalid Orbit scene texture/);
+
+  // A renderer exit must open the fallback before the dead window is destroyed.
+  const dead = viewer;
+  dead.crashed = true;
+  dead.events.get('render-process-gone')({}, { reason: 'crashed', exitCode: 2 });
+  await waitImmediate();
+  assert.equal(windows.length, 2);
+  const launcher = windows[1];
+  assert(launcher.file.endsWith('launcher.html'));
+  assert(dead.destroyed);
+  assert.deepEqual(order, ['create', 'create', 'destroy']);
+  assert(notes.some(note => note.event === 'renderer-gone'));
+  const reopen = handlers.get('orbit-reopen-viewer');
+  await assert.rejects(async () => reopen({ sender: {}, senderFrame: { parent: null } }), /unavailable/);
+  await reopen({ sender: launcher.webContents, senderFrame: { parent: null } });
+  assert.equal(windows.length, 3);
+  assert(launcher.destroyed);
+  assert(viewer.file.endsWith('generated/index.html'));
 });

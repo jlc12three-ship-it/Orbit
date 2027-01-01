@@ -13,6 +13,8 @@
 </head>
 <body>
   <h1>ORBIT</h1>
+  <p id="recovery-status" role="status"></p>
+  <button id="reopen">Reopen Orbit</button>
   <button id="open">Open Orbit HTML</button>
   <p id="open-status" role="status"></p>
   <h2>Desktop updates</h2>
@@ -20,6 +22,11 @@
   <button id="download" disabled>Download update</button>
   <button id="install" disabled>Restart and install</button>
   <p id="update-status" role="status"></p>
+  <h2>Diagnostics</h2>
+  <button id="copy-diagnostics">Copy diagnostics</button>
+  <button id="open-diagnostics">Open log folder</button>
+  <button id="export-diagnostics">Export diagnostics</button>
+  <p id="diagnostics-status" role="status"></p>
   <script>
     const check = document.getElementById('check');
     const download = document.getElementById('download');
@@ -37,6 +44,30 @@
       status.textContent = error.message;
     }
 
+    const recoveryStatus = document.getElementById('recovery-status');
+    const showRecovery = message => { recoveryStatus.textContent = message || 'Open Orbit to continue.'; };
+    orbit.onRecoveryState(showRecovery);
+    orbit.recoveryState().then(showRecovery).catch(showError);
+    const reopen = document.getElementById('reopen');
+    reopen.onclick = async () => {
+      reopen.disabled = true;
+      try { await orbit.reopen(); } catch (error) { recoveryStatus.textContent = error.message; }
+      finally { reopen.disabled = false; }
+    };
+    const diagnosticsStatus = document.getElementById('diagnostics-status');
+    for (const [id, action, done] of [
+      ['copy-diagnostics', orbit.copyDiagnostics, 'Diagnostics copied.'],
+      ['open-diagnostics', orbit.openDiagnostics, 'Log folder opened.'],
+      ['export-diagnostics', orbit.exportDiagnostics, 'Diagnostics exported.'],
+    ]) {
+      const control = document.getElementById(id);
+      control.onclick = async () => {
+        control.disabled = true;
+        try { diagnosticsStatus.textContent = await action() === false ? 'Export cancelled.' : done; }
+        catch { diagnosticsStatus.textContent = 'Diagnostics are unavailable. Check access to local storage.'; }
+        finally { control.disabled = false; }
+      };
+    }
     orbit.onUpdateState(render);
     orbit.updateState().then(render).catch(showError);
     check.onclick = () => orbit.check().catch(showError);

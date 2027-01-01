@@ -1,7 +1,8 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell, clipboard } = require('electron');
 const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
-const { readFile } = require('node:fs/promises');
+const { readFile, writeFile } = require('node:fs/promises');
+const { createDiagnostics } = require('./diagnostics.cjs');
 const { readStableFile } = require('./file-read.cjs');
 const { createUpdates } = require('./updates.cjs');
 
@@ -32,17 +33,44 @@ let desktopWindow;
 const installedOnWindows = app.isPackaged && process.platform === 'win32'
   && existsSync(path.join(path.dirname(process.execPath), 'Uninstall Orbit.exe'))
   && existsSync(path.join(process.resourcesPath, 'app-update.yml'));
+const diagnostics = createDiagnostics(path.join(app.getPath('userData'), 'diagnostics'), {
+  version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome,
+  node: process.versions.node, platform: process.platform, arch: process.arch, installed: installedOnWindows,
+});
+let quitting = false;
+let recoveryMessage = '';
+let reopening;
+let lastUpdateStatus;
+process.on('uncaughtExceptionMonitor', (_error, origin) => {
+  diagnostics.record('main-exception', { kind: origin });
+});
+app.on('before-quit', () => { quitting = true; });
+app.on('will-quit', () => diagnostics.end());
+app.on('child-process-gone', (_event, details) => {
+  if (!quitting) diagnostics.record('child-process-gone', details);
+});
+
+function sendWindow(window, channel, value) {
+  if (!window || window.isDestroyed()) return;
+  try {
+    if (!window.webContents.isDestroyed() && !window.webContents.isCrashed())
+      window.webContents.send(channel, value);
+  } catch { diagnostics.record('ipc-notify-failed'); }
+}
+
 const updates = createUpdates(autoUpdater, {
   version: app.getVersion(),
   supported: installedOnWindows,
   onChange(state) {
-    for (const window of [desktopWindow, launcherWindow]) {
-      if (window && !window.isDestroyed()) window.webContents.send('update-state', state);
+    if (state.status !== lastUpdateStatus) {
+      lastUpdateStatus = state.status;
+      diagnostics.record('update-state', { status: state.status });
     }
+    for (const window of [desktopWindow, launcherWindow]) sendWindow(window, 'update-state', state);
   },
 });
 
-function createWindow(options = {}) {
+function createWindow(options = {}, role = 'external') {
   const window = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -56,25 +84,69 @@ function createWindow(options = {}) {
     },
   });
 
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  window.webContents.on('will-navigate', (event) => event.preventDefault());
+  const contents = window.webContents;
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.on('will-navigate', (event) => event.preventDefault());
+  contents.on('did-fail-load', (_event, code, _description, _url, mainFrame) => {
+    if (mainFrame && code !== -3 && !quitting) diagnostics.record('window-load-failed', { window: role, code });
+  });
+  contents.on('unresponsive', () => {
+    if (!quitting) diagnostics.record('renderer-unresponsive', { window: role });
+  });
+  contents.on('responsive', () => {
+    if (!quitting) diagnostics.record('renderer-responsive', { window: role });
+  });
+  contents.on('render-process-gone', (_event, details) => {
+    if (quitting) return;
+    diagnostics.record('renderer-gone', { window: role, ...details });
+    // Defer opening another renderer until Electron has finished process teardown.
+    if (role === 'viewer') setImmediate(() => {
+      if (!quitting && desktopWindow === window && !window.isDestroyed()) {
+        showRecovery(window, 'The Orbit viewer stopped unexpectedly. Reopen it, then restore your last saved session in Settings.');
+      }
+    });
+    else if (role === 'launcher') setImmediate(() => {
+      if (!quitting && launcherWindow === window && !window.isDestroyed()) {
+        dialog.showErrorBox('Orbit recovery window stopped', 'Restart Orbit. Local diagnostics are stored in its application data folder.');
+        window.destroy();
+      }
+    });
+  });
   return window;
 }
 
 function openLauncher() {
   if (launcherWindow && !launcherWindow.isDestroyed()) {
     launcherWindow.focus();
+    sendWindow(launcherWindow, 'orbit-recovery-state', recoveryMessage);
     return launcherWindow;
   }
 
-  launcherWindow = createWindow({
-    width: 640,
-    height: 430,
+  const window = createWindow({
+    width: 660,
+    height: 560,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs') },
+  }, 'launcher');
+  launcherWindow = window;
+  window.once('closed', () => { if (launcherWindow === window) launcherWindow = undefined; });
+  window.loadFile(launcherPath).then(() => {
+    diagnostics.record('window-ready', { window: 'launcher' });
+  }).catch(() => {
+    dialog.showErrorBox('Orbit recovery could not open', 'Restart Orbit. Local diagnostics are stored in its application data folder.');
+    if (!window.isDestroyed()) window.destroy();
   });
-  launcherWindow.once('closed', () => { launcherWindow = undefined; });
-  launcherWindow.loadFile(launcherPath).catch(console.error);
-  return launcherWindow;
+  return window;
+}
+
+function showRecovery(viewer, message) {
+  recoveryMessage = message;
+  // Create the recovery window before destroying the only viewer, otherwise
+  // the window-all-closed handler can quit the entire application.
+  try { openLauncher(); } catch {
+    dialog.showErrorBox('Orbit recovery could not open', 'Restart Orbit. Local diagnostics are stored in its application data folder.');
+    return;
+  }
+  if (viewer && !viewer.isDestroyed()) viewer.destroy();
 }
 
 async function openViewer(file) {
@@ -86,37 +158,52 @@ async function openViewer(file) {
     frame: false,
     backgroundColor: '#17212c',
     webPreferences: { preload: path.join(__dirname, 'renderer', 'theme.cjs') },
-  } : undefined);
+  } : undefined, bundled ? 'viewer' : 'external');
   if (bundled) {
     desktopWindow = viewer;
-    viewer.once('closed', () => { desktopWindow = undefined; });
+    viewer.once('closed', () => { if (desktopWindow === viewer) desktopWindow = undefined; });
     for (const event of ['maximize', 'unmaximize']) {
-      viewer.on(event, () => viewer.webContents.send('orbit-window-maximized', viewer.isMaximized()));
+      viewer.on(event, () => sendWindow(viewer, 'orbit-window-maximized', viewer.isMaximized()));
     }
   }
   try {
     await viewer.loadFile(file);
+    if (viewer.isDestroyed() || viewer.webContents.isCrashed()) throw Error('The viewer stopped during startup.');
+    diagnostics.record('window-ready', { window: bundled ? 'viewer' : 'external' });
     return viewer;
   } catch (error) {
-    viewer.destroy();
+    if (bundled && !quitting) showRecovery(viewer, 'Orbit could not start the viewer. Reopen Orbit or check local diagnostics.');
+    else if (!viewer.isDestroyed()) viewer.destroy();
     throw error;
   }
 }
 
+async function reopenViewer() {
+  if (desktopWindow && !desktopWindow.isDestroyed() && !desktopWindow.webContents.isCrashed()) {
+    desktopWindow.focus();
+    return;
+  }
+  if (reopening) return reopening;
+  const operation = (async () => {
+    diagnostics.record('reopen-requested');
+    if (!existsSync(rendererPath)) throw Error('The Orbit viewer is missing. Repair the installation.');
+    await openViewer(rendererPath);
+    recoveryMessage = '';
+    if (launcherWindow && !launcherWindow.isDestroyed()) launcherWindow.close();
+  })();
+  reopening = operation;
+  try { await operation; } finally { if (reopening === operation) reopening = undefined; }
+}
+
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
-
   if (existsSync(rendererPath)) {
-    try {
-      await openViewer(rendererPath);
-      void updates.check();
-      return;
-    } catch (error) {
-      dialog.showErrorBox('Orbit could not start', error.message);
-    }
-  }
-  openLauncher();
+    try { await openViewer(rendererPath); }
+    catch { if (!launcherWindow || launcherWindow.isDestroyed()) showRecovery(null, 'Orbit could not start the viewer. Reopen Orbit or check local diagnostics.'); }
+  } else showRecovery(null, 'The Orbit viewer is missing. Repair the installation or open diagnostics.');
   void updates.check();
+}).catch(() => {
+  if (!quitting) showRecovery(null, 'Orbit could not start. Reopen Orbit or check local diagnostics.');
 });
 
 ipcMain.handle('choose-orbit', async () => {
@@ -162,7 +249,7 @@ app.on('second-instance', (_event, args, workingDirectory) => {
   if (desktopWindow && !desktopWindow.isDestroyed()) {
     if (desktopWindow.isMinimized()) desktopWindow.restore();
     desktopWindow.focus();
-    desktopWindow.webContents.send('orbit-model-queued');
+    sendWindow(desktopWindow, 'orbit-model-queued');
   }
 });
 
@@ -172,7 +259,7 @@ ipcMain.on('orbit-embedded-asset', (event, id) => {
     try {
       contents = readFileSync(path.join(rendererDir, 'assets', id + '.txt'), 'utf8');
     } catch (error) {
-      console.error('Could not read packaged Orbit asset', id, error.message);
+      diagnostics.record('asset-read-failed', { code: error.code || 'UNKNOWN' });
     }
   }
   // Assigning returnValue sends the synchronous IPC reply immediately.
@@ -183,7 +270,8 @@ ipcMain.handle('orbit-scene-texture', async (event, id) => {
       typeof id !== 'string' || !/^(?:(?:ph-|envAsset-|tile15_)[\w-]+|scenery-fire)$/.test(id)) {
     throw Error('Invalid Orbit scene texture.');
   }
-  return readFile(path.join(rendererDir, 'assets', id + '.txt'), 'utf8');
+  try { return await readFile(path.join(rendererDir, 'assets', id + '.txt'), 'utf8'); }
+  catch (error) { diagnostics.record('asset-read-failed', { code: error.code || 'UNKNOWN' }); throw error; }
 });
 handleOrbit('orbit-next-model', async () => {
   const file = models.shift();
@@ -199,6 +287,7 @@ handleOrbit('orbit-next-model', async () => {
     });
     return { name, project, data };
   } catch (error) {
+    diagnostics.record('model-read-failed', { kind: /\.orbit$/i.test(name) ? 'project' : 'model', code: error.code || 'UNKNOWN' });
     return { error: `Could not open ${name}: ${error.message}` };
   }
 });
@@ -207,6 +296,24 @@ handleOrbit('orbit-open-defaults', () => {
   if (installedOnWindows) return shell.openExternal('ms-settings:defaultapps');
 });
 
+handleOrbit('orbit-recovery-state', () => recoveryMessage);
+ipcMain.handle('orbit-reopen-viewer', (event) => {
+  if (!fromOrbit(event) || event.sender !== launcherWindow?.webContents) throw Error('Recovery is unavailable.');
+  return reopenViewer();
+});
+handleOrbit('orbit-diagnostics-copy', () => { clipboard.writeText(diagnostics.report()); });
+handleOrbit('orbit-diagnostics-folder', async () => {
+  const error = await shell.openPath(diagnostics.ensureDirectory());
+  if (error) throw Error('Could not open the diagnostic folder.');
+});
+handleOrbit('orbit-diagnostics-export', async () => {
+  const result = await dialog.showSaveDialog(desktopWindow || launcherWindow, {
+    defaultPath: 'Orbit-diagnostics.txt', filters: [{ name: 'Text report', extensions: ['txt'] }],
+  });
+  if (result.canceled || !result.filePath) return false;
+  await writeFile(result.filePath, diagnostics.report(), 'utf8');
+  return true;
+});
 handleOrbit('get-update-state', () => ({ ...updates.getState(), version: app.getVersion() }));
 handleOrbit('check-update', () => updates.check());
 handleOrbit('download-update', () => updates.download());

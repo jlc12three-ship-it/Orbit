@@ -1,6 +1,6 @@
 {
   "name": "orbit-desktop",
-  "version": "0.36.78",
+  "version": "0.36.79",
   "description": "Orbit 3D Viewer and Rigging Studio",
   "main": "main.cjs",
   "scripts": {
@@ -22,6 +22,7 @@
     "productName": "Orbit",
     "files": [
       "main.cjs",
+      "diagnostics.cjs",
       "collection-folders.cjs",
       "file-read.cjs",
       "preload.cjs",
