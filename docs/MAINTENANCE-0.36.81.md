@@ -24,3 +24,7 @@ Project restoration validates embedded rig shape before replacing the current ob
 ### Commercial rights clearance
 
 Existing `scripts/rig-clip-runtime.cjs` attaches noncommercial or CC BY-NC-SA attribution for named example rigs (long-neck dinosaur, Stanford armadillo and DragonWars examples). The exact provenance and whether any derived rig reference data is distributable commercially need confirmation before a paid release. Do not erase attribution or assume permission; test models themselves were not found as tracked STL/OBJ/GLB files. Asset and dependency licenses need a full inventory.
+
+### First installed candidate
+
+The Windows 0.36.80 → 0.36.81 upgrade, fallback, scene/Collection tests, native rig JSON, native project file and cancelled chooser, and mismatched-rig preservation passed. The candidate stopped at the paid Paint GLB control because the old Paint layout explicitly hid its section. Restore that purposeful control in the Paint workspace and rerun the complete gate; do not bypass UI reachability or publish the failed candidate. Cinema and graphics-safe-mode installed checks are not yet confirmed.

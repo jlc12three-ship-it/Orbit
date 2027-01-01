@@ -24,5 +24,8 @@ module.exports = source => {
   if (handler < 0 || position-handler > 10000) throw Error('Paint GLB handler anchor changed.');
   source = source.slice(0, handler) + source.slice(handler).replace(".onclick=()=>{", ".onclick=async()=>{");
   edit(output, "const result=await saveOrbitBlob(new Blob([buf],{type:'model/gltf-binary'}),Ih+'-painted.glb','mesh');paintNote90(result==='saved'?'GLB exported.':result==='download'?'GLB download started.':'GLB export cancelled.');");
+  // The older compact Paint layout explicitly hid this section. A native
+  // export is not useful if the customer cannot reach its real control.
+  edit("Qt('export90').closest('details').hidden=true;", "Qt('export90').closest('details').hidden=false;");
   return source;
 };
