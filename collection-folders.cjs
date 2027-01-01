@@ -1,7 +1,8 @@
 const { createHash, randomUUID } = require('node:crypto');
-const { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } = require('node:fs/promises');
+const { lstat, mkdir, readdir, realpath, rename, rm, writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const { modelRevision, readStableFile } = require('./file-read.cjs');
+const { createCollectionSettings, isSegment } = require('./collection-settings.cjs');
 
 const thumbnailLimit = 512;
 const maxThumbnailLength = 384 * 1024;
@@ -19,7 +20,8 @@ async function mapMetadata(items, describe, current = () => true) {
   return results;
 }
 
-function createCollectionFolders(settingsFile, maxModelBytes) {
+function createCollectionFolders(settingsFile, maxModelBytes, options) {
+  const settings = createCollectionSettings(settingsFile, options);
   const thumbnailDirectory = path.join(path.dirname(settingsFile), 'collection-thumbnails');
   const thumbnailFiles = new Set();
   let thumbnailWrites = Promise.resolve();
@@ -37,13 +39,7 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
 
   function queue(action) {
     const operation = pending.then(async () => {
-      if (!state) {
-        try { state = JSON.parse(await readFile(settingsFile, 'utf8')); }
-        catch (error) {
-          if (error.code !== 'ENOENT') throw error;
-          state = { last: null, pins: [] };
-        }
-      }
+      if (!state) state = await settings.load();
       return action();
     });
     pending = operation.catch(() => {});
@@ -51,14 +47,7 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
   }
 
   async function save(next) {
-    const temporary = settingsFile + '.' + randomUUID() + '.tmp';
-    try {
-      await writeFile(temporary, JSON.stringify(next));
-      await rename(temporary, settingsFile);
-      state = next;
-    } finally {
-      await rm(temporary, { force: true });
-    }
+    state = await settings.save(next);
   }
 
   function publicState() {
@@ -67,16 +56,13 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
       last: state.last && { label: state.last.root, trail: state.last.trail },
       pins: state.pins,
       pinned: state.pins.some(pin => pin.path === current),
+      notice: settings.notice,
     };
   }
 
   function isWithin(root, candidate) {
     const relative = path.relative(root, candidate);
     return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
-  }
-
-  function isSegment(name) {
-    return typeof name === 'string' && name !== '' && name !== '.' && name !== '..' && !/[/\\:\0]/.test(name);
   }
 
   async function resolveFolder(root, trail) {
@@ -200,7 +186,11 @@ function createCollectionFolders(settingsFile, maxModelBytes) {
     const info = await lstat(location, { bigint: true });
     if (!info.isFile()) return null;
     try {
-      const record = JSON.parse(await readFile(thumbnailPath(location), 'utf8'));
+      const { data } = await readStableFile(thumbnailPath(location), {
+        minimum: 1, maximum: maxThumbnailLength + 1024, invalidMessage: 'Invalid thumbnail size.',
+        changedMessage: 'Thumbnail changed while reading.',
+      });
+      const record = JSON.parse(data.toString('utf8'));
       return record.version === previewVersion && record.revision === modelRevision(info)
         && validThumbnail(record.image) ? record.image : null;
     } catch {

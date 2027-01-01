@@ -20,8 +20,17 @@
   <h2>Desktop updates</h2>
   <button id="check" disabled>Check for updates</button>
   <button id="download" disabled>Download update</button>
+  <button id="cancel" hidden>Cancel download</button>
   <button id="install" disabled>Restart and install</button>
   <p id="update-status" role="status"></p>
+  <section id="installation-recovery" hidden>
+    <h2>Installation recovery</h2>
+    <button id="repair">Prepare repair</button>
+    <button id="rollback">Prepare previous version</button>
+    <button id="cancel-recovery" hidden>Cancel recovery</button>
+    <button id="install-recovery" hidden>Install verified recovery</button>
+    <p id="installer-recovery-status" role="status"></p>
+  </section>
   <h2>Diagnostics</h2>
   <button id="copy-diagnostics">Copy diagnostics</button>
   <button id="open-diagnostics">Open log folder</button>
@@ -31,12 +40,14 @@
     const check = document.getElementById('check');
     const download = document.getElementById('download');
     const install = document.getElementById('install');
+    const cancel = document.getElementById('cancel');
     const status = document.getElementById('update-status');
 
     function render(state) {
       check.disabled = !['idle', 'current', 'check-failed', 'available'].includes(state.status);
       download.disabled = state.status !== 'available';
       install.disabled = state.status !== 'ready';
+      cancel.hidden = state.status !== 'downloading';
       status.textContent = state.message;
     }
 
@@ -68,11 +79,34 @@
         finally { control.disabled = false; }
       };
     }
+    const installerRecovery = document.getElementById('installation-recovery');
+    const repair = document.getElementById('repair');
+    const rollback = document.getElementById('rollback');
+    const recoveryCancel = document.getElementById('cancel-recovery');
+    const recoveryInstall = document.getElementById('install-recovery');
+    const installerStatus = document.getElementById('installer-recovery-status');
+    function renderInstallerRecovery(state) {
+      installerRecovery.hidden = !state.available;
+      installerStatus.textContent = state.message;
+      rollback.hidden = !state.canRollback;
+      if (state.canRollback) rollback.textContent = 'Prepare Orbit ' + state.rollbackVersion;
+      repair.disabled = rollback.disabled = !['idle', 'failed'].includes(state.status);
+      recoveryCancel.hidden = !['preparing', 'ready'].includes(state.status);
+      recoveryInstall.hidden = state.status !== 'ready';
+    }
+    function recoveryError(error) { installerStatus.textContent = error.message; }
+    orbit.onInstallerRecovery(renderInstallerRecovery);
+    orbit.installerRecovery().then(renderInstallerRecovery).catch(recoveryError);
+    repair.onclick = () => orbit.prepareRecovery('repair').catch(recoveryError);
+    rollback.onclick = () => orbit.prepareRecovery('rollback').catch(recoveryError);
+    recoveryCancel.onclick = () => orbit.cancelRecovery().catch(recoveryError);
+    recoveryInstall.onclick = () => orbit.installRecovery().catch(recoveryError);
     orbit.onUpdateState(render);
     orbit.updateState().then(render).catch(showError);
     check.onclick = () => orbit.check().catch(showError);
     download.onclick = () => orbit.download().catch(showError);
     install.onclick = () => orbit.install().catch(showError);
+    cancel.onclick = () => orbit.cancel().catch(showError);
     document.getElementById('open').onclick = () => {
       orbit.choose().catch(error => {
         document.getElementById('open-status').textContent = error.message;

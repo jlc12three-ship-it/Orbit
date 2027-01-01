@@ -78,7 +78,29 @@ async function exerciseUpgrade(installDir, firstInstaller, targetVersion, viewer
     await viewer.waitForURL('**/renderer/index.html');
     assert((await viewer.title()).includes(viewerTitle));
     await viewer.locator('#settings9').click();
-    await exerciseUpdateScreen(viewer.locator('dialog[open]'), app.process(), executable, targetVersion);
+    const options = viewer.locator('dialog[open]');
+    await options.getByText(`Orbit ${targetVersion} is available.`, { exact: true }).waitFor();
+    await options.getByRole('button', { name: 'Download update' }).click();
+    await options.getByText(`Orbit ${targetVersion} is ready.`, { exact: false }).waitFor({ timeout: 120000 });
+    const config = await fs.readFile(path.join(installDir, 'resources', 'app-update.yml'), 'utf8');
+    const cacheName = /^updaterCacheDirName:\s*([\w-]+)\s*$/m.exec(config)?.[1];
+    assert(cacheName, 'Updater cache name unavailable.');
+    const cachedInstaller = path.join(process.env.LOCALAPPDATA, cacheName, 'pending', `Orbit-Setup-${targetVersion}.exe`);
+    const handle = await fs.open(cachedInstaller, 'r+');
+    try {
+      const byte = Buffer.alloc(1);
+      assert.equal((await handle.read(byte, 0, 1, 0)).bytesRead, 1);
+      byte[0] ^= 0xff;
+      await handle.write(byte, 0, 1, 0);
+      await handle.sync();
+    } finally { await handle.close(); }
+    await options.getByRole('button', { name: 'Restart and install' }).click();
+    await options.getByText('Installer verification failed. Download the update again.', { exact: true }).waitFor({ timeout: 60000 });
+    assert.equal(app.process().exitCode, null, 'The tampered updater launched.');
+    await assert.rejects(fs.stat(cachedInstaller), { code: 'ENOENT' });
+    console.log('Verified modified cached installer was rejected without exiting Orbit.');
+    await options.getByRole('button', { name: 'Check for updates' }).click();
+    await exerciseUpdateScreen(options, app.process(), executable, targetVersion);
   } finally {
     await app.close().catch(() => {});
   }
@@ -357,6 +379,8 @@ async function exerciseCollection(app, viewer, root) {
   await viewer.getByRole('button', { name: 'Pin folder', exact: true }).waitFor();
   await viewer.getByRole('button', { name: 'Choose folder', exact: true }).click();
   await card.waitFor();
+  await viewer.getByRole('button', { name: 'Pin folder', exact: true }).click();
+  await viewer.getByRole('button', { name: 'Unpin folder', exact: true }).waitFor();
   const search = viewer.getByRole('searchbox', { name: 'Search models' });
   const recursive = viewer.getByRole('checkbox', { name: 'Include subfolders' });
   await search.fill('Nested creature');
@@ -635,7 +659,7 @@ async function exerciseOverlap(viewer) {
 
 async function runCandidateUpgrade(root) {
   const targetVersion = require('../package.json').version;
-  const baselineVersion = '0.36.78';
+  const baselineVersion = '0.36.79';
   const baseline = path.resolve('release-baseline');
   const dist = path.resolve('dist');
   const firstInstaller = path.join(baseline, `Orbit-Setup-${baselineVersion}.exe`);
@@ -1045,6 +1069,21 @@ async function runCandidateUpgrade(root) {
       await viewer.waitForURL('**/renderer/index.html');
       await verifyProject(viewer);
       console.log('Verified Windows project association and cold and warm .orbit opening.');
+      const profile = await projectApp.evaluate(({ app }) => app.getPath('userData'));
+      const collectionFile = path.join(profile, 'collection-folders.json');
+      const validCollection = JSON.parse(await fs.readFile(collectionFile + '.bak', 'utf8'));
+      assert.equal(validCollection.pins.length, 1);
+      const damaged = Buffer.from('{"last":');
+      await fs.writeFile(collectionFile, damaged);
+      await viewer.getByRole('tab', { name: 'Collection', exact: true }).click();
+      await viewer.locator('#collectionStatus').filter({ hasText: 'Collection settings recovered from a backup.' }).waitFor();
+      assert.equal(await viewer.getByRole('combobox', { name: 'Pinned folders' }).locator('option').count(), 2);
+      assert.deepEqual(JSON.parse(await fs.readFile(collectionFile, 'utf8')), validCollection);
+      const archived = (await fs.readdir(profile)).find(name => name.startsWith('collection-folders.json.damaged-'));
+      assert(archived);
+      assert.deepEqual(await fs.readFile(path.join(profile, archived)), damaged);
+      await viewer.getByRole('button', { name: 'Back to viewer', exact: false }).click();
+      console.log('Verified installed Collection recovered the latest pins and preserved the damaged file.');
       // Deliberately terminate the installed viewer renderer on the disposable
       // runner after committing a fresh recovery project to IndexedDB.
       await viewer.evaluate(() => {
@@ -1115,6 +1154,37 @@ async function runCandidateUpgrade(root) {
       await reopened.getByRole('button', { name: 'Copy diagnostics', exact: true }).click();
       await reopened.getByText('Diagnostics copied.', { exact: true }).waitFor();
       console.log('Verified injected renderer crash, fallback diagnostics, explicit reopen and preserved recovery project.');
+      const recoveryDir = path.join(profile, 'recovery-installers');
+      await fs.mkdir(recoveryDir, { recursive: true });
+      await fs.copyFile(firstInstaller, path.join(recoveryDir, path.basename(firstInstaller)));
+      await reopened.getByRole('button', { name: 'Prepare Orbit ' + baselineVersion, exact: true }).click();
+      await reopened.getByText('Orbit ' + baselineVersion + ' recovery installer is verified and ready.', { exact: true }).waitFor({ timeout: 60000 });
+      // Native confirmation is accepted only by this disposable runner. The
+      // installer itself is the unmodified, independently verified release.
+      await projectApp.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1 }); });
+      const previousPid = projectApp.process().pid;
+      const exited = once(projectApp.process(), 'exit', { signal: AbortSignal.timeout(60000) });
+      await reopened.getByRole('button', { name: 'Install verified recovery', exact: true }).click();
+      await exited;
+      await waitForRelaunch(executable, previousPid, baselineVersion);
+      console.log('Verified actual cached rollback to Orbit ' + baselineVersion + ' in the registered custom path.');
+      spawnSync('taskkill.exe', ['/IM', 'Orbit.exe', '/T', '/F'], { stdio: 'ignore' });
+      const restoredApp = await electron.launch({
+        executablePath: executable, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+      });
+      try {
+        const oldViewer = await restoredApp.firstWindow();
+        await oldViewer.waitForURL('**/renderer/index.html');
+        await oldViewer.locator('#settings9').click();
+        await oldViewer.getByRole('button', { name: 'Restore last session', exact: true }).click();
+        await oldViewer.getByText('Project opened.', { exact: true }).waitFor({ timeout: 60000 });
+        const oldProject = await readSavedProject(oldViewer);
+        assert.equal(oldProject.manifest.name, 'Project scene model.obj');
+        assert.equal(oldProject.manifest.scene.fields.terrain122, '3.7');
+        assert.deepEqual(oldProject.buffer.subarray(oldProject.headerEnd, oldProject.headerEnd + oldProject.manifest.modelBytes), projectModel);
+        assert.deepEqual(JSON.parse(await fs.readFile(collectionFile, 'utf8')), validCollection);
+        console.log('Verified project bytes, scene settings and collection pins survive actual rollback.');
+      } finally { await restoredApp.close().catch(() => {}); }
 
     } finally {
       await projectApp.close().catch(() => {});

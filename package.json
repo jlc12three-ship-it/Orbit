@@ -1,6 +1,6 @@
 {
   "name": "orbit-desktop",
-  "version": "0.36.79",
+  "version": "0.36.80",
   "description": "Orbit 3D Viewer and Rigging Studio",
   "main": "main.cjs",
   "scripts": {
@@ -24,11 +24,14 @@
       "main.cjs",
       "diagnostics.cjs",
       "collection-folders.cjs",
+      "collection-settings.cjs",
       "file-read.cjs",
       "preload.cjs",
       "launcher.html",
       "package.json",
       "updates.cjs",
+      "installer-integrity.cjs",
+      "recovery-installers.cjs",
       "renderer/theme.cjs",
       "renderer/theme.css",
       "renderer/orbit.ico",
@@ -64,6 +67,9 @@
   "overrides": {
     "electron-updater": {
       "semver": "7.8.6"
-    }
+    },
+    "tar@7": "8.2.3",
+    "minimatch@>=7 <=11.0.7": "11.0.31",
+    "semver@7.7.4": "7.8.6"
   }
 }

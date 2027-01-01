@@ -142,9 +142,11 @@ function setupDesktop(closeForm) {
   const check = button('Check for updates', () => run('check-update'));
   const download = button('Download update', () => run('download-update'));
   const restart = button('Restart and install', () => run('install-update'));
+  const cancelDownload = button('Cancel download', () => run('cancel-update'));
+  cancelDownload.hidden = true;
   const actions = document.createElement('div');
   actions.className = 'orbit-update-actions';
-  actions.append(check, download, restart);
+  actions.append(check, download, cancelDownload, restart);
   updates.append(heading, status, actions);
   closeForm.before(updates);
 
@@ -174,6 +176,50 @@ function setupDesktop(closeForm) {
   diagnostics.append(diagnosticsHeading, diagnosticsActions, diagnosticsStatus);
   closeForm.before(diagnostics);
 
+
+  const recovery = document.createElement('section');
+  recovery.className = 'orbit-settings-updates';
+  recovery.hidden = true;
+  const recoveryHeading = document.createElement('h4');
+  recoveryHeading.textContent = 'Installation recovery';
+  const recoveryStatus = document.createElement('p');
+  recoveryStatus.setAttribute('role', 'status');
+  const recoveryActions = document.createElement('div');
+  recoveryActions.className = 'orbit-update-actions';
+  let preparingRecovery = false;
+  async function recoveryAction(channel, ...args) {
+    if (preparingRecovery) return;
+    try {
+      if (channel === 'install-recovery' && saveRecoveryBeforeInstall) {
+        preparingRecovery = true;
+        recoveryStatus.textContent = 'Saving a recovery copy...';
+        const error = await saveRecoveryBeforeInstall();
+        if (error) throw Error(error);
+      }
+      await ipcRenderer.invoke(channel, ...args);
+    } catch (error) { recoveryStatus.textContent = error.message; }
+    finally { preparingRecovery = false; }
+  }
+  const repair = button('Prepare repair', () => recoveryAction('prepare-installer-recovery', 'repair'));
+  const rollback = button('Prepare previous version', () => recoveryAction('prepare-installer-recovery', 'rollback'));
+  const recoveryCancel = button('Cancel recovery', () => recoveryAction('cancel-installer-recovery'));
+  const recoveryInstall = button('Install verified recovery', () => recoveryAction('install-recovery'));
+  recoveryActions.append(repair, rollback, recoveryCancel, recoveryInstall);
+  recovery.append(recoveryHeading, recoveryStatus, recoveryActions);
+  closeForm.before(recovery);
+  function renderRecovery(state) {
+    recovery.hidden = !state.available;
+    recoveryStatus.textContent = state.message;
+    rollback.hidden = !state.canRollback;
+    rollback.textContent = state.canRollback ? 'Prepare Orbit ' + state.rollbackVersion : 'Prepare previous version';
+    rollback.title = rollback.textContent;
+    rollback.setAttribute('aria-label', rollback.textContent);
+    repair.disabled = rollback.disabled = !['idle', 'failed'].includes(state.status);
+    recoveryCancel.hidden = !['preparing', 'ready'].includes(state.status);
+    recoveryInstall.hidden = state.status !== 'ready';
+  }
+  ipcRenderer.on('installer-recovery-state', (_event, state) => renderRecovery(state));
+  void ipcRenderer.invoke('get-installer-recovery').then(renderRecovery).catch(() => {});
 
   const defaults = button('Choose Windows file defaults', () => run('orbit-open-defaults'));
   void ipcRenderer.invoke('orbit-defaults-available').then(available => {
@@ -238,6 +284,7 @@ function setupDesktop(closeForm) {
     status.textContent = state.message;
     check.disabled = !['idle', 'current', 'check-failed', 'available'].includes(state.status);
     download.hidden = state.status !== 'available';
+    cancelDownload.hidden = state.status !== 'downloading';
     restart.hidden = state.status !== 'ready';
     prompt.hidden = !['available', 'ready'].includes(state.status) || dismissed.has(state.status);
     if (!prompt.hidden) {

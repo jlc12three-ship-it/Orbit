@@ -56,6 +56,7 @@ test('the scene asset IPC sends the complete file as its first and only reply', 
         case './diagnostics.cjs': return { createDiagnostics: () => ({ record: (event, details) => notes.push({ event, details }), end() {} }) };
         case './updates.cjs': return { createUpdates: () => ({ check() {} }) };
         case './file-read.cjs': return require('../file-read.cjs');
+        case './recovery-installers.cjs': return require('../recovery-installers.cjs');
         case 'node:fs/promises': return { async readFile(file, encoding) {
           assert.equal(file, path.join(path.dirname(main), 'renderer', 'assets', 'envAsset-Forest.txt'));
           assert.equal(encoding, 'utf8');

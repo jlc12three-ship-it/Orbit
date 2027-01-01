@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { mkdtemp, mkdir, realpath, rm, symlink, writeFile } = require('node:fs/promises');
+const { mkdtemp, mkdir, realpath, rm, symlink, writeFile, readdir, truncate } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
@@ -121,4 +121,25 @@ test('bounded metadata batches retain all models, sizes and cancellation semanti
   const current = collection.search('mesh-005', '');
   assert.equal(await stale, null);
   assert.deepEqual((await current).files.map(f => f.name), ['mesh-005.obj']);
+});
+
+test('an oversized thumbnail is disposable and regenerates without touching the model', async t => {
+  const temp = await mkdtemp(path.join(tmpdir(), 'orbit-thumbnail-cap-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const root = path.join(temp, 'Models');
+  await mkdir(root);
+  const mesh = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+  await writeFile(path.join(root, 'fixture.obj'), mesh);
+  const collection = createCollectionFolders(path.join(temp, 'prefs.json'), 1024);
+  const { files: [file] } = await collection.choose(root);
+  const preview = await collection.readPreview(file.id);
+  const uri = 'data:image/png;base64,AA==';
+  await collection.saveThumbnail(file.id, preview.revision, uri);
+  const cache = path.join(temp, 'collection-thumbnails');
+  const [entry] = await readdir(cache);
+  await truncate(path.join(cache, entry), 3 * 1024 * 1024);
+  assert.equal(await collection.getThumbnail(file.id), null);
+  assert.equal((await collection.read(file.id)).toString(), mesh);
+  await collection.saveThumbnail(file.id, preview.revision, uri);
+  assert.equal(await collection.getThumbnail(file.id), uri);
 });

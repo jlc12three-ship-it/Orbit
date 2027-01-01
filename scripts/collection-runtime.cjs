@@ -67,6 +67,7 @@ let collectionDesktopReady = false;
 let collectionPinned = false;
 let collectionLoading = false;
 let collectionError = '';
+let collectionSettingsNotice = '';
 const collectionLayout = Qt('collectionLayout');
 const collectionSearchInput = Qt('collectionSearch');
 const collectionRecursive = Qt('collectionRecursive');
@@ -267,11 +268,12 @@ function collectionDraw() {
     fragment.append(card);
   }
 
-  Qt('collectionStatus').textContent = collectionError || (recursive
+  const browsingStatus = collectionError || (recursive
     ? collectionSearchNotice || `${files.length} matching models`
     : folder
     ? `${dirs.length} folders / ${files.length} of ${folder.files.length} models`
     : '');
+  Qt('collectionStatus').textContent = [collectionSettingsNotice, browsingStatus].filter(Boolean).join(' ');
   const empty = Qt('collectionEmpty');
   empty.hidden = !!files.length || (recursive && collectionSearchNotice === 'Searching subfolders...');
   empty.querySelector('p').textContent = !folder
@@ -482,6 +484,7 @@ async function collectionBrowse(action, { keepScroll = false } = {}) {
     const result = await action();
     if (!result) return;
     collectionError = '';
+    collectionSettingsNotice = result.notice || '';
     collectionRootLabel = result.last.label;
     const path = ['root', ...result.last.trail].join('/');
     const files = result.files.map(file => collectionNativeFile(file, path));
@@ -505,7 +508,9 @@ async function collectionChangePin(enabled, id) {
   try {
     const state = await collectionDesktop.pin(enabled, id);
     collectionPinned = state.pinned;
+    collectionSettingsNotice = state.notice || '';
     collectionRenderPins(state.pins);
+    if (collectionSettingsNotice) Qt('collectionStatus').textContent = collectionSettingsNotice;
   } catch {
     Qt('collectionStatus').textContent = 'Could not save your pinned folders.';
   } finally {
@@ -612,6 +617,7 @@ new MutationObserver(() => {
     collectionDesktopReady = true;
     void collectionBrowse(async () => {
       const state = await collectionDesktop.state();
+      collectionSettingsNotice = state.notice || '';
       collectionRenderPins(state.pins);
       return state.last ? collectionDesktop.browse('last') : null;
     });

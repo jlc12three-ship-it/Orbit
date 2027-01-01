@@ -5,6 +5,7 @@ const { readFile, writeFile } = require('node:fs/promises');
 const { createDiagnostics } = require('./diagnostics.cjs');
 const { readStableFile } = require('./file-read.cjs');
 const { createUpdates } = require('./updates.cjs');
+const { createRecoveryInstallers, startRecoveryInstaller } = require('./recovery-installers.cjs');
 
 const launcherPath = path.join(__dirname, 'launcher.html');
 const rendererDir = path.join(__dirname, 'renderer');
@@ -67,6 +68,35 @@ const updates = createUpdates(autoUpdater, {
       diagnostics.record('update-state', { status: state.status });
     }
     for (const window of [desktopWindow, launcherWindow]) sendWindow(window, 'update-state', state);
+  },
+});
+
+let lastInstallerRecoveryStatus;
+const installerRecovery = createRecoveryInstallers({
+  directory: path.join(app.getPath('userData'), 'recovery-installers'),
+  version: app.getVersion(), supported: installedOnWindows,
+  onChange(state) {
+    if (state.status !== lastInstallerRecoveryStatus) {
+      lastInstallerRecoveryStatus = state.status;
+      diagnostics.record('installer-recovery', { status: state.status, version: state.target });
+    }
+    for (const window of [desktopWindow, launcherWindow]) sendWindow(window, 'installer-recovery-state', state);
+  },
+  async confirm(mode, version) {
+    const result = await dialog.showMessageBox(desktopWindow || launcherWindow, {
+      type: 'warning',
+      title: mode === 'rollback' ? 'Restore previous Orbit version' : 'Repair Orbit',
+      message: mode === 'rollback' ? 'Restore Orbit ' + version + '?' : 'Repair Orbit ' + version + '?',
+      detail: 'Orbit will close and reinstall into its registered installation. Projects and settings are not deleted. Save your work first.',
+      buttons: ['Cancel', mode === 'rollback' ? 'Restore previous version' : 'Repair Orbit'],
+      defaultId: 0, cancelId: 0, noLink: true,
+    });
+    return result.response === 1;
+  },
+  async launch(file) {
+    const elevate = path.join(process.resourcesPath, 'elevate.exe');
+    await startRecoveryInstaller(file, { elevatePath: existsSync(elevate) ? elevate : undefined });
+    app.quit();
   },
 });
 
@@ -206,7 +236,8 @@ app.whenReady().then(async () => {
   if (!quitting) showRecovery(null, 'Orbit could not start. Reopen Orbit or check local diagnostics.');
 });
 
-ipcMain.handle('choose-orbit', async () => {
+ipcMain.handle('choose-orbit', async event => {
+  if (!fromOrbit(event) || event.sender !== launcherWindow?.webContents) throw Error('Orbit recovery is unavailable.');
   const result = await dialog.showOpenDialog(launcherWindow, {
     properties: ['openFile'],
     filters: [{ name: 'Orbit HTML', extensions: ['html'] }],
@@ -234,7 +265,9 @@ for (const name of ['state', 'choose', 'browse', 'pin', 'read', 'search', 'cance
     if (!fromOrbit(event) || event.sender !== desktopWindow?.webContents) throw Error('Collection is unavailable.');
     if (!collectionFolders) {
       const { createCollectionFolders } = require('./collection-folders.cjs');
-      collectionFolders = createCollectionFolders(path.join(app.getPath('userData'), 'collection-folders.json'), maxModelBytes);
+      collectionFolders = createCollectionFolders(path.join(app.getPath('userData'), 'collection-folders.json'), maxModelBytes, {
+        onEvent: status => diagnostics.record('collection-settings', { status }),
+      });
     }
     if (name === 'choose') {
       const result = await dialog.showOpenDialog(desktopWindow, { properties: ['openDirectory'] });
@@ -316,8 +349,21 @@ handleOrbit('orbit-diagnostics-export', async () => {
 });
 handleOrbit('get-update-state', () => ({ ...updates.getState(), version: app.getVersion() }));
 handleOrbit('check-update', () => updates.check());
-handleOrbit('download-update', () => updates.download());
-handleOrbit('install-update', () => updates.install());
+function ensureNoRecovery() {
+  if (installerRecovery.active()) throw Error('Finish or cancel installation recovery first.');
+}
+handleOrbit('download-update', () => { ensureNoRecovery(); return updates.download(); });
+handleOrbit('cancel-update', () => updates.cancel());
+handleOrbit('install-update', () => { ensureNoRecovery(); return updates.install(); });
+handleOrbit('get-installer-recovery', () => installerRecovery.getState());
+ipcMain.handle('prepare-installer-recovery', (event, mode) => {
+  if (!fromOrbit(event)) throw Error('Recovery is unavailable.');
+  if (['downloading', 'cancelling', 'verifying', 'installing'].includes(updates.getState().status))
+    throw Error('Finish or cancel the update first.');
+  return installerRecovery.prepare(mode);
+});
+handleOrbit('cancel-installer-recovery', () => installerRecovery.cancel());
+handleOrbit('install-recovery', () => installerRecovery.install());
 handleOrbit('orbit-window-minimize', () => desktopWindow?.minimize());
 handleOrbit('orbit-window-close', () => desktopWindow?.close());
 handleOrbit('orbit-window-toggle-maximize', () => {

@@ -21,7 +21,10 @@ Do not enable paid restrictions without an approved licensing and pricing policy
 | Governance | Privacy policy, purchase/license terms, refund/support policy, dependency and asset licenses, accessibility, minimum supported OS/GPU, release notes, recovery documentation, support process. |
 | Release approval | Tested candidate, source and binary hashes, previous stable release, clean-machine and physical hardware check, regression evidence for each paid workflow. Promote only after all unresolved release blockers are closed or explicitly accepted. |
 
-Current phase: v0.36.78 supported runtime and upgrade tests already published.
-v0.36.79 adds diagnostics and controlled recovery test. Payments, signing, license
-policy, native crash reports, full rollback and real-hardware soak tests are not
-yet complete. No paid functionality is locked in this maintenance pass.
+Current phase: v0.36.79 is the verified live baseline. v0.36.80 adds durable
+Collection settings, update verification and cancellation, pinned previous
+installer recovery, exact-tag repair and dependency audit remediation.
+Promotion is gated on real Windows install/upgrade/rollback testing.
+Authenticode signing, automatic recovery after a complete process failure,
+GPU safe mode, commercial licensing, and physical hardware soak validation
+remain release blockers. No paid functionality is locked in this pass.
