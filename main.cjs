@@ -95,7 +95,10 @@ const installerRecovery = createRecoveryInstallers({
   },
   async launch(file) {
     const elevate = path.join(process.resourcesPath, 'elevate.exe');
-    await startRecoveryInstaller(file, { elevatePath: existsSync(elevate) ? elevate : undefined });
+    await startRecoveryInstaller(file, {
+      elevatePath: existsSync(elevate) ? elevate : undefined,
+      installDir: path.dirname(process.execPath),
+    });
     app.quit();
   },
 });

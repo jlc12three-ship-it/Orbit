@@ -1063,6 +1063,7 @@ async function runCandidateUpgrade(root) {
     const projectApp = await electron.launch({
       executablePath: executable,
       args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', project],
+      env: { ...process.env, TEMP: path.join(process.env.LOCALAPPDATA, 'Temp'), TMP: path.join(process.env.LOCALAPPDATA, 'Temp') },
     });
     try {
       const viewer = await projectApp.firstWindow();
@@ -1168,7 +1169,14 @@ async function runCandidateUpgrade(root) {
       const exited = once(projectApp.process(), 'exit', { signal: AbortSignal.timeout(60000) });
       await reopened.getByRole('button', { name: 'Install verified recovery', exact: true }).click();
       await exited;
-      await waitForRelaunch(executable, previousPid, baselineVersion);
+      try {
+        await waitForRelaunch(executable, previousPid, baselineVersion);
+      } catch (error) {
+        console.error('Recovery target directory:', await fs.readdir(installDir).catch(() => ['missing']));
+        console.error('Recovery target resources:', await fs.readdir(path.join(installDir, 'resources')).catch(() => ['missing']));
+        console.error('Recovery registry:', spawnSync('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall', '/s', '/f', 'Orbit', '/d'], { encoding: 'utf8' }).stdout);
+        throw error;
+      }
       console.log('Verified actual cached rollback to Orbit ' + baselineVersion + ' in the registered custom path.');
       spawnSync('taskkill.exe', ['/IM', 'Orbit.exe', '/T', '/F'], { stdio: 'ignore' });
       const restoredApp = await electron.launch({

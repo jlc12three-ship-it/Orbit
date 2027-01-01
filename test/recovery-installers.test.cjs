@@ -190,3 +190,34 @@ test('installer launch errors are reported; elevation is only attempted for perm
   assert.equal(calls[1][0], 'elevate.exe');
   assert.deepEqual(calls[1][1], ['installer.exe','--updated','/S','--force-run']);
 });
+
+test('cross-volume recovery uses a temporary folder on the registered installation drive', async () => {
+  const calls = [];
+  const spawnProcess = (file, args, options) => {
+    calls.push({ file, args, options });
+    const child = new EventEmitter();
+    child.unref = () => {};
+    queueMicrotask(() => child.emit('spawn'));
+    return child;
+  };
+  await startRecoveryInstaller('installer.exe', {
+    spawnProcess, platform: 'win32', installDir: 'D:\\Apps\\Orbit',
+    environment: { TEMP: 'C:\\Temp', TMP: 'C:\\Temp' },
+    makeTemp: async prefix => {
+      assert.equal(prefix, 'D:\\Apps\\.orbit-recovery-');
+      return prefix + 'abcdef';
+    }
+  });
+  assert.equal(calls[0].options.env.TEMP, 'D:\\Apps\\.orbit-recovery-abcdef');
+  assert.equal(calls[0].options.env.TMP, calls[0].options.env.TEMP);
+  assert.equal(calls[0].options.cwd, process.cwd());
+  assert.deepEqual(calls[0].args, ['--updated', '/S', '--force-run']);
+});
+test('cross-volume recovery does not start an installer if safe staging is unavailable', async () => {
+  await assert.rejects(startRecoveryInstaller('installer.exe', {
+    platform: 'win32', installDir: 'D:\\Apps\\Orbit',
+    environment: { TEMP: 'C:\\Temp' },
+    makeTemp: async () => { throw Error('permission'); },
+    spawnProcess: () => assert.fail('installer started'),
+  }), /temporary folder/);
+});

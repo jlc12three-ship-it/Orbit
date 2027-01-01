@@ -70,3 +70,7 @@ promoted after all jobs pass and binary/feed hashes match the tested artifacts.
 - Paid features remain enabled pending a user-approved license/purchase policy.
   GPU-safe mode, installer-level crash logging and extended Cinema export and
   hardware validation remain separate readiness work.
+
+### Candidate rollback gate follow-up
+
+The second Windows candidate restored the actual model, scene and Collection after an injected renderer crash, but the previous installer failed to relaunch on the custom installation volume. The candidate remained unpublished. Recovery now launches from outside the installation directory and supplies a same-volume temporary directory before the previous installer starts; a failure to establish staging fails closed. The next installed gate must prove actual rollback and data preservation before publication.

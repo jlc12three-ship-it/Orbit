@@ -1,6 +1,7 @@
 const { randomUUID, createHash } = require('node:crypto');
-const { mkdir, lstat, open, rename, rm, readdir } = require('node:fs/promises');
+const { mkdir, lstat, open, rename, rm, readdir, mkdtemp, rmdir } = require('node:fs/promises');
 const path = require('node:path');
+const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { validateInstallerInfo, verifyInstaller } = require('./installer-integrity.cjs');
@@ -119,20 +120,52 @@ async function downloadVerifiedInstaller(file, descriptor, { fetcher, signal, on
   } finally { await rm(temporary, { force: true }).catch(() => {}); }
 }
 
-async function startRecoveryInstaller(file, { elevatePath, spawnProcess = spawn } = {}) {
+async function startRecoveryInstaller(file, { elevatePath, installDir, spawnProcess = spawn, environment = process.env, platform = process.platform, makeTemp = mkdtemp } = {}) {
   // Same NSIS upgrade/relaunch arguments used by the normal updater. No shell,
   // no arbitrary arguments, and only a verified installer reaches this method.
   const args = ['--updated', '/S', '--force-run'];
+  const env = { ...environment };
+  const cwd = path.dirname(path.resolve(file));
+  let temporary;
+  // The previous NSIS uninstaller stages installed files with Rename, which
+  // cannot cross volumes. Give it a temporary directory on the registered
+  // installation volume whenever possible; never start it from inside Orbit.
+  if (platform === 'win32' && installDir) {
+    const volume = value => path.win32.parse(value).root.toLowerCase();
+    const temp = env.TEMP || env.TMP || os.tmpdir();
+    if (volume(installDir) !== volume(temp)) {
+      // Previous successful runs may leave an empty folder after NSIS exits.
+      // Never recursively delete a directory in the customer's installation parent.
+      const parent = path.win32.dirname(installDir);
+      try {
+        for (const name of await readdir(parent)) {
+          if (/^\.orbit-recovery-[A-Za-z0-9]{6}$/.test(name))
+            await rmdir(path.win32.join(parent, name)).catch(() => {});
+        }
+      } catch {}
+      try {
+        temporary = await makeTemp(path.win32.join(path.win32.dirname(installDir), '.orbit-recovery-'));
+        env.TEMP = env.TMP = temporary;
+      } catch {
+        throw Error('Recovery requires a temporary folder on the installation drive.');
+      }
+    }
+  }
   const start = async (executable, commandArgs) => {
-    const child = spawnProcess(executable, commandArgs, { detached: true, stdio: 'ignore', windowsHide: true, shell: false });
+    const child = spawnProcess(executable, commandArgs, { cwd, env, detached: true, stdio: 'ignore', windowsHide: true, shell: false });
     await once(child, 'spawn');
     child.on('error', () => {});
     child.unref();
   };
-  try { await start(file, args); }
-  catch (error) {
-    if (!elevatePath || !['EACCES', 'EPERM', 'UNKNOWN'].includes(error.code)) throw error;
-    await start(elevatePath, [file, ...args]);
+  try {
+    try { await start(file, args); }
+    catch (error) {
+      if (!elevatePath || !['EACCES', 'EPERM', 'UNKNOWN'].includes(error.code)) throw error;
+      await start(elevatePath, [file, ...args]);
+    }
+  } catch (error) {
+    if (temporary) await rmdir(temporary).catch(() => {});
+    throw error;
   }
 }
 
