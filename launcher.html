@@ -15,6 +15,7 @@
   <h1>ORBIT</h1>
   <p id="recovery-status" role="status"></p>
   <button id="reopen">Reopen Orbit</button>
+  <button id="graphics-restart" hidden>Restart in graphics safe mode</button>
   <button id="open">Open Orbit HTML</button>
   <p id="open-status" role="status"></p>
   <h2>Desktop updates</h2>
@@ -64,6 +65,22 @@
       reopen.disabled = true;
       try { await orbit.reopen(); } catch (error) { recoveryStatus.textContent = error.message; }
       finally { reopen.disabled = false; }
+    };
+    const graphicsRestart = document.getElementById('graphics-restart');
+    let graphicsState;
+    function renderGraphics(state) {
+      graphicsState = state;
+      graphicsRestart.hidden = !state.available;
+      graphicsRestart.textContent = state.safe ? 'Restart with normal graphics' : 'Restart in graphics safe mode';
+      document.getElementById('open').hidden = state.safe;
+    }
+    orbit.onGraphics(renderGraphics);
+    orbit.graphics().then(renderGraphics).catch(showError);
+    graphicsRestart.onclick = async () => {
+      graphicsRestart.disabled = true;
+      try { await orbit.restartGraphics(!graphicsState.safe); }
+      catch (error) { recoveryStatus.textContent = error.message; }
+      finally { graphicsRestart.disabled = false; }
     };
     const diagnosticsStatus = document.getElementById('diagnostics-status');
     for (const [id, action, done] of [

@@ -52,6 +52,22 @@ function captureOrbitProject() {
   return project;
 }
 
+function validateOrbitRigData(data, profiles, jointCount, signature) {
+  const validVector = value => Array.isArray(value) && value.length === 3 &&
+    value.every(component => typeof component === 'number' && Number.isFinite(component));
+  if (data?.format !== 'orbit-rig' || data.version !== 1 || !Object.hasOwn(profiles, data.profile) ||
+      !Array.isArray(data.joints) || ![23, 26, jointCount].includes(data.joints.length) ||
+      !data.joints.some(Boolean) || !data.joints.every(joint => joint === null ||
+        (joint && validVector(joint.point) && validVector(joint.angle))) ||
+      typeof data.mesh?.signature !== 'string' || !/^\d+:[0-9a-f]+(?:~[0-9a-f]+)?$/i.test(data.mesh.signature))
+    throw Error('This is not a supported Orbit rig file.');
+  if (signature !== undefined && data.mesh.signature !== signature && data.mesh.signature !== signature.split('~')[0])
+    throw Error('This rig belongs to a different model. Open its original STL or OBJ.');
+  if (data.profile === 'anatomy' && (!data.engine?.print || data.engine.mode !== 'adaptive'))
+    throw Error('Missing example metadata.');
+  return data;
+}
+
 async function readOrbitProject(project) {
   if (project.size < 12 || project.size > projectLimit) throw Error('Invalid project size.');
   const header = await project.slice(0, 12).arrayBuffer();
@@ -65,6 +81,10 @@ async function readOrbitProject(project) {
       !Number.isInteger(data.vertices) || data.vertices < 3 || data.vertices % 3 !== 0) {
     throw Error('Unsupported or damaged project.');
   }
+  // Reject malformed embedded rig metadata before the current creative work
+  // is replaced by the project's model. Fingerprint comparison happens in
+  // the model loader before it commits the geometry.
+  if (data.rig != null) validateOrbitRigData(data.rig, rigProfiles, poseJoints.length);
   const modelEnd = 12 + length + data.modelBytes;
   if (modelEnd > project.size) throw Error('Incomplete project data.');
   const model = new File([project.slice(12 + length, modelEnd)], data.name);
@@ -157,7 +177,7 @@ async function restoreOrbitProject(project) {
   try {
     const { data, model, layers, base } = await readOrbitProject(project);
     if (requestedRevision !== Rh) throw Error('Project opening was replaced by another model.');
-    const loading = Uh(model, data.vertices);
+    const loading = Uh(model, data.vertices, data.rig?.mesh.signature);
     const revision = Rh;
     if (!await loading) throw Error('The saved model could not open.');
     if (revision !== Rh) throw Error('Project opening was replaced by another model.');
@@ -272,18 +292,21 @@ document.addEventListener('DOMContentLoaded', () => {
       status.textContent = error.message;
     }
   }
-  Qt('orbitSaveProject').onclick = () => {
+  const saveButton = Qt('orbitSaveProject');
+  saveButton.onclick = async () => {
+    if (saveButton.disabled) return;
+    saveButton.disabled = true;
     try {
       const project = captureOrbitProject();
       if (!project) throw Error('Open a model first.');
-      const link = document.createElement('a');
-      const url = URL.createObjectURL(project);
-      link.href = url;
-      link.download = orbitProjectModel.name.replace(/\.[^.]+$/, '') + '.orbit';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      status.textContent = 'Project saved.';
-    } catch (error) { status.textContent = error.message; }
+      status.textContent = 'Preparing project save...';
+      const filename = orbitProjectModel.name.replace(/\.[^.]+$/, '') + '.orbit';
+      const result = await saveOrbitBlob(project, filename, 'project', undefined, (bytes, total) => {
+        status.textContent = 'Saving project... ' + Math.floor(bytes / total * 100) + '%';
+      });
+      status.textContent = result === 'saved' ? 'Project saved.' : result === 'download' ? 'Project download started.' : 'Project save cancelled.';
+    } catch (error) { status.textContent = 'Could not save project. ' + error.message; }
+    finally { saveButton.disabled = false; }
   };
   Qt('orbitOpenProject').onclick = () => input.click();
   input.onchange = () => {

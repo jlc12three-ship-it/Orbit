@@ -237,7 +237,7 @@ async function selectStudio(viewer) {
   });
 }
 
-async function exerciseEditing(viewer) {
+async function exerciseEditing(viewer, app) {
   await selectStudio(viewer);
   await viewer.locator('#input').setInputFiles({
     name: 'Creature test fixture.obj',
@@ -314,6 +314,21 @@ async function exerciseEditing(viewer) {
   await viewer.getByRole('button', { name: 'Stop Idle', exact: true }).waitFor();
   await viewer.getByRole('button', { name: 'Freeze Frame', exact: true }).click();
   await viewer.getByText('Idle frame held as a static pose.', { exact: true }).waitFor();
+  const rigDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'orbit-rig-export-'));
+  try {
+    const file = path.join(rigDirectory, 'creature.orbit-rig.json');
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, file);
+    await viewer.getByRole('button', { name: 'Save Rig', exact: true }).click();
+    await viewer.getByText('Rig saved. Keep it with the original model.', { exact: true }).waitFor();
+    const rig = JSON.parse(await fs.readFile(file, 'utf8'));
+    assert.equal(rig.format, 'orbit-rig');
+    assert.equal(rig.mesh.name, 'Creature test fixture.obj');
+    assert(rig.joints.some(Boolean));
+    assert.deepEqual(await fs.readdir(rigDirectory), ['creature.orbit-rig.json']);
+    console.log('Verified native Rig JSON contains the original model reference and saved joints.');
+  } finally { await fs.rm(rigDirectory, { recursive: true, force: true }); }
 
   await viewer.getByRole('tab', { name: 'Paint', exact: true }).click();
   const effects = viewer.locator('#effectPreset97').locator('..');
@@ -412,8 +427,22 @@ async function exerciseFailedImports(viewer) {
 
 // Use the installed app's actual serializer. Intercept only the detached
 // download link so the disposable runner never needs a native Save As prompt.
-async function readSavedProject(viewer) {
-  const buffer = Buffer.from(await viewer.evaluate(async () => {
+async function readSavedProject(viewer, app) {
+  let buffer;
+  if (await viewer.evaluate(() => Boolean(window.orbitNativeSave))) {
+    assert(app, 'Native save test requires the Electron main process.');
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'orbit-native-test-'));
+    const destination = path.join(directory, 'roundtrip.orbit');
+    try {
+      await app.evaluate(({ dialog }, filePath) => {
+        dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+      }, destination);
+      await viewer.evaluate(() => document.getElementById('orbitSaveProject').click());
+      await viewer.getByText('Project saved.', { exact: true }).waitFor({ timeout: 60000, state: 'attached' });
+      buffer = await fs.readFile(destination);
+      assert.deepEqual(await fs.readdir(directory), ['roundtrip.orbit']);
+    } finally { await fs.rm(directory, { recursive: true, force: true }); }
+  } else buffer = Buffer.from(await viewer.evaluate(async () => {
     let url;
     const click = HTMLAnchorElement.prototype.click;
     try {
@@ -434,8 +463,89 @@ async function readSavedProject(viewer) {
   return { buffer, headerEnd, manifest };
 }
 
-async function readPaintProject(viewer) {
-  const { buffer, headerEnd, manifest } = await readSavedProject(viewer);
+async function exerciseNativeSave(app, viewer) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'orbit-native-cancel-'));
+  const destination = path.join(directory, 'existing.orbit');
+  const original = Buffer.from('preserved previous user file');
+  try {
+    await fs.writeFile(destination, original);
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: true, filePath });
+    }, destination);
+    await viewer.evaluate(() => document.getElementById('orbitSaveProject').click());
+    await viewer.getByText('Project save cancelled.', { exact: true }).waitFor({ timeout: 60000, state: 'attached' });
+    assert.deepEqual(await fs.readFile(destination), original);
+    assert.deepEqual(await fs.readdir(directory), ['existing.orbit']);
+    const saved = await readSavedProject(viewer, app);
+    assert(saved.buffer.length > 12);
+    console.log('Verified native Orbit project save commits real bytes; chooser cancellation preserves existing data.');
+  } finally { await fs.rm(directory, { recursive: true, force: true }); }
+}
+
+async function exerciseCinemaExport(app, viewer) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'orbit-video-export-'));
+  try {
+    await viewer.locator('#cinemaTab').click();
+    await viewer.locator('#anim60').selectOption('Hero reveal');
+    await viewer.locator('#video85size').selectOption('1080');
+    await viewer.locator('#speed60').evaluate(input => { input.value = '3.38'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+    await viewer.locator('#video85').click();
+    await viewer.locator('#video85').filter({ hasText: 'Cancel export' }).click();
+    await viewer.locator('#video85status').filter({ hasText: 'Export cancelled' }).waitFor({ timeout: 60000 });
+    await viewer.waitForFunction(() => !document.getElementById('anim60').disabled);
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showSaveDialog = async (_window, options) => ({
+        canceled: false, filePath: folder + '/cinema.' + options.filters[0].extensions[0],
+      });
+    }, directory);
+    await viewer.locator('#video85').click();
+    await viewer.locator('#video85status').filter({ hasText: 'Video exported' }).waitFor({ timeout: 240000 });
+    const files = await fs.readdir(directory);
+    assert.equal(files.length, 1);
+    const output = await fs.readFile(path.join(directory, files[0]));
+    assert(output.length > 1024, 'Cinema produced an empty or incomplete file.');
+    if (files[0].endsWith('.webm')) assert.equal(output.subarray(0, 4).toString('hex'), '1a45dfa3');
+    else assert.equal(output.toString('ascii', 4, 8), 'ftyp');
+    await viewer.waitForFunction(() => !document.getElementById('anim60').disabled);
+    assert.match(await viewer.locator('#video85status').textContent(), /^Video exported(?: \(60 FPS\))?\.$/);
+    const media = await viewer.evaluate(async url => {
+      const video = document.createElement('video');
+      try {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(Error('Exported video metadata timed out.')), 20000);
+          video.onloadedmetadata = () => { clearTimeout(timer); resolve(); };
+          video.onerror = () => { clearTimeout(timer); reject(Error('Orbit could not play its exported video.')); };
+          video.preload = 'metadata';
+          video.src = url;
+        });
+        return { width: video.videoWidth, height: video.videoHeight };
+      } finally { video.removeAttribute('src'); video.load(); }
+    }, require('node:url').pathToFileURL(path.join(directory, files[0])).href);
+    assert.deepEqual(media, { width: 1920, height: 1080 });
+    console.log('Verified Cinema cancellation and real committed 1080p video output:', files[0], output.length, 'bytes.');
+    await viewer.locator('#viewerTab').click();
+  } finally { await fs.rm(directory, { recursive: true, force: true }); }
+}
+
+async function exerciseInvalidRigProject(viewer, app) {
+  const saved = await readSavedProject(viewer, app);
+  const manifest = { ...saved.manifest, name: 'Wrong rig.obj',
+    rig: { format: 'orbit-rig', version: 1, profile: 'basic', mesh: { signature: '1:0~0' },
+      joints: [{ point: [1, 2, 3], angle: [0, 0, 0] }, ...Array(22).fill(null)] } };
+  const bytes = Buffer.from(JSON.stringify(manifest));
+  const length = Buffer.alloc(4);
+  length.writeUInt32LE(bytes.length);
+  const invalid = Buffer.concat([Buffer.from('ORBITP1\n'), length, bytes, saved.buffer.subarray(saved.headerEnd)]);
+  await viewer.locator('#orbitProjectInput').setInputFiles({ name: 'mismatched-rig.orbit', mimeType: 'application/octet-stream', buffer: invalid });
+  await viewer.getByText('The saved model could not open.', { exact: false }).waitFor({ state: 'attached' });
+  const after = await readSavedProject(viewer, app);
+  assert.equal(after.manifest.name, saved.manifest.name);
+  assert.deepEqual(after.buffer.subarray(after.headerEnd), saved.buffer.subarray(saved.headerEnd));
+  console.log('Verified mismatched project rig is rejected before replacing the current model and paint bytes.');
+}
+
+async function readPaintProject(viewer, app) {
+  const { buffer, headerEnd, manifest } = await readSavedProject(viewer, app);
   const { paint, vertices, modelBytes } = manifest;
   const bytes = buffer.subarray(headerEnd + modelBytes);
   assert.equal(bytes.length, vertices * (12 + paint.layers.length * 28));
@@ -455,12 +565,12 @@ async function openPaintControl(viewer, selector) {
   await control.scrollIntoViewIfNeeded();
 }
 
-async function exercisePaintStudio(viewer) {
+async function exercisePaintStudio(viewer, app) {
   await viewer.getByRole('tab', { name: 'Paint', exact: true }).click();
   await openPaintControl(viewer, '#fill90');
   await viewer.locator('#fill90').click();
   await viewer.locator('#layers93 button[aria-label^="Lock "]').click();
-  const original = await readPaintProject(viewer);
+  const original = await readPaintProject(viewer, app);
   assert.equal(original.paint.layers.length, 1);
   assert.equal(original.paint.layers[0].locked, true);
 
@@ -474,19 +584,38 @@ async function exercisePaintStudio(viewer) {
   assert.equal(await look.inputValue(), 'bronze');
   await look.selectOption('glacier');
   await preview();
-  assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Preview leaked into saved paint.');
+  assert.equal((await readPaintProject(viewer, app)).hash, original.hash, 'Preview leaked into saved paint.');
   const compare = viewer.locator('#studioCompare11');
   await compare.click();
   assert.equal(await compare.getAttribute('aria-pressed'), 'true');
   await compare.click();
   assert.equal(await compare.getAttribute('aria-pressed'), 'false');
   await viewer.locator('#studioCancel11').click();
-  assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Cancel changed saved paint.');
+  assert.equal((await readPaintProject(viewer, app)).hash, original.hash, 'Cancel changed saved paint.');
   await look.selectOption('bronze');
   await preview();
   await viewer.locator('#studioApply11').click();
   await viewer.locator('#studioStatus11').filter({ hasText: /Applied.*Verdigris bronze/i }).waitFor();
-  const applied = await readPaintProject(viewer);
+  const applied = await readPaintProject(viewer, app);
+  const meshDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'orbit-painted-glb-'));
+  try {
+    const file = path.join(meshDirectory, 'painted.glb');
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, file);
+    await openPaintControl(viewer, '#export90');
+    await viewer.locator('#export90').click();
+    await viewer.getByText('GLB exported.', { exact: true }).waitFor();
+    const glb = await fs.readFile(file);
+    assert.equal(glb.toString('ascii', 0, 4), 'glTF');
+    assert.equal(glb.readUInt32LE(4), 2);
+    assert.equal(glb.readUInt32LE(8), glb.length);
+    const manifest = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+    assert(Object.hasOwn(manifest.meshes[0].primitives[0].attributes, 'COLOR_0'));
+    assert.deepEqual(await fs.readdir(meshDirectory), ['painted.glb']);
+    console.log('Verified native painted GLB commits a valid file with vertex colours.');
+  } finally { await fs.rm(meshDirectory, { recursive: true, force: true }); }
+
   assert.equal(applied.paint.layers.length, 2);
   assert.equal(applied.paint.active, 1);
   assert.equal(applied.paint.layers[1].name, 'Verdigris bronze');
@@ -511,21 +640,21 @@ async function exercisePaintStudio(viewer) {
 
   await openPaintControl(viewer, '#undo90');
   await viewer.locator('#undo90').click();
-  assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Undo did not restore the original paint.');
+  assert.equal((await readPaintProject(viewer, app)).hash, original.hash, 'Undo did not restore the original paint.');
   await viewer.locator('#redo90').click();
-  assert.equal((await readPaintProject(viewer)).hash, applied.hash, 'Redo did not restore the applied paint.');
+  assert.equal((await readPaintProject(viewer, app)).hash, applied.hash, 'Redo did not restore the applied paint.');
   await viewer.locator('#undo90').click();
   await viewer.locator('#orbitProjectInput').setInputFiles({
     name: 'Paint Studio.orbit', mimeType: 'application/octet-stream', buffer: applied.buffer,
   });
   await viewer.locator('#orbitProjectStatus').filter({ hasText: 'Project opened.' }).waitFor({ state: 'attached' });
-  assert.equal((await readPaintProject(viewer)).hash, applied.hash, 'Project reopened with different paint.');
+  assert.equal((await readPaintProject(viewer, app)).hash, applied.hash, 'Project reopened with different paint.');
   console.log(`Paint Studio coloured ${painted}/${applied.vertices} vertices with ${colours.size} colours and ${finishes.size} finishes. Verified preview, cancel, locked base, undo, redo and .orbit round trip by hash.`);
 }
 
 // Two identically shaped quads with different OBJ labels. The six triangle
 // corners in each group let us verify both identity and selection isolation.
-async function exercisePartPaint(viewer) {
+async function exercisePartPaint(viewer, app) {
   const tagged = Buffer.from([
     'v -3 -1 0', 'v -1 -1 0', 'v -1 1 0', 'v -3 1 0',
     'v 1 -1 0', 'v 3 -1 0', 'v 3 1 0', 'v 1 1 0',
@@ -537,7 +666,7 @@ async function exercisePartPaint(viewer) {
   await viewer.locator('#fileName').filter({ hasText: 'Tagged parts.obj' }).waitFor();
   await viewer.getByRole('tab', { name: 'Paint', exact: true }).click();
   await openPaintControl(viewer, '#partScan12');
-  const original = await readPaintProject(viewer);
+  const original = await readPaintProject(viewer, app);
   assert.equal(original.vertices, 12);
   const list = viewer.locator('#partList12');
   const status = viewer.locator('#partStatus12');
@@ -553,9 +682,9 @@ async function exercisePartPaint(viewer) {
     assert.deepEqual(keys, [['cloth', 6], ['weapon', 6]], 'Named OBJ groups were lost or misclassified.');
   };
   await scan();
-  assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Part preview modified saved paint.');
+  assert.equal((await readPaintProject(viewer, app)).hash, original.hash, 'Part preview modified saved paint.');
   await viewer.locator('#partCancel12').click();
-  assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Part cancellation modified paint.');
+  assert.equal((await readPaintProject(viewer, app)).hash, original.hash, 'Part cancellation modified paint.');
   await scan();
   const sword = await list.locator('option[data-key="weapon"]').getAttribute('value');
   await list.selectOption(sword);
@@ -565,7 +694,7 @@ async function exercisePartPaint(viewer) {
   await preview();
   await viewer.locator('#partApply12').click();
   await status.filter({ hasText: 'Applied' }).waitFor();
-  const painted = await readPaintProject(viewer);
+  const painted = await readPaintProject(viewer, app);
   assert.equal(painted.paint.layers.length, original.paint.layers.length + 1);
   assert(painted.bytes.subarray(0, original.bytes.length).equals(original.bytes), 'Part edit altered underlying paint.');
   const layer = painted.bytes.subarray(original.bytes.length);
@@ -580,7 +709,7 @@ async function exercisePartPaint(viewer) {
   }
   await openPaintControl(viewer, '#undo90');
   await viewer.locator('#undo90').click();
-  assert.equal((await readPaintProject(viewer)).hash, original.hash, 'Part undo changed paint.');
+  assert.equal((await readPaintProject(viewer, app)).hash, original.hash, 'Part undo changed paint.');
   await openPaintControl(viewer, '#partScan12');
   await scan();
   await list.selectOption(sword);
@@ -589,13 +718,13 @@ async function exercisePartPaint(viewer) {
   await viewer.locator('#partCancel12').click();
   await openPaintControl(viewer, '#redo90');
   await viewer.locator('#redo90').click();
-  assert.equal((await readPaintProject(viewer)).hash, painted.hash, 'Part redo changed paint.');
+  assert.equal((await readPaintProject(viewer, app)).hash, painted.hash, 'Part redo changed paint.');
   await viewer.locator('#undo90').click();
   await viewer.locator('#orbitProjectInput').setInputFiles({
     name: 'Tagged parts.orbit', mimeType: 'application/octet-stream', buffer: painted.buffer,
   });
   await viewer.locator('#orbitProjectStatus').filter({ hasText: 'Project opened.' }).waitFor({ state: 'attached' });
-  assert.equal((await readPaintProject(viewer)).hash, painted.hash, 'Reopened part paint differed.');
+  assert.equal((await readPaintProject(viewer, app)).hash, painted.hash, 'Reopened part paint differed.');
   await viewer.getByRole('tab', { name: 'Paint', exact: true }).click();
   await openPaintControl(viewer, '#partScan12');
   await scan();
@@ -1047,16 +1176,44 @@ async function runCandidateUpgrade(root) {
       console.log('Verified local project recovery restores the model and scene after reopening the viewer.');
       await viewer.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
       await exerciseCollection(app, viewer, root);
-      await exerciseEditing(viewer);
+      await exerciseEditing(viewer, app);
       await exerciseFailedImports(viewer);
-      await exercisePaintStudio(viewer);
-      await exercisePartPaint(viewer);
+      await exerciseNativeSave(app, viewer);
+      await exerciseInvalidRigProject(viewer, app);
+      await exercisePaintStudio(viewer, app);
+      await exercisePartPaint(viewer, app);
       await exerciseSceneSwitch(viewer);
       await exerciseOverlap(viewer);
+      await exerciseCinemaExport(app, viewer);
 
     } finally {
       await app.close().catch(() => {});
     }
+    const safeApp = await electron.launch({ executablePath: executable, args: ['--orbit-safe-graphics'] });
+    try {
+      const safeViewer = await safeApp.firstWindow();
+      await safeViewer.waitForURL('**/renderer/index.html');
+      await safeViewer.locator('#settings9').click();
+      await safeViewer.getByRole('button', { name: 'Restart with normal graphics', exact: true }).waitFor();
+      assert.equal(await safeViewer.locator('#orbitSceneQuality').inputValue(), 'performance');
+      assert(await safeViewer.locator('#orbitSceneQuality').isDisabled());
+      assert(await safeViewer.evaluate(() => window.orbitGraphics.safe === true));
+      await safeViewer.evaluate(() => {
+        const gl = document.querySelector('#stage canvas')?.getContext('webgl2');
+        if (!gl || gl.isContextLost()) throw Error('Safe graphics context is unavailable.');
+        const extension = gl.getExtension('WEBGL_lose_context');
+        if (!extension) throw Error('Context loss simulation is unavailable.');
+        window.__orbitTestContextLoss = extension;
+        extension.loseContext();
+      });
+      await safeViewer.getByText('Graphics were interrupted. Wait for recovery or restart in safe mode.', { exact: true }).last().waitFor({ state: 'attached', timeout: 30000 });
+      await safeViewer.evaluate(() => window.__orbitTestContextLoss.restoreContext());
+      await safeViewer.getByText('Graphics restored. Check your work before continuing.', { exact: true }).waitFor({ timeout: 30000 });
+      await safeViewer.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).click();
+      await safeViewer.locator('#input').setInputFiles({ name: 'Safe mode.obj', mimeType: 'text/plain', buffer: creatureFixture() });
+      await safeViewer.locator('#fileName').filter({ hasText: 'Safe mode.obj' }).waitFor();
+      console.log('Verified packaged software graphics mode, forced context loss and restoration, and a subsequent model import.');
+    } finally { await safeApp.close().catch(() => {}); }
     const projectApp = await electron.launch({
       executablePath: executable,
       args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', project],
@@ -1145,7 +1302,7 @@ async function runCandidateUpgrade(root) {
       await reopened.getByText('Project opened.', { exact: true }).waitFor({ timeout: 60000 });
       // Verify the actual restored project via its normal serializer, not
       // a possibly hidden or responsive model-name label under Settings.
-      const restored = await readSavedProject(reopened);
+      const restored = await readSavedProject(reopened, projectApp);
       console.log('Restored checkpoint manifest:', { name: restored.manifest.name, terrain: restored.manifest.scene.fields.terrain122 });
       assert.equal(restored.manifest.name, 'Project scene model.obj');
       assert.equal(restored.manifest.scene.fields.terrain122, '3.7');
@@ -1185,7 +1342,7 @@ async function runCandidateUpgrade(root) {
         await oldViewer.locator('#settings9').click();
         await oldViewer.getByRole('button', { name: 'Restore last session', exact: true }).click();
         await oldViewer.getByText('Project opened.', { exact: true }).waitFor({ timeout: 60000 });
-        const oldProject = await readSavedProject(oldViewer);
+        const oldProject = await readSavedProject(oldViewer, restoredApp);
         assert.equal(oldProject.manifest.name, 'Project scene model.obj');
         assert.equal(oldProject.manifest.scene.fields.terrain122, '3.7');
         assert.deepEqual(oldProject.buffer.subarray(oldProject.headerEnd, oldProject.headerEnd + oldProject.manifest.modelBytes), projectModel);

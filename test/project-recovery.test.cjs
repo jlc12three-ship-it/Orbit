@@ -6,11 +6,11 @@ const path = require('node:path');
 const raw = readFileSync(path.join(__dirname, '../scripts/project-runtime.cjs'), 'utf8');
 const source = raw.slice(0, raw.indexOf("document.addEventListener('DOMContentLoaded'"));
 function runtime(extra = {}) {
-  return vm.runInNewContext(source + '\n({ readOrbitProject, restoreOrbitProject, recoveryDatabase, recoveryTransaction, setRevision(value) { Rh = value; } });',
+  return vm.runInNewContext(source + '\n({ readOrbitProject, restoreOrbitProject, validateOrbitRigData, recoveryDatabase, recoveryTransaction, setRevision(value) { Rh = value; } });',
     { Blob, File, TextEncoder, TextDecoder, ...extra });
 }
-function project(modelBytes, actualBytes = modelBytes) {
-  const manifest = JSON.stringify({ version: 1, name: 'model.obj', modelBytes, vertices: 3 });
+function project(modelBytes, actualBytes = modelBytes, extra = {}) {
+  const manifest = JSON.stringify({ version: 1, name: 'model.obj', modelBytes, vertices: 3, ...extra });
   const size = new ArrayBuffer(4);
   new DataView(size).setUint32(0, manifest.length, true);
   return new Blob(['ORBITP1\n', size, manifest, new Uint8Array(actualBytes)]);
@@ -89,4 +89,17 @@ test('recovery writes explicitly request strict durability and wait for transact
   transaction.oncomplete();
   assert.equal(await writing, 'committed');
   assert(closed);
+});
+
+test('invalid project rig metadata is rejected before the model loader replaces existing work', async () => {
+  const api = runtime({ Rh: 1, rigProfiles: { basic: {} }, poseJoints: Array(26), Uh: () => assert.fail('Malformed rig reached model loader') });
+  const valid = { format: 'orbit-rig', version: 1, profile: 'basic', mesh: { signature: '50:ab~cd' },
+    joints: [{ point: [1, 2, 3], angle: [0, 0, 0] }, ...Array(22).fill(null)] };
+  assert.equal((await api.readOrbitProject(project(50, 50, { rig: valid }))).data.rig.mesh.signature, '50:ab~cd');
+  for (const rig of [
+    { ...valid, profile: 'invalid' }, { ...valid, joints: [{ point: [1, 2, 3] }] },
+    { ...valid, mesh: {} }, { ...valid, mesh: { signature: 'bad' } },
+  ]) await assert.rejects(api.restoreOrbitProject(project(50, 50, { rig })), /supported Orbit rig/);
+  assert.throws(() => api.validateOrbitRigData(valid, { basic: {} }, 26, '50:ab~ef'), /different model/);
+  assert.equal(api.validateOrbitRigData({ ...valid, mesh: { signature: '50:ab' } }, { basic: {} }, 26, '50:ab~cd').mesh.signature, '50:ab');
 });

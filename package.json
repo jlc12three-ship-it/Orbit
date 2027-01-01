@@ -32,6 +32,7 @@
       "updates.cjs",
       "installer-integrity.cjs",
       "recovery-installers.cjs",
+      "desktop-save.cjs",
       "renderer/theme.cjs",
       "renderer/theme.css",
       "renderer/orbit.ico",

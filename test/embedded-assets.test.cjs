@@ -54,8 +54,9 @@ test('the scene asset IPC sends the complete file as its first and only reply', 
         case 'electron': return electron;
         case 'electron-updater': return { autoUpdater: {} };
         case './diagnostics.cjs': return { createDiagnostics: () => ({ record: (event, details) => notes.push({ event, details }), end() {} }) };
-        case './updates.cjs': return { createUpdates: () => ({ check() {} }) };
+        case './updates.cjs': return { createUpdates: () => ({ check() {}, getState: () => ({ status: 'current' }) }) };
         case './file-read.cjs': return require('../file-read.cjs');
+        case './desktop-save.cjs': return require('../desktop-save.cjs');
         case './recovery-installers.cjs': return require('../recovery-installers.cjs');
         case 'node:fs/promises': return { async readFile(file, encoding) {
           assert.equal(file, path.join(path.dirname(main), 'renderer', 'assets', 'envAsset-Forest.txt'));
@@ -88,6 +89,21 @@ test('the scene asset IPC sends the complete file as its first and only reply', 
   await assert.rejects(loadTexture(event, 'ph-../../file'), /Invalid Orbit scene texture/);
   await assert.rejects(loadTexture({ sender: {}, senderFrame: { parent: null } }, 'envAsset-Forest'), /Invalid Orbit scene texture/);
 
+  const graphics = handlers.get('orbit-report-graphics');
+  await assert.rejects(async () => graphics({ sender: {}, senderFrame: { parent: null } }, 'context-lost'), /Invalid graphics/);
+  await assert.rejects(async () => graphics(event, 'private graphics data'), /Invalid graphics/);
+  graphics(event, 'context-lost');
+  assert(notes.some(note => note.event === 'graphics-state' && note.details.status === 'context-lost'));
+  graphics(event, 'context-restored');
+  assert(notes.some(note => note.event === 'graphics-state' && note.details.status === 'context-restored'));
+
+  const beginCinema = handlers.get('orbit-cinema-begin'), endCinema = handlers.get('orbit-cinema-end');
+  await assert.rejects(async () => beginCinema({ sender: {}, senderFrame: { parent: null } }), /unavailable/);
+  assert.equal(beginCinema(event), true);
+  await assert.rejects(async () => beginCinema(event), /Finish the current/);
+  await assert.rejects(async () => handlers.get('install-update')(event), /current save or export/);
+  assert.equal(endCinema(event), true);
+  assert.equal(beginCinema(event), true); // crash below must release it
   // A renderer exit must open the fallback before the dead window is destroyed.
   const dead = viewer;
   dead.crashed = true;
@@ -105,4 +121,7 @@ test('the scene asset IPC sends the complete file as its first and only reply', 
   assert.equal(windows.length, 3);
   assert(launcher.destroyed);
   assert(viewer.file.endsWith('generated/index.html'));
+  const newEvent = { sender: viewer.webContents, senderFrame: { parent: null } };
+  assert.equal(beginCinema(newEvent), true, 'A crashed viewer left a Cinema lock behind.');
+  assert.equal(endCinema(newEvent), true);
 });

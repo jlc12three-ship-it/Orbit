@@ -1,11 +1,12 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell, clipboard } = require('electron');
 const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
-const { readFile, writeFile } = require('node:fs/promises');
+const { readFile } = require('node:fs/promises');
 const { createDiagnostics } = require('./diagnostics.cjs');
 const { readStableFile } = require('./file-read.cjs');
 const { createUpdates } = require('./updates.cjs');
 const { createRecoveryInstallers, startRecoveryInstaller } = require('./recovery-installers.cjs');
+const { createDesktopSaves } = require('./desktop-save.cjs');
 
 const launcherPath = path.join(__dirname, 'launcher.html');
 const rendererDir = path.join(__dirname, 'renderer');
@@ -16,6 +17,13 @@ if (!app.requestSingleInstanceLock()) {
   return;
 }
 const { autoUpdater } = require('electron-updater');
+const graphicsAvailable = app.isPackaged && process.platform === 'win32';
+const safeGraphics = graphicsAvailable && process.argv.includes('--orbit-safe-graphics');
+if (safeGraphics) {
+  app.commandLine.appendSwitch('use-gl', 'angle');
+  app.commandLine.appendSwitch('use-angle', 'swiftshader');
+}
+const graphics = { available: graphicsAvailable, safe: safeGraphics, status: 'starting' };
 const maxModelBytes = 150 * 1024 * 1024;
 const maxProjectBytes = 360 * 1024 * 1024;
 const models = [];
@@ -42,13 +50,25 @@ let quitting = false;
 let recoveryMessage = '';
 let reopening;
 let lastUpdateStatus;
+let cinemaOwner;
+const busyWork = () => desktopSaves.busy() || Boolean(cinemaOwner);
+function releaseCinema(owner) { if (cinemaOwner === owner) cinemaOwner = undefined; }
 process.on('uncaughtExceptionMonitor', (_error, origin) => {
   diagnostics.record('main-exception', { kind: origin });
 });
-app.on('before-quit', () => { quitting = true; });
+app.on('before-quit', event => {
+  if (busyWork()) {
+    event.preventDefault();
+    return;
+  }
+  quitting = true;
+});
 app.on('will-quit', () => diagnostics.end());
 app.on('child-process-gone', (_event, details) => {
-  if (!quitting) diagnostics.record('child-process-gone', details);
+  if (!quitting) {
+    diagnostics.record('child-process-gone', details);
+    if (details.type === 'GPU' && details.reason !== 'clean-exit') reportGraphics('gpu-exit');
+  }
 });
 
 function sendWindow(window, channel, value) {
@@ -57,6 +77,13 @@ function sendWindow(window, channel, value) {
     if (!window.webContents.isDestroyed() && !window.webContents.isCrashed())
       window.webContents.send(channel, value);
   } catch { diagnostics.record('ipc-notify-failed'); }
+}
+
+function reportGraphics(status) {
+  if (graphics.status === status) return;
+  graphics.status = status;
+  diagnostics.record('graphics-state', { status, safe: safeGraphics });
+  for (const window of [desktopWindow, launcherWindow]) sendWindow(window, 'orbit-graphics-state', { ...graphics });
 }
 
 const updates = createUpdates(autoUpdater, {
@@ -69,6 +96,18 @@ const updates = createUpdates(autoUpdater, {
     }
     for (const window of [desktopWindow, launcherWindow]) sendWindow(window, 'update-state', state);
   },
+});
+
+const desktopSaves = createDesktopSaves({
+  async choose(spec, owner) {
+    const window = [desktopWindow, launcherWindow].find(candidate => candidate?.webContents === owner);
+    if (!window || window.isDestroyed()) throw Error('The save window is unavailable.');
+    const result = await dialog.showSaveDialog(window, {
+      defaultPath: spec.defaultPath, filters: [{ name: spec.label, extensions: [spec.extension] }],
+    });
+    return result.canceled ? null : result.filePath;
+  },
+  onEvent: (kind, status) => diagnostics.record('desktop-save', { kind, status }),
 });
 
 let lastInstallerRecoveryStatus;
@@ -132,6 +171,10 @@ function createWindow(options = {}, role = 'external') {
   contents.on('render-process-gone', (_event, details) => {
     if (quitting) return;
     diagnostics.record('renderer-gone', { window: role, ...details });
+    if (role === 'viewer' || role === 'launcher') {
+      releaseCinema(contents);
+      void desktopSaves.cancel(contents).catch(() => {});
+    }
     // Defer opening another renderer until Electron has finished process teardown.
     if (role === 'viewer') setImmediate(() => {
       if (!quitting && desktopWindow === window && !window.isDestroyed()) {
@@ -161,7 +204,11 @@ function openLauncher() {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs') },
   }, 'launcher');
   launcherWindow = window;
-  window.once('closed', () => { if (launcherWindow === window) launcherWindow = undefined; });
+  const owner = window.webContents;
+  window.once('closed', () => {
+    void desktopSaves.cancel(owner).catch(() => {});
+    if (launcherWindow === window) launcherWindow = undefined;
+  });
   window.loadFile(launcherPath).then(() => {
     diagnostics.record('window-ready', { window: 'launcher' });
   }).catch(() => {
@@ -190,11 +237,35 @@ async function openViewer(file) {
     height: Math.min(Math.round(900 * 1.15), height),
     frame: false,
     backgroundColor: '#17212c',
-    webPreferences: { preload: path.join(__dirname, 'renderer', 'theme.cjs') },
+    webPreferences: {
+      preload: path.join(__dirname, 'renderer', 'theme.cjs'),
+      additionalArguments: safeGraphics ? ['--orbit-safe-graphics-active'] : [],
+    },
   } : undefined, bundled ? 'viewer' : 'external');
   if (bundled) {
     desktopWindow = viewer;
-    viewer.once('closed', () => { if (desktopWindow === viewer) desktopWindow = undefined; });
+    const owner = viewer.webContents;
+    owner.on('did-start-navigation', (_event, urlOrDetails, inPlace, mainFrame) => {
+      if (urlOrDetails && typeof urlOrDetails === 'object') {
+        mainFrame = urlOrDetails.isMainFrame;
+        inPlace = urlOrDetails.isSameDocument ?? urlOrDetails.isInPlace;
+      }
+      if (mainFrame && !inPlace) {
+        releaseCinema(owner);
+        void desktopSaves.cancel(owner).catch(() => {});
+      }
+    });
+    viewer.on('close', event => {
+      if (busyWork()) {
+        event.preventDefault();
+        void dialog.showMessageBox(viewer, { type: 'info', message: 'Orbit is saving or exporting.', detail: 'Wait for the operation to finish or cancel it before closing Orbit.', buttons: ['OK'] }).catch(() => {});
+      }
+    });
+    viewer.once('closed', () => {
+      releaseCinema(owner);
+      void desktopSaves.cancel(owner).catch(() => {});
+      if (desktopWindow === viewer) desktopWindow = undefined;
+    });
     for (const event of ['maximize', 'unmaximize']) {
       viewer.on(event, () => sendWindow(viewer, 'orbit-window-maximized', viewer.isMaximized()));
     }
@@ -241,6 +312,7 @@ app.whenReady().then(async () => {
 
 ipcMain.handle('choose-orbit', async event => {
   if (!fromOrbit(event) || event.sender !== launcherWindow?.webContents) throw Error('Orbit recovery is unavailable.');
+  if (safeGraphics) throw Error('External HTML is unavailable in graphics safe mode.');
   const result = await dialog.showOpenDialog(launcherWindow, {
     properties: ['openFile'],
     filters: [{ name: 'Orbit HTML', extensions: ['html'] }],
@@ -333,6 +405,31 @@ handleOrbit('orbit-open-defaults', () => {
 });
 
 handleOrbit('orbit-recovery-state', () => recoveryMessage);
+handleOrbit('orbit-graphics-state', () => ({ ...graphics }));
+ipcMain.handle('orbit-report-graphics', (event, status) => {
+  if (!fromOrbit(event) || event.sender !== desktopWindow?.webContents ||
+      !['ready', 'context-lost', 'context-restored', 'creation-failed'].includes(status))
+    throw Error('Invalid graphics status.');
+  reportGraphics(status);
+  if (status === 'creation-failed') {
+    const viewer = desktopWindow;
+    setImmediate(() => {
+      if (!quitting && viewer === desktopWindow && !viewer.isDestroyed())
+        showRecovery(viewer, safeGraphics
+          ? 'Graphics could not start in safe mode. Restart normally or check diagnostics.'
+          : 'Graphics could not start. Try graphics safe mode or check diagnostics.');
+    });
+  }
+});
+ipcMain.handle('orbit-restart-graphics', (event, safe) => {
+  if (!fromOrbit(event) || typeof safe !== 'boolean' || !graphicsAvailable || safe === safeGraphics)
+    throw Error('Graphics restart is unavailable.');
+  if (busyWork() || installerRecovery.active() ||
+      ['downloading', 'cancelling', 'verifying', 'installing'].includes(updates.getState().status))
+    throw Error('Finish or cancel saves and installation operations before restarting.');
+  app.relaunch({ args: safe ? ['--orbit-safe-graphics'] : [] });
+  app.quit();
+});
 ipcMain.handle('orbit-reopen-viewer', (event) => {
   if (!fromOrbit(event) || event.sender !== launcherWindow?.webContents) throw Error('Recovery is unavailable.');
   return reopenViewer();
@@ -342,13 +439,21 @@ handleOrbit('orbit-diagnostics-folder', async () => {
   const error = await shell.openPath(diagnostics.ensureDirectory());
   if (error) throw Error('Could not open the diagnostic folder.');
 });
-handleOrbit('orbit-diagnostics-export', async () => {
-  const result = await dialog.showSaveDialog(desktopWindow || launcherWindow, {
-    defaultPath: 'Orbit-diagnostics.txt', filters: [{ name: 'Text report', extensions: ['txt'] }],
-  });
-  if (result.canceled || !result.filePath) return false;
-  await writeFile(result.filePath, diagnostics.report(), 'utf8');
-  return true;
+ipcMain.handle('orbit-diagnostics-export', async event => {
+  if (!fromOrbit(event) || busyWork() ||
+      ['verifying', 'installing'].includes(updates.getState().status) ||
+      ['verifying', 'installing'].includes(installerRecovery.getState().status))
+    throw Error('Finish the current operation before exporting diagnostics.');
+  const report = Uint8Array.from(Buffer.from(diagnostics.report(), 'utf8')).buffer;
+  const owner = event.sender;
+  const session = await desktopSaves.begin(owner, 'report', 'Orbit-diagnostics.txt', report.byteLength);
+  if (!session) return false;
+  let committed = false;
+  try {
+    await desktopSaves.write(owner, session.id, 0, report);
+    committed = await desktopSaves.finish(owner, session.id);
+    return committed;
+  } finally { if (!committed) await desktopSaves.cancel(owner, session.id).catch(() => {}); }
 });
 handleOrbit('get-update-state', () => ({ ...updates.getState(), version: app.getVersion() }));
 handleOrbit('check-update', () => updates.check());
@@ -357,7 +462,7 @@ function ensureNoRecovery() {
 }
 handleOrbit('download-update', () => { ensureNoRecovery(); return updates.download(); });
 handleOrbit('cancel-update', () => updates.cancel());
-handleOrbit('install-update', () => { ensureNoRecovery(); return updates.install(); });
+handleOrbit('install-update', () => { ensureNoRecovery(); if (busyWork()) throw Error('Wait for the current save or export to finish.'); return updates.install(); });
 handleOrbit('get-installer-recovery', () => installerRecovery.getState());
 ipcMain.handle('prepare-installer-recovery', (event, mode) => {
   if (!fromOrbit(event)) throw Error('Recovery is unavailable.');
@@ -366,7 +471,32 @@ ipcMain.handle('prepare-installer-recovery', (event, mode) => {
   return installerRecovery.prepare(mode);
 });
 handleOrbit('cancel-installer-recovery', () => installerRecovery.cancel());
-handleOrbit('install-recovery', () => installerRecovery.install());
+handleOrbit('install-recovery', () => { if (busyWork()) throw Error('Wait for the current save or export to finish.'); return installerRecovery.install(); });
+ipcMain.handle('orbit-cinema-begin', event => {
+  if (!fromOrbit(event) || event.sender !== desktopWindow?.webContents) throw Error('Cinema export is unavailable.');
+  if (busyWork() || ['verifying', 'installing'].includes(updates.getState().status) ||
+      ['verifying', 'installing'].includes(installerRecovery.getState().status))
+    throw Error('Finish the current save, export or installation first.');
+  cinemaOwner = event.sender;
+  return true;
+});
+ipcMain.handle('orbit-cinema-end', event => {
+  if (!fromOrbit(event) || event.sender !== desktopWindow?.webContents) throw Error('Cinema export is unavailable.');
+  releaseCinema(event.sender);
+  return true;
+});
+for (const name of ['begin', 'write', 'finish', 'cancel']) {
+  ipcMain.handle('orbit-save-' + name, (event, ...args) => {
+    if (!fromOrbit(event) || event.sender !== desktopWindow?.webContents) throw Error('Orbit file save is unavailable.');
+    if (name === 'begin') {
+      if (!['project', 'video', 'rig', 'mesh'].includes(args[0])) throw Error('Invalid Orbit export.');
+      if (['verifying', 'installing'].includes(updates.getState().status) ||
+          ['verifying', 'installing'].includes(installerRecovery.getState().status))
+        throw Error('Orbit is preparing installation recovery.');
+    }
+    return desktopSaves[name](event.sender, ...args);
+  });
+}
 handleOrbit('orbit-window-minimize', () => desktopWindow?.minimize());
 handleOrbit('orbit-window-close', () => desktopWindow?.close());
 handleOrbit('orbit-window-toggle-maximize', () => {

@@ -97,6 +97,8 @@ function prepareViewerSource() {
     require('./prepare-reflection20.cjs'),
     require('./prepare-scenes21.cjs'),
     require('./prepare-human21.cjs'),
+    require('./prepare-graphics-recovery.cjs'),
+    require('./prepare-native-exports.cjs'),
   ]) html = prepare(html);
   // The layout is the final renderer transform, after all rig engines add their controls.
   const rigLayoutAnchor = 'const poseJointSelection=document.createElement(\'select\');';

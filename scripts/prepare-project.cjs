@@ -8,7 +8,9 @@ module.exports = function prepareProject(source) {
   const attach = 'e=parsed.buffer;Dh(parsed.geometry,!!parsed.geometry.boundingSphere)';
   const complete = "await openOrbitRig(embedded.rig);}}catch(error)";
   if (!loader.includes(attach) || !loader.includes(complete)) throw Error('Outdated Orbit model loader.');
-  const modified = loader.replace('async function Uh(i){', 'async function Uh(i,expectedVertices){')
+  const modified = loader.replace('async function Uh(i){', 'async function Uh(i,expectedVertices,expectedRigSignature){')
+    .replace('const signature=rigMeshFingerprint(e);const showStage',
+      "const signature=rigMeshFingerprint(e);if(expectedRigSignature!==undefined&&expectedRigSignature!==signature&&expectedRigSignature!==signature.split('~')[0])throw Error('This project rig belongs to a different model.');const showStage")
     .replace(attach, `e=parsed.buffer;
 if(expectedVertices!==undefined&&parsed.geometry.getAttribute('position').count!==expectedVertices){
  parsed.geometry.dispose();
@@ -20,7 +22,8 @@ Dh(parsed.geometry,!!parsed.geometry.boundingSphere);orbitProjectModel=projectFi
     .replace('scheduleProjectRecovery();,orbit54Points', 'scheduleProjectRecovery();orbit54Points')
     .replace('if(embedded.rig){', 'if(embedded.rig&&expectedVertices===undefined){')
     .replace(complete, 'await openOrbitRig(embedded.rig);}return true;}catch(error)');
-  const runtime = fs.readFileSync(require.resolve('./project-runtime.cjs'), 'ascii');
+  const save = fs.readFileSync(require.resolve('./save-blob.cjs'), 'ascii').split("if (typeof module")[0];
+  const runtime = save + '\n' + fs.readFileSync(require.resolve('./project-runtime.cjs'), 'ascii');
   const withProject = source.slice(0, start) + runtime + '\n' + modified + source.slice(end);
   // A hidden overlay from the previous model can still be present when the
   // project is opened. Only the current geometry determines its floor contact.

@@ -14,6 +14,18 @@ if (typeof require === 'function') {
   contextBridge?.exposeInMainWorld('orbitRecoveryBridge', {
     register: handler => { if (typeof handler === 'function') saveRecoveryBeforeInstall = handler; },
   });
+  contextBridge?.exposeInMainWorld('orbitGraphics', {
+    safe: process.argv.includes('--orbit-safe-graphics-active'),
+    report: status => ipcRenderer.invoke('orbit-report-graphics', status),
+  });
+  contextBridge?.exposeInMainWorld('orbitNativeSave', {
+    beginVideo: () => ipcRenderer.invoke('orbit-cinema-begin'),
+    endVideo: () => ipcRenderer.invoke('orbit-cinema-end'),
+    begin: (kind, filename, size) => ipcRenderer.invoke('orbit-save-begin', kind, filename, size),
+    write: (id, offset, data) => ipcRenderer.invoke('orbit-save-write', id, offset, data),
+    finish: id => ipcRenderer.invoke('orbit-save-finish', id),
+    cancel: id => ipcRenderer.invoke('orbit-save-cancel', id),
+  });
   contextBridge?.exposeInMainWorld('orbitCollection', {
     state: () => ipcRenderer.invoke('orbit-collection-state'),
     search: (query, format) => ipcRenderer.invoke('orbit-collection-search', query, format),
@@ -176,6 +188,45 @@ function setupDesktop(closeForm) {
   diagnostics.append(diagnosticsHeading, diagnosticsActions, diagnosticsStatus);
   closeForm.before(diagnostics);
 
+
+  const graphicsSection = document.createElement('section');
+  graphicsSection.className = 'orbit-settings-updates';
+  graphicsSection.hidden = true;
+  const graphicsHeading = document.createElement('h4');
+  graphicsHeading.textContent = 'Graphics recovery';
+  const graphicsStatus = document.createElement('p');
+  graphicsStatus.setAttribute('role', 'status');
+  let graphicsState;
+  const graphicsRestart = button('Restart in graphics safe mode', async () => {
+    graphicsRestart.disabled = true;
+    try {
+      if (saveRecoveryBeforeInstall) {
+        graphicsStatus.textContent = 'Saving a recovery copy...';
+        const error = await saveRecoveryBeforeInstall();
+        if (error) throw Error(error);
+      }
+      await ipcRenderer.invoke('orbit-restart-graphics', !graphicsState.safe);
+    } catch (error) { graphicsStatus.textContent = error.message; }
+    finally { graphicsRestart.disabled = false; }
+  });
+  function renderGraphics(state) {
+    graphicsState = state;
+    graphicsSection.hidden = !state.available;
+    graphicsRestart.textContent = state.safe ? 'Restart with normal graphics' : 'Restart in graphics safe mode';
+    const messages = {
+      'context-lost': 'Graphics were interrupted. Wait for recovery or restart in safe mode.',
+      'gpu-exit': 'The graphics process stopped unexpectedly. Restart in safe mode if problems continue.',
+      'context-restored': 'Graphics restored. Check your work before continuing.',
+      'creation-failed': 'Graphics could not start.',
+    };
+    graphicsStatus.textContent = messages[state.status] || (state.safe
+      ? 'Safe mode uses software graphics and Performance quality. Rendering may be slower.'
+      : 'Normal graphics. Use safe mode if your graphics driver causes startup or rendering problems.');
+  }
+  graphicsSection.append(graphicsHeading, graphicsStatus, graphicsRestart);
+  closeForm.before(graphicsSection);
+  ipcRenderer.on('orbit-graphics-state', (_event, state) => renderGraphics(state));
+  void ipcRenderer.invoke('orbit-graphics-state').then(renderGraphics).catch(() => {});
 
   const recovery = document.createElement('section');
   recovery.className = 'orbit-settings-updates';
