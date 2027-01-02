@@ -1,0 +1,91 @@
+name: Publish Orbit-owned private portable release
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '31 * * * *'
+  workflow_run:
+    workflows: ['Windows desktop build']
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main, managed-release-channel]
+    paths:
+      - '.github/workflows/managed-orbit.yml'
+      - 'packaging/Orbit.ps1'
+      - 'packaging/OrbitDiscover.py'
+      - 'packaging/OrbitInspect.py'
+concurrency:
+  group: orbit-independent-publisher
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  discover:
+    if: github.repository == 'jlc12three-ship-it/Orbit' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.metadata.outputs.publish }}
+      version: ${{ steps.metadata.outputs.version }}
+      sha256: ${{ steps.metadata.outputs.sha256 }}
+      size: ${{ steps.metadata.outputs.size }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > upstream.json
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]' | jq -s '.' > private.json
+          python3 packaging/OrbitDiscover.py upstream.json private.json "$GITHUB_OUTPUT"
+  check:
+    needs: discover
+    if: github.event.repository.private && github.ref == 'refs/heads/main' && needs.discover.outputs.publish == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORBIT_VERSION: ${{ needs.discover.outputs.version }}
+          ORBIT_SHA256: ${{ needs.discover.outputs.sha256 }}
+          ORBIT_BYTES: ${{ needs.discover.outputs.size }}
+        run: ./packaging/Orbit.ps1 -Version $env:ORBIT_VERSION -Sha256 $env:ORBIT_SHA256 -Bytes ([long]$env:ORBIT_BYTES)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Orbit-Managed
+          path: |
+            Orbit-${{ needs.discover.outputs.version }}.zip
+            Orbit-${{ needs.discover.outputs.version }}.SHA256SUMS.txt
+            Orbit-${{ needs.discover.outputs.version }}.managed.json
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+  publish:
+    needs: [discover,check]
+    if: github.event.repository.private && github.ref == 'refs/heads/main' && needs.check.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Orbit-Managed
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.discover.outputs.version }}
+          EXPECTED_SOURCE: ${{ needs.discover.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          sha256sum -c "Orbit-$VERSION.SHA256SUMS.txt"
+          test "$(jq -r .sourceSha256 "Orbit-$VERSION.managed.json")" = "$EXPECTED_SOURCE"
+          # Keep the native installer release's latest tag untouched; never overwrite a published portable version.
+          gh release create "orbit-v$VERSION" "Orbit-$VERSION.zip" "Orbit-$VERSION.SHA256SUMS.txt" "Orbit-$VERSION.managed.json" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Orbit $VERSION for Astropatch" --notes "Portable package from the verified Orbit v$VERSION installer. The Windows smoke test opened and closed this exact archive. Astropatch handles updates and profiles."
+          gh release view "orbit-v$VERSION" --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,assets
+

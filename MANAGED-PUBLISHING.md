@@ -1,0 +1,9 @@
+# Orbit private release-channel readiness
+
+This is a product-side publisher migration, not a change to Orbit's user-facing application or an Astropatch reinstall.
+
+- The previous private Astropatch mirror provides version 0.36.80. This publisher only creates newer compatible portable versions, using exact stable Orbit setup release metadata.
+- The private-gated Windows workflow downloads its own release using the repository-scoped GitHub Actions token, verifies exact SHA-256 and byte length, extracts the exact Electron application, checks ASAR product/version, smoke-tests the resulting archive and publishes an immutable product-only `orbit-vX.Y.Z` prerelease. It never embeds an access token or publishes a portable package in a public repository.
+- Run on the default branch only **after** the shared Astropatch adapter that reads Orbit-owned portable releases is stable and the installed read-only GitHub connection is authorized for Orbit. Current public installer consumers need a separate authorized distribution/access migration before changing visibility. Before enabling this publisher, freeze the old mirror at its final validated version, confirm there is no duplicate version on either channel, and publish a strictly newer native update. If the old mirror advances beyond 0.36.80 in the meantime, raise the portable publisher baseline as part of that one-time migration.
+- This preparation branch deliberately leaves the existing public native build workflow and existing tags untouched. Merge only when these prerequisites pass. The existing Astropatch mirror remains available for offline recovery and old loader compatibility.
+- New fixes are published in Orbit, not by rebuilding Astropatch. Keep the publisher's tested archive and exact schema stable; only a real shared protocol/prerequisite change justifies a hub release.
